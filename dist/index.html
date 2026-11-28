@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#26372d">
 <title>Fields of Fire｜戰火洗禮</title>
-<link rel="stylesheet" href="style.css?v=20261129a">
+<link rel="stylesheet" href="style.css?v=20261129b">
 <script defer src="lesson-readings.js"></script>
 <script defer src="marker-guide.js"></script>
 <script defer src="unit-faces.js"></script>
@@ -20,7 +20,7 @@
 <script defer src="table-motion.js?v=20261128j"></script>
 <script defer src="assets/decks.js"></script><script defer src="assets/pieces.js"></script><script defer src="scenarios.js"></script><script defer src="engine.js?v=20261128k"></script><script defer src="quick.js?v=20261128"></script><script defer src="assets/mission-tables.js"></script>
 <script defer src="mission-markers.js"></script>
-<script defer src="assets/fm2-catalog.js"></script><script defer src="course.js"></script><script defer src="lessons-p12.js"></script><script defer src="lessons-c12.js"></script><script defer src="lessons-p3c3.js"></script><script defer src="fm2-example.js"></script><script defer src="fm2-vehicles.js"></script><script defer src="fm2-air-aid.js"></script><script defer src="fm2-setup.js"></script><script defer src="fm2-reorganization.js"></script><script defer src="lesson-ui.js"></script><script defer src="draw-view.js"></script><script defer src="lesson-commands.js"></script><script defer src="command-display.js?v=20261128c"></script><script defer src="marker-bindings.js"></script><script defer src="marker-layout.js"></script><script defer src="terrain-table.js?v=20261128"></script><script defer src="table-draw.js"></script><script defer src="assets/campaign/terrain.js"></script><script defer src="assets/terrain-borders.js"></script><script defer src="terrain-visibility.js"></script><script defer src="assets/campaign/pieces.js"></script><script defer src="cam-K.js"></script><script defer src="cam-H.js"></script><script defer src="cam-V.js"></script><script defer src="unit-counters.js"></script><script defer src="campaigns.js"></script><script defer src="campaign-series.js"></script><script defer src="campaign-air.js"></script><script defer src="campaign-history.js"></script><script defer src="campaign-ui.js"></script><script defer src="terrain-legend.js?v=20261128r"></script><script defer src="motion-events.js"></script><script defer src="app.js?v=20261129a"></script><script defer src="rule-links.js?v=20261128l"></script><script defer src="content-en.js?v=20261128n"></script><script defer src="i18n.js?v=20261128s"></script>
+<script defer src="assets/fm2-catalog.js"></script><script defer src="course.js"></script><script defer src="lessons-p12.js"></script><script defer src="lessons-c12.js"></script><script defer src="lessons-p3c3.js"></script><script defer src="fm2-example.js"></script><script defer src="fm2-vehicles.js"></script><script defer src="fm2-air-aid.js"></script><script defer src="fm2-setup.js"></script><script defer src="fm2-reorganization.js"></script><script defer src="lesson-ui.js"></script><script defer src="draw-view.js"></script><script defer src="lesson-commands.js"></script><script defer src="command-display.js?v=20261128c"></script><script defer src="marker-bindings.js"></script><script defer src="marker-layout.js"></script><script defer src="terrain-table.js?v=20261128"></script><script defer src="table-draw.js"></script><script defer src="assets/campaign/terrain.js"></script><script defer src="assets/terrain-borders.js"></script><script defer src="terrain-visibility.js"></script><script defer src="assets/campaign/pieces.js"></script><script defer src="cam-K.js"></script><script defer src="cam-H.js"></script><script defer src="cam-V.js"></script><script defer src="unit-counters.js"></script><script defer src="campaigns.js"></script><script defer src="campaign-series.js"></script><script defer src="campaign-air.js"></script><script defer src="campaign-history.js"></script><script defer src="campaign-ui.js"></script><script defer src="terrain-legend.js?v=20261128r"></script><script defer src="motion-events.js"></script><script defer src="app.js?v=20261129b"></script><script defer src="rule-links.js?v=20261128l"></script><script defer src="content-en.js?v=20261128n"></script><script defer src="i18n.js?v=20261129b"></script>
 </head>
 <body>
 <header class="mast"><div class="mast-inner">
@@ -43,6 +43,7 @@
       <div class="board-tools" id="terrainTools">
         <button data-action="airPlan" id="airPlanButton" hidden>裝載與管制卡</button>
         <button data-action="fitBoard" id="fitBoard" aria-pressed="true" title="顯示整張棋桌">全圖</button>
+        <button data-action="focusUnit" id="focusUnit" title="聚焦目前單位">聚焦</button>
         <div class="zoom-controls" role="group" aria-label="棋桌大小">
           <button data-action="zoomOut" aria-label="縮小棋桌">−</button><output id="boardScale" aria-label="棋桌比例"></output><button data-action="zoomIn" aria-label="放大棋桌">＋</button>
         </div>

@@ -302,12 +302,40 @@ function boardZoom(direction){
 function revealCell(c){
  $('board').querySelector('[data-action="cell"][data-value="'+c.x+','+c.y+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
+const rosterGroupOpen={};
 function rosterButton(u){
  const face=faceOf(u),t=catalog.get(face), st=u.casualty?'傷亡':u.pinned?'壓制':u.exposed?'暴露':G.nameAt(u);
- return '<button class="ubtn '+(selected===u.id?'selected':'')+'" data-action="unit" data-value="'+esc(u.id)+'" data-unit-key="'+esc(u.id)+'" data-piece-name="'+esc(u.name)+'" data-piece-art="'+esc(face||'')+'" data-piece-info="'+esc(st)+'">'+(t?FOF_COUNTERS.picture(s,u,pic,esc,u.exposed?'faded':''):'<span class="piece-icon">◇</span>')+'<span><b>'+esc(u.name)+'</b><small>'+esc(st)+'</small></span></button>';
+ const badge=u.casualty?'<i class="ubtn-badge casualty" title="傷亡">✕</i>':u.pinned?'<i class="ubtn-badge pinned" title="壓制">P</i>':u.exposed?'<i class="ubtn-badge exposed" title="暴露">E</i>':u.covered?'<i class="ubtn-badge covered" title="掩蔽">C</i>':'';
+ return '<button class="ubtn '+(selected===u.id?'selected':'')+'" data-action="unit" data-value="'+esc(u.id)+'" data-unit-key="'+esc(u.id)+'" data-piece-name="'+esc(u.name)+'" data-piece-art="'+esc(face||'')+'" data-piece-info="'+esc(st)+'">'+(t?FOF_COUNTERS.picture(s,u,pic,esc,u.exposed?'faded':''):'<span class="piece-icon">◇</span>')+'<span><b>'+esc(u.name)+'</b><small>'+esc(st)+'</small></span>'+badge+'</button>';
 }
-function renderRoster(){if(holdLessonPanel)return;if(course()){$('roster').innerHTML=lessons.roster();return;}const full=isTable(),list=full?s.units.filter(u=>u.side==='friendly'):s.units;
- $('roster').innerHTML='<div class="cardbox rosterbox"><div class="rosterhead"><h2>'+(full?'友軍編組':'第 1 排編組')+'</h2><span class="turnpill">'+list.length+' 枚算子</span></div><div class="rostergrid">'+list.map(rosterButton).join('')+'</div></div>';
+function rosterGroupKey(u){
+ if(u.platoon)return 'p'+u.platoon;
+ if(/^(co-|first-sgt|runner|mtr|rcl|hmg|lmg|at)/.test(u.id||''))return 'hq';
+ return 'att';
+}
+function renderRoster(){
+ if(holdLessonPanel)return;
+ if(course()){$('roster').innerHTML=lessons.roster();return;}
+ const full=isTable(),list=full?s.units.filter(u=>u.side==='friendly'):s.units;
+ const en=window.FOF_LANG==='en';
+ if(!full||list.length<=8){
+  $('roster').innerHTML='<div class="cardbox rosterbox"><div class="rosterhead"><h2>'+(full?(en?'Friendly Roster':'友軍編組'):(en?'1st Platoon Roster':'第 1 排編組'))+'</h2><span class="turnpill">'+list.length+(en?' units':' 枚算子')+'</span></div><div class="rostergrid">'+list.map(rosterButton).join('')+'</div></div>';
+  return;
+ }
+ const order=['hq','p1','p2','p3','p4','att'];
+ const labels=en
+  ? {hq:'Company HQ & Weapons',p1:'1st Platoon',p2:'2nd Platoon',p3:'3rd Platoon',p4:'4th Platoon',att:'Attachments'}
+  : {hq:'連部與重兵器',p1:'第 1 排',p2:'第 2 排',p3:'第 3 排',p4:'第 4 排',att:'配屬單位'};
+ const buckets=Object.fromEntries(order.map(k=>[k,[]]));
+ for(const u of list){const k=rosterGroupKey(u);(buckets[k]||buckets.att).push(u);}
+ const groups=order.filter(k=>buckets[k].length).map(k=>{
+  const isOpen=rosterGroupOpen[k]!==undefined?rosterGroupOpen[k]:(k==='hq'||k==='p1');
+  return '<details class="roster-group" data-rgroup="'+k+'"'+(isOpen?' open':'')+'><summary><span>'+esc(labels[k])+'</span><small>'+buckets[k].length+'</small></summary><div class="rostergrid">'+buckets[k].map(rosterButton).join('')+'</div></details>';
+ }).join('');
+ $('roster').innerHTML='<div class="cardbox rosterbox"><div class="rosterhead"><h2>'+(en?'Friendly Roster':'友軍編組')+'</h2><span class="turnpill">'+list.length+(en?' units':' 枚算子')+'</span></div>'+groups+'</div>';
+ $('roster').querySelectorAll('.roster-group').forEach(el=>{
+  el.addEventListener('toggle',()=>{rosterGroupOpen[el.dataset.rgroup]=el.open;});
+ });
 }
 function goalBox(){
  const p=activeProgress();const goal=isTable()?conf().objective:'讓七枚算子全部抵達第 3 列。三個步兵班可分別練習穿越不同的行。';
@@ -998,7 +1026,7 @@ document.addEventListener('click',ev=>{
  if(a==='focusDraw'){focusDraw();return;}
  if(a==='cancelDraw'){delete s.drawOrder;persist();render();return;}
  if(a==='inspectDiscard'){const id=visiblePiles().top;if(id)draws.show([{why:'棄牌堆頂',ids:[id]}],'棄牌堆','');return;}
- if((s.tableRun||s.drawOrder)&&!['zoomIn','zoomOut','fitBoard','last','saves','export','import','acceptImport','close','missions','missionInfo','courses','courseInfo','courseStart','courseRestart','courseResume','resume','start','restart','guide','lessonTurnGuide','lessonCardKey','lessonFigure','deck','camBook','camMissions','camNew','camLaunch','camResume','camRef','camStatus','brief','camHistory'].includes(a)){tell('請先完成桌上的抽牌。');return;}
+ if((s.tableRun||s.drawOrder)&&!['zoomIn','zoomOut','fitBoard','focusUnit','last','saves','export','import','acceptImport','close','missions','missionInfo','courses','courseInfo','courseStart','courseRestart','courseResume','resume','start','restart','guide','lessonTurnGuide','lessonCardKey','lessonFigure','deck','camBook','camMissions','camNew','camLaunch','camResume','camRef','camStatus','brief','camHistory'].includes(a)){tell('請先完成桌上的抽牌。');return;}
  if(campaignUI.handle(a,v))return;
  if(commandDisplay.handle(a,v))return;
  const isMobileTouch=()=>window.matchMedia('(max-width: 768px), (hover: none)').matches;
@@ -1059,6 +1087,18 @@ document.addEventListener('click',ev=>{
  case 'zoomOut':boardZoom(-1);break;
  case 'zoomIn':boardZoom(1);break;
  case 'fitBoard':boardZoom(0);break;
+ case 'focusUnit':{
+  const target=selectedUnit()||s.units.find(u=>u.side==='friendly'&&!u.casualty);
+  if(target){
+   const cellEl=$('board')?.querySelector('[data-action="cell"][data-value="'+target.x+','+target.y+'"]');
+   if(cellEl){
+    cellEl.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});
+    cellEl.classList.add('focus-pulse');
+    setTimeout(()=>cellEl.classList.remove('focus-pulse'),900);
+   }
+  }
+  break;
+ }
  case 'guide':guide();break;
  case 'saves':saveMenu();break;
  case 'missions':missionMenu(v||'quick');break;

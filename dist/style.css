@@ -727,3 +727,58 @@ body{min-width:1080px;--campaign-nav-height:42px}
     border: 1px solid rgba(255, 255, 255, 0.24);
   }
 }
+
+/* Grouped Collapsible Roster & Unit Status Micro-Badges */
+.roster-group {
+  border-top: 1px solid rgba(38, 55, 45, 0.14);
+  padding: 6px 0 4px;
+}
+.roster-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: #26372d;
+  padding: 4px 2px 6px;
+  list-style: none;
+}
+.roster-group summary::-webkit-details-marker { display: none; }
+.roster-group summary::before {
+  content: "▸ ";
+  display: inline-block;
+  margin-right: 4px;
+  color: #6b7b6e;
+}
+.roster-group[open] summary::before { content: "▾ "; }
+.roster-group summary small {
+  font-weight: 600;
+  background: rgba(38, 55, 45, 0.1);
+  color: #26372d;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.ubtn { position: relative; }
+.ubtn-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #fff;
+}
+.ubtn-badge.pinned { background: #c0392b; }
+.ubtn-badge.exposed { background: #d68910; }
+.ubtn-badge.covered { background: #2e7d32; }
+.ubtn-badge.casualty { background: #6c757d; }
+.focus-pulse {
+  outline: 3px solid #f2cf84 !important;
+  outline-offset: 2px;
+  transition: outline 0.3s ease;
+}

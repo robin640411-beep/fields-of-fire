@@ -327,6 +327,7 @@ const EXACT = {
   '前進空中管制員 FAC': 'Forward Air Controller (FAC)',
   '工兵班': 'Engineer Squad',
   '.50 重機槍小組': '.50 Cal HMG Team',
+  '聚焦': 'Focus',
   '友軍上級事件': 'Friendly HQ Events',
   '友軍指揮': 'Friendly Command',
   '友軍命令': 'Friendly Command',
