@@ -464,11 +464,13 @@ const PATTERNS = [
   [/^獨立任務\s*\/\s*(日間|夜間|低能見度)$/, (_, vis) => `Standalone Mission / ${EXACT[vis] || vis}`],
   [/^([A-E]\d)\s*[·・]\s*(.+?)(?:\s*[·・]\s*([A-Z0-9]+))?$/, (_, coord, name, code) => `${coord} · ${EXACT[name.trim()] || name.trim()}${code ? ` · ${code}` : ''}`],
   [/^第\s*(\d+)\s*傳令兵$/, 'Runner $1'],
-  [/^第\s*(\d+)\s*個\s*57\s*公釐無後座力砲小組$/, '57mm RCL Team $1'],
-  [/^第\s*(\d+)\s*個\s*75\s*公釐無後座力砲小組$/, '75mm RCL Team $1'],
+  [/^傳令兵\s*(\d+)$/, 'Runner $1'],
+  [/^第\s*(\d+)\s*(?:個\s*)?57\s*公釐無後座力砲小組$/, '$1/57mm RCL Team'],
+  [/^第\s*(\d+)\s*(?:個\s*)?75\s*公釐無後座力砲小組$/, '$1/75mm RCL Team'],
+  [/^(\d+\/\d+\s+HMG)\s*·\s*第\d+班第\d+組$/, '$1 Team'],
   [/^第\s*(\d+)\s*個\s*\.30\s*重機槍小組$/, '.30 HMG Team $1'],
-  [/^第\s*(\d+)\s*排機槍小組$/, 'Plt $1 MG Team'],
-  [/^第\s*(\d+)\s*排巴祖卡小組$/, 'Plt $1 Bazooka Team'],
+  [/^第\s*(\d+)\s*排(?:武器班：)?機槍小組$/, '1/W/$1 · Plt $1 MG Team'],
+  [/^第\s*(\d+)\s*排(?:武器班：)?巴祖卡小組$/, '2/W/$1 · Plt $1 Bazooka Team'],
   [/^第\s*(\d+)\s*排部$/, 'Platoon $1 HQ'],
   [/^第\s*(\d+)\s*輛卡車$/, 'Truck $1']
 ];

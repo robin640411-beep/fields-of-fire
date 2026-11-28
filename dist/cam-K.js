@@ -7,7 +7,8 @@
   const unit = (id, art, name, steps=1, experience='line', extras={}) => ({id, art, name, steps, experience, ...extras});
   const many = (n, make) => Array.from({length:n}, (_,i)=>make(i+1));
   const gun = (id, art, name, ammo) => unit(id,art,name,1,'line',{ammo});
-  const hmg = (n,ammo) => many(n,i=>gun('hmg'+i, i%2?'hmg1':'hmg2','第'+i+'個 .30 重機槍小組',ammo));
+  const hmgNames = ['1/1 HMG · 第1班第1組', '1/2 HMG · 第2班第1組', '2/1 HMG · 第1班第2組', '2/2 HMG · 第2班第2組'];
+  const hmg = (n,ammo) => many(n,i=>gun('hmg'+i, i%2?'hmg1':'hmg2', hmgNames[i-1]||('.30 重機槍小組 '+i), ammo));
   const heavy = () => [...hmg(2,8),gun('hmg50','hmg50','.50 重機槍小組',8)];
   const tanks = (model) => many(5,i=>unit('tank'+i,model==='M26'?'kr-m26':'kr-m4',model+' '+(i===1?'戰車排 HQ':'第'+i+'車'),1,'line',{ammo:6,vehicle:true,command:i===1}));
   const fac = unit('fac','kr-fac','前進空中管制員 FAC');
@@ -16,19 +17,19 @@
   const common = [
     unit('arty-fo','arty-fo','砲兵前進觀測員'),
     unit('fo','fo','迫砲前進觀測員'),
-    ...many(2,i=>gun('rcl75-'+i,'kr-rcl75-'+i,'第'+i+'個 75 公釐無後座力砲小組',3)),
+    ...many(2,i=>gun('rcl75-'+i,'kr-rcl75-'+i,'第'+i+' 75公釐無後座力砲小組',3)),
     unit('jeep','jeep','無乘員吉普車',1,'line',{vehicle:true,uncrewed:true})];
   book.commonAttachments=common;
   book.roster = [
     unit('co-hq','co-hq','連指揮部'),unit('co-xo','co-xo','連副官'),unit('first-sgt','first-sgt','連士官長',1,'veteran'),
-    ...many(2,i=>unit('runner'+i,'runner'+i,'第'+i+'傳令兵',1,'line',{reserve:true})),
-    ...many(3,i=>gun('rcl57-'+i,'kr-rcl57-'+i,'第'+i+'個 57 公釐無後座力砲小組',3)),
+    ...many(2,i=>unit('runner'+i,'runner'+i,'傳令兵 '+i,1,'line',{reserve:true})),
+    ...many(3,i=>gun('rcl57-'+i,'kr-rcl57-'+i,'第'+i+' 57公釐無後座力砲小組',3)),
     unit('mtr','mtr','60 公釐迫砲分隊',3,'line',{ammo:4}),
     ...many(3,p=>[
       unit(p===1?'hq':'hq'+p,p===1?'hq':'hq'+p,'第'+p+'排指揮部',1,'green',{platoon:p}),
       ...many(3,s=>{const id=(p===1?'':'p'+p)+'s'+s;return unit(id,id,'第'+p+'排第'+s+'班',3,'line',{platoon:p,rifle:true});}),
-      unit('mg-'+p,'kr-mg-'+p,'第'+p+'排機槍小組',1,'line',{platoon:p,ammo:4}),
-      unit('baz-'+p,'kr-baz-'+p,'第'+p+'排巴祖卡小組',1,'line',{platoon:p,ammo:3})]).flat()];
+      unit('mg-'+p,'kr-mg-'+p,'第'+p+'排武器班：機槍小組',1,'line',{platoon:p,ammo:4}),
+      unit('baz-'+p,'kr-baz-'+p,'第'+p+'排武器班：巴祖卡小組',1,'line',{platoon:p,ammo:3})]).flat()];
   book.rosterNotes=['第11–12頁｜三個步槍排各有新兵排部、三個一般步兵班及兩個武器小組。每次任務開始可把連屬迫砲及無後座力砲配給步槍排。傳令兵起始在連部裝備格。','第12頁｜常設配屬的兩名觀測員、兩個75公釐小組不分配經驗，任務間補回損失。吉普車起始無乘員。'];
   book.replacementNotes=['第13、19頁｜任務1結束後最多補8階美軍。','第36、39–40頁｜任務6前可獲最多12階韓籍增援兵，存活者沿用至任務7結束。各排步兵班總計上限9階，全連上限27階。韓籍小組只能重組韓籍班，不能重組排部或晉升老兵。'];
   book.equipmentNotes=['第12–13頁｜6部 SCR536、HC與白磷煙各4、各排一枚可用兩次的槍榴彈、紅綠星光傘與星光簇各1。','第12–13頁｜紅、綠、黃、紫煙各1，整場夜間不得使用。有低能見度回合時手持照明8。進攻及防禦任務可將連戰術網換為 EE8 電話並取4條線，連部另可選用營戰術網電話。'];
