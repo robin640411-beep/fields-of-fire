@@ -620,9 +620,9 @@ body{min-width:1080px;--campaign-nav-height:42px}
     margin-bottom: 3px;
   }
   .cell-ref small { display: none; }
-  .cell-caption { flex-direction: row; align-items: baseline; justify-content: center; gap: 4px; padding-bottom: 2px; }
-  .cell-ref { font-size: 11px; }
-  .cell-name { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .cell-caption { flex-direction: row; align-items: baseline; justify-content: center; gap: 3px; padding-bottom: 2px; max-width: var(--slot-w); overflow: hidden; }
+  .cell-ref { font-size: 11px; flex: none; }
+  .cell-name { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .command-dock .rostergrid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
   .card-inspect-head { grid-template-columns: 1fr; }
   .card-inspect-face { max-width: 170px; margin: 0 auto; }
