@@ -991,7 +991,7 @@ function selectCell(v){
  const p=readPos(v),c=G.at(s,p);
  if(!c)return;
  if(isTable()&&!quick()&&s.phase==='setup'&&!s.outcome&&mode!=='move'){
-  const nextObj=G.needed(s)[0];
+  const nextObj=G.needed(s).find(k=>!s.objectives[k]);
   if(nextObj){
    if(edit(()=>{if(!G.placeObjective(s,nextObj,c))return false;G.note(s,objectiveName(nextObj)+' 位於 '+G.nameAt(c)+'。');return true;})){
     focus=c;render();tell('已放置'+objectiveName(nextObj)+'於 '+G.nameAt(c));return;
