@@ -315,6 +315,11 @@ const EXACT = {
   '查看我的裝載與管制卡': 'View Load & Flight Card',
   '從頭開始': 'Start Over',
   '繼續保留進度': 'Keep Progress',
+  '達成任務條件': 'Mission Objectives Met',
+  '牌背': 'Face-Down',
+  '日間': 'Daytime',
+  '夜間': 'Night',
+  '低能見度': 'Low Visibility',
   '友軍上級事件': 'Friendly HQ Events',
   '友軍指揮': 'Friendly Command',
   '友軍命令': 'Friendly Command',
@@ -444,7 +449,12 @@ const PATTERNS = [
   [/^判定\s+(.+)$/, 'Resolve $1'],
   [/^自動結算\s+(.+)$/, 'Auto-Resolve $1'],
   [/^判定接敵（PC\s+([A-C])）$/, 'Resolve Contact (PC $1)'],
-  [/^指定「(.+?)」的位置$/, 'Set Position for "$1"']
+  [/^指定「(.+?)」的位置$/, 'Set Position for "$1"'],
+  [/^最近抽牌\s*#(\d+)$/, 'Latest Draw #$1'],
+  [/^標記\s*\((\d+)\)$/, 'Markers ($1)'],
+  [/^單位\s*\((\d+)\)$/, 'Units ($1)'],
+  [/^獨立任務\s*\/\s*(日間|夜間|低能見度)$/, (_, vis) => `Standalone Mission / ${EXACT[vis] || vis}`],
+  [/^([A-E]\d)\s*[·・]\s*(.+?)(?:\s*[·・]\s*([A-Z0-9]+))?$/, (_, coord, name, code) => `${coord} · ${EXACT[name.trim()] || name.trim()}${code ? ` · ${code}` : ''}`]
 ];
 
 function translateText(str) {
@@ -484,7 +494,12 @@ function translateText(str) {
     ['並標為暴露', 'and marked Exposed'],
     ['抽牌啟動，讀取鋼盔數字獲得', 'activated, helmet value ='],
     ['點命令', 'cmd pts'],
-    ['目前共', 'total']
+    ['目前共', 'total'],
+    ['先點擊下方指揮部的「抽牌啟動」取得命令點，再點選友軍單位執行移動', 'first click "Draw & Activate" on your HQs below to gain Command points, then select friendly units to Move '],
+    ['）、尋找掩蔽（', '), Seek Cover ('],
+    ['）或移除壓制（', '), or Rally / Remove Pin ('],
+    ['）。', ').'],
+    ['先完成指揮抽牌，再啟動單位行動。', 'Complete HQ command draws first, then activate friendly units.']
   ];
   for (const [zh, en] of phrases) {
     if (res.includes(zh)) res = res.split(zh).join(en);
@@ -582,6 +597,8 @@ window.addEventListener('DOMContentLoaded', () => {
       const patchMission = m => {
         const en = window.FOF_MISSIONS_EN[m.id];
         if (!en) return;
+        if (en.objective && m.objective) EXACT[m.objective.trim()] = en.objective;
+        if (en.title && m.title) EXACT[m.title.trim()] = en.title;
         if (en.title) m.title = en.title;
         if (en.date) m.date = en.date;
         if (en.campaign) m.campaign = en.campaign;
