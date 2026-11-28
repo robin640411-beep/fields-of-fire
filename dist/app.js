@@ -762,7 +762,27 @@ function quickPanel(){
  if(u)h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+u.steps+' 階　'+(u.pinned?'壓制 ':'')+(u.covered?'掩蔽 ':'')+G.nameAt(u)+'</div><div class="actionpair">'+button('qact','尋找掩蔽','tiny','cover',!Q.canAct(s,u,'cover'))+button('qact','重整','tiny','rally',!Q.canAct(s,u,'rally'))+'</div>';
  return h+'<div class="buttonrow">'+button('advance',Q.nextActionLabel(s),'primary wide')+'</div><div class="row">'+button('brief','快戰規則','flat tiny')+button('undo','復原上一步','flat tiny','',!history.length)+'</div>';
 }
-function guide(){dialog('guide','遊戲說明',button('courses','開啟手冊逐步教學','primary wide')+'<h3>第一次遊玩</h3><ol><li>點指揮顯示表上方的行動牌背，抽取啟動命令牌。</li><li>從「第 1 排編組」選擇單位，點選地圖上有金色虛線的目的牌。從集結區出發也可以斜走。</li><li>排部只能命令同牌單位。沒有合適對象時，結束排部命令，把點數留給下一回合。</li><li>使用一般主動點移動分散的單位，再結束回合。</li></ol><h3>牌堆與存檔</h3><p>抽到重洗牌時會先抽滿本次所需張數，再洗混整副牌。每點一次牌背翻一張，放在右側棄牌堆。停留在棄牌上可看完整牌面。可在「最近抽牌」翻閱最近一次操作。每次行動都會存到這個瀏覽器，也可匯出檔案帶往其他裝置。</p><h3>戰役棋桌</h3><p>從棋桌上方選擇戰役名稱，閱讀歷史背景後，可開始連續戰役或選擇該戰役的獨立任務。游標停在地形牌上可看完整牌面與圖示說明。點選地形牌後，可在右側放置算子或檢查 PC。選算子可移動、登記狀態與兵力。在「行動牌工具」依指定修正值讀牌；「命令與紀錄」可記錄各部命令、彈藥與特殊效果。</p><p class="tagline">依《Fields of Fire Deluxe》第三版規則 §2–6、§8、§12、兩冊《野戰手冊》與四本戰役任務書改編。使用者提供之牌面與算子圖樣，原作 GMT Games。</p>');}
+function guide(){
+ const en=window.FOF_LANG==='en';
+ const restrictions=en
+  ? '<h3>Unit Action &amp; Command Restrictions</h3><ul>'+
+    '<li><b>Chain of Command &amp; Comms (3.3 / 3.4 / 4.1.1)</b>: Platoon HQs may only command themselves or units in their own platoon. Commanders must share the same card, Staging Area, radio net, or have a friendly Runner present; otherwise use General Initiative (3.3.2d).</li>'+
+    '<li><b>Pinned (6.5)</b>: Cannot move, seek cover, or attack; may only attempt Rally (4.2.3a).</li>'+
+    '<li><b>Exposed (4.2.2a)</b>: Units marked Exposed after moving cannot move again this turn.</li>'+
+    '<li><b>Casualty / Paralyzed / Litter (6.7)</b>: Casualties cannot act; Paralyzed units cannot move or act until rallied; Litter Teams may only perform evacuation moves.</li>'+
+    '<li><b>Engaged with Enemy (4.2.2)</b>: Units sharing a card with revealed enemies cannot advance forward—fight in place or withdraw rearward.</li>'+
+    '<li><b>Vehicle &amp; Patrol Limits (10.x)</b>: Ground vehicles cannot enter NO terrain and must end movement in SLOW terrain. In Patrol missions, non-patrol platoons may not advance.</li>'+
+    '</ul>'
+  : '<h3>無法行動與指揮限制（規則速查）</h3><ul>'+
+    '<li><b>指揮鏈與通訊（3.3 / 3.4 / 4.1.1）</b>：排指揮部只能指揮自己或本排所屬單位，且發令者與受令單位須在同牌、同在集結區、具備無線電或有傳令兵在場；失去通訊時僅能使用一般主動點（3.3.2d）。</li>'+
+    '<li><b>受壓制（6.5）</b>：不可移動、尋找掩蔽或攻擊，僅可消耗 1 點嘗試移除壓制（4.2.3a）。</li>'+
+    '<li><b>已暴露（4.2.2a）</b>：本回合移動後標記為暴露的單位，本回合不可再次移動。</li>'+
+    '<li><b>傷亡／癱瘓／擔架組（6.7）</b>：傷亡不可行動；癱瘓組須先重整；擔架組僅能執行後送移動，不可尋找掩蔽或作戰。</li>'+
+    '<li><b>與敵軍同牌交戰（4.2.2）</b>：與已現身敵軍同牌時不可向前推進，僅能就地交戰或向後方／側翼撤離。</li>'+
+    '<li><b>車輛與巡邏限制（10.x）</b>：地面車輛禁入 NO 地形、進入 SLOW 地形須立刻結束移動；巡邏任務中非本次巡邏排單位不可主動移動。</li>'+
+    '</ul>';
+ dialog('guide','遊戲說明',button('courses','開啟手冊逐步教學','primary wide')+'<h3>第一次遊玩</h3><ol><li>點指揮顯示表上方的行動牌背，抽取啟動命令牌。</li><li>從「第 1 排編組」選擇單位，點選地圖上有金色虛線的目的牌。從集結區出發也可以斜走。</li><li>排部只能命令同牌單位。沒有合適對象時，結束排部命令，把點數留給下一回合。</li><li>使用一般主動點移動分散的單位，再結束回合。</li></ol>'+restrictions+'<h3>牌堆與存檔</h3><p>抽到重洗牌時會先抽滿本次所需張數，再洗混整副牌。每點一次牌背翻一張，放在右側棄牌堆。停留在棄牌上可看完整牌面。可在「最近抽牌」翻閱最近一次操作。每次行動都會存到這個瀏覽器，也可匯出檔案帶往其他裝置。</p><h3>戰役棋桌</h3><p>從棋桌上方選擇戰役名稱，閱讀歷史背景後，可開始連續戰役或選擇該戰役的獨立任務。游標停在地形牌上可看完整牌面與圖示說明。點選地形牌後，可在右側放置算子或檢查 PC。選算子可移動、登記狀態與兵力。在「行動牌工具」依指定修正值讀牌；「命令與紀錄」可記錄各部命令、彈藥與特殊效果。</p><p class="tagline">依《Fields of Fire Deluxe》第三版規則 (2–6)、(8)、(12)、兩冊《野戰手冊》與四本戰役任務書改編。使用者提供之牌面與算子圖樣，原作 GMT Games。</p>');
+}
 function cellControls(c){
  let b='';
   const needed=G.needed(s),ref=needed.find(k=>!s.objectives[k]);
