@@ -782,3 +782,14 @@ body{min-width:1080px;--campaign-nav-height:42px}
   outline-offset: 2px;
   transition: outline 0.3s ease;
 }
+
+.rule-block-note {
+  margin: 6px 0 4px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #7c2d12;
+  background: #fef3c7;
+  border-left: 3px solid #d97706;
+  border-radius: 4px;
+}

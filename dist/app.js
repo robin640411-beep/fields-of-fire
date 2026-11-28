@@ -192,7 +192,7 @@ const backName=staging=>cardBack(staging).name;
 const tabletop=window.FOF_TERRAIN_TABLE({state:()=>s,catalog,esc,pic,terrain:G.terrain,backFace,backName,objectiveName});
 function destination(c){
  if(course())return lessons.target(c);
- if(isTable()&&!quick()&&mode==='move'&&selectedUnit())return !G.same(selectedUnit(),c)&&(s.phase==='setup'||G.near(selectedUnit(),c))&&campaigns.canMove(s,selectedUnit(),c);
+ if(isTable()&&!quick()&&mode==='move'&&selectedUnit())return canMoveToCell(selectedUnit(),c);
  if(quick())return Q.canMove(s,selectedUnit(),c);
  return !isTable()&&selected&&G.allowedMove(s,selected,c,group);
 }
@@ -392,6 +392,60 @@ function unitPlatoon(u){
  if(id==='hq'||/^s[1-3]$/.test(id))return '1';
  return null;
 }
+function hasRadio(u){
+ if(!u)return false;
+ if(u.radio)return true;
+ const s1=String(u.id||'')+' '+String(u.name||'');
+ return /^(co-hq|co-xo|first-sgt|hq\d*|vn-hq4|mtr|arty-fo|fo|fac|hmg-hq|tank)/i.test(u.id||'')||/指揮部|排部|HQ|副官|觀測員|FAC|迫砲|戰車/i.test(s1);
+}
+function inComms(hq,u){
+ if(!hq||!u)return false;
+ if(hq.id===u.id)return true;
+ if(hq.x===u.x&&hq.y===u.y)return true;
+ if(hq.y===0&&u.y===0)return true;
+ if(hasRadio(hq)&&hasRadio(u))return true;
+ const runnerHere=s.units.some(r=>r.side==='friendly'&&!r.casualty&&/runner|傳令兵/i.test((r.id||'')+(r.name||''))&&((r.x===hq.x&&r.y===hq.y)||(r.x===u.x&&r.y===u.y)));
+ return runnerHere;
+}
+function unitBlockReason(u,action='move'){
+ if(!u||u.side!=='friendly')return '非友軍單位。';
+ if(u.casualty)return '已傷亡（6.7），不可行動。';
+ const tag=(u.art||'')+(u.name||'');
+ if(/paralyzed|癱瘓/i.test(tag))return '處於癱瘓狀態（6.7），不可移動或行動，須先重整。';
+ if(/litter|擔架/i.test(tag)&&action!=='move')return '擔架組（6.7），僅能執行後送移動，不可尋找掩蔽或作戰。';
+ if(u.pinned&&action!=='rally')return '受壓制（6.5），不可移動或尋找掩蔽，僅可嘗試移除壓制（4.2.3a）。';
+ if(u.exposed&&action==='move')return '本回合已暴露（4.2.2a），本回合不可再次移動。';
+ if(isTable()&&conf()?.mode==='patrol'&&action==='move'){
+  const uPlt=unitPlatoon(u);
+  if(uPlt&&/^[1-4]$/.test(uPlt)&&s.patrol&&Number(uPlt)!==Number(s.patrol)){
+   return '非本次巡邏排單位（第 '+s.patrol+' 排巡邏中），不可主動移動。';
+  }
+ }
+ if(s.phase==='orders'&&eligibleCommanders(u).length===0){
+  return totalCmdPoints()>0
+   ? '失去通訊或不在指揮鏈內（4.1.1）：與合格指揮部不在同牌且無無線電，需同牌指揮部或一般主動點（3.3.2d）。'
+   : '目前無可用命令點，請先完成指揮抽牌（3.3）。';
+ }
+ return null;
+}
+function canMoveToCell(u,c){
+ if(!u||!c||G.same(u,c))return false;
+ if(s.phase!=='setup'&&unitBlockReason(u,'move'))return false;
+ if(!(s.phase==='setup'||G.near(u,c)))return false;
+ if(!campaigns.canMove(s,u,c))return false;
+ // Vehicle NO-entry terrain restriction (10.x)
+ if(FOF_COUNTERS.isVehicle(s,u)){
+  const t=!c.faceDown?G.terrain(c.t):null;
+  if(t?.vehicle==='no')return false;
+ }
+ // Same-card enemy engagement restriction (4.2.2 / 6.x): cannot advance forward while engaged
+ if(s.phase==='orders'){
+  const cur=G.at(s,u);
+  const engaged=cur&&G.unitsAt(s,cur).some(e=>e.side==='enemy'&&!e.casualty);
+  if(engaged&&c.y>u.y)return false;
+ }
+ return true;
+}
 function eligibleCommanders(u){
  const pools=[];
  const uPlt=unitPlatoon(u);
@@ -401,6 +455,8 @@ function eligibleCommanders(u){
   const hqPlt=unitPlatoon(hq);
   // Platoon HQs (Rifle Plt 1-4, HMG Plt, Tank Plt) may ONLY command themselves or units in their own platoon (Rule 3.3 / 3.4)
   if(hqPlt && hq.id!==u?.id && hqPlt!==uPlt)continue;
+  // Communication check (Rule 4.1.1 / 4.1.2)
+  if(u && !inComms(hq,u))continue;
   pools.push({id:hq.id,label:hq.name,pts});
  }
  const gp=Number(s.generalPoints||0);
@@ -500,14 +556,20 @@ function tablePanel(){
  if(selectedUnit()){
   const u=selectedUnit(),uc=G.at(s,u),ut=uc&&!uc.faceDown?G.terrain(uc.t):null;
   const inOrders=s.phase==='orders'&&!s.outcome&&u.side==='friendly'&&!u.casualty;
-  const hasPts=activeCmdPoints()>=1;
-  const canCover=inOrders&&!u.pinned&&!u.covered&&u.y>0&&(ut?.coverDraws||0)>0;
-  const canRally=inOrders&&!!u.pinned;
+  const blockMove=inOrders?unitBlockReason(u,'move'):null;
+  const blockCover=inOrders?unitBlockReason(u,'cover'):null;
+  const hasPts=eligibleCommanders(u).length>0;
+  const canCover=inOrders&&!blockCover&&!u.covered&&u.y>0&&(ut?.coverDraws||0)>0;
+  const canRally=inOrders&&!!u.pinned&&hasPts;
   const coverN=Math.max(1,Number(ut?.coverDraws||1)+expDrawMod(u));
+  const engaged=uc&&G.unitsAt(s,uc).some(e=>e.side==='enemy'&&!e.casualty);
   let uActs='';
-  if(canCover)uActs+=button('tableCover','尋找掩蔽（1 點・抽 '+coverN+' 張・§4.2.2e）','tiny secondary',u.id,!hasPts);
-  if(canRally)uActs+=button('tableRally','嘗試移除壓制（1 點・§4.2.3a）','tiny primary',u.id,!hasPts);
-  h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+(inOrders&&!hasPts?' <small class="error-text">（無可用命令點）</small>':'')+(uActs?'<div class="buttonrow">'+uActs+'</div>':'')+'</div>';
+  if(canCover)uActs+=button('tableCover','尋找掩蔽（1 點・抽 '+coverN+' 張・4.2.2e）','tiny secondary',u.id,!hasPts);
+  if(canRally)uActs+=button('tableRally','嘗試移除壓制（1 點・4.2.3a）','tiny primary',u.id,!hasPts);
+  h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+
+   (blockMove?'<p class="rule-block-note">'+esc(blockMove)+'</p>':'')+
+   (engaged&&!blockMove?'<p class="rule-block-note">與敵軍同牌交戰中（4.2.2）：不可向前推進，僅能就地交戰或向後方撤離。</p>':'')+
+   (uActs?'<div class="buttonrow">'+uActs+'</div>':'')+'</div>';
  }
  if(s.turn>=2&&['events','enemy'].includes(s.phase)&&!s.outcome){
   h+=evDetail?'<div class="selected-info">'+esc(evDetail)+'</div>':button('hqEvent','檢查'+(s.phase==='events'?'友軍':'敵軍')+'上級事件（§'+(s.phase==='events'?'3.1':'3.4.1')+'）','primary wide');
@@ -811,11 +873,12 @@ function unitDialog(id){
  let b='<div class="unitrow" data-unit-key="'+esc(u.id)+'" data-piece-name="'+esc(u.name)+'" data-piece-art="'+esc(face||'')+'" data-piece-info="'+esc([G.nameAt(u),u.side==='marker'&&u.notes].filter(Boolean).join('　'))+'" '+(u.side==='marker'?'data-marker="" ':'')+'tabindex="0">'+(art?(u.side==='marker'?pic(art.art,'piece-icon'):FOF_COUNTERS.picture(s,u,pic,esc,'piece-icon')):'')+'　<b>'+esc(shortAbbr(u))+'</b>　'+G.nameAt(u)+'</div>';
  if(u.experience)b+='<p>'+esc(campaigns.gradeNames[u.experience])+(u.ammo!=null?'　彈藥 '+u.ammo:'')+(u.skills?.length?'　技能 '+u.skills.map(esc).join('、'):'')+'</p>';
  if(isTable()&&!quick()&&!s.outcome){
-  const canMoveNow=s.phase==='orders'&&u.side==='friendly'&&!u.casualty&&!u.exposed&&!u.pinned&&activeCmdPoints()>=1;
+  const blockReason=s.phase==='orders'?unitBlockReason(u,'move'):null;
+  const canMoveNow=s.phase==='orders'&&u.side==='friendly'&&!blockReason;
   const st=[u.steps+' 階',u.exposed&&'暴露',u.pinned&&'受壓制',u.covered&&'掩蔽',u.casualty&&'傷亡'].filter(Boolean).join('・');
   b+='<p class="mini-check">目前狀態：'+esc(st)+'</p>';
-  if(canMoveNow)b+='<div class="buttonrow">'+button('moveMode','選擇移動目的地（1 點・§4.2.2a）','primary',id)+'</div>';
-  else if(s.phase==='orders'&&u.side==='friendly'&&!u.casualty)b+='<p class="tagline">'+(u.exposed||u.pinned?'已暴露或受壓制的單位不可移動（§4.2.2a）。':'請先於行動面板啟動指揮部取得命令點（§3.3）。')+'</p>';
+  if(canMoveNow)b+='<div class="buttonrow">'+button('moveMode','選擇移動目的地（1 點・4.2.2a）','primary',id)+'</div>';
+  else if(s.phase==='orders'&&u.side==='friendly'&&blockReason)b+='<p class="rule-block-note">'+esc(blockReason)+'</p>';
  }
  dialog('unit',u.name,b,id);
 }
