@@ -543,7 +543,64 @@ function renderSide(){
  const body=sideTab==='log'?logView():main;
  $('side').innerHTML='<section class="cardbox"><div class="sidehead"><div class="tabbar">'+tabs+'</div>'+button('lessonTurnGuide','流程表','tiny')+'</div><div class="sidebody">'+body+'</div>'+lastRow()+'</section>'+goalBox();
 }
-function render(){renderHero();commandDisplay.render();renderBoard();renderPiles();renderSide();renderRoster();updateMobileSummary();queueMicrotask(showPending);}
+function renderMobileBar(){
+ const bar=$('mobileActionBar');
+ if(!bar)return;
+ const en=window.FOF_LANG==='en';
+ const phaseName=s.outcome?(en?'Ended':'已結算'):(G.phaseNames[s.phase]||'');
+ let pts='';
+ if(isTable()&&s.phase==='orders'&&s.commands){
+  const total=Object.values(s.commands).reduce((a,b)=>a+Number(b||0),0);
+  pts=' · '+total+(en?' pts':' 點');
+ }else if(quick()&&(s.phase==='command'||s.phase==='initiative')){
+  const total=(s.commands?.hq||0)+(s.initiative||0);
+  pts=' · '+total+(en?' pts':' 點');
+ }
+ const primaryBtn=$('side')?.querySelector('button.primary:not([disabled])');
+ const primaryLabel=primaryBtn?primaryBtn.textContent.trim():'';
+ const jumpLabel=en?'Panel':'行動面板';
+ bar.innerHTML='<div class="mab-info"><span class="mab-turn">T'+pad(s.turn)+'</span><span class="mab-phase">'+esc(phaseName+pts)+'</span></div>'+
+  '<div class="mab-acts">'+
+   (primaryLabel?'<button type="button" class="primary mab-primary" id="mabPrimary">'+esc(primaryLabel)+'</button>':'')+
+   '<button type="button" class="tiny mab-jump" id="mabJump">'+esc(jumpLabel)+'</button>'+
+  '</div>';
+ const pEl=$('mabPrimary');
+ if(pEl&&primaryBtn)pEl.onclick=()=>primaryBtn.click();
+ const jEl=$('mabJump');
+ if(jEl)jEl.onclick=()=>{
+  const side=$('side');
+  if(!side)return;
+  const r=side.getBoundingClientRect();
+  if(r.top<window.innerHeight*0.5&&r.bottom>120){
+   $('board')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }else{
+   side.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+ };
+ // Collapsible phase guide on mobile
+ const guide=$('side')?.querySelector('.phase-guide');
+ if(guide&&!guide.querySelector('.phase-guide-toggle')){
+  const isMobile=window.innerWidth<=768;
+  const pref=localStorage.getItem('fof_guide_expanded');
+  const expanded=pref!==null?pref==='1':!isMobile;
+  guide.classList.toggle('collapsed',!expanded);
+  const tbtn=document.createElement('button');
+  tbtn.type='button';
+  tbtn.className='phase-guide-toggle';
+  const setTxt=()=>{
+   const col=guide.classList.contains('collapsed');
+   tbtn.textContent=en?(col?'More ▾':'Less ▴'):(col?'展開說明 ▾':'收合 ▴');
+  };
+  setTxt();
+  tbtn.onclick=()=>{
+   const nowCol=guide.classList.toggle('collapsed');
+   localStorage.setItem('fof_guide_expanded',nowCol?'0':'1');
+   setTxt();
+  };
+  guide.appendChild(tbtn);
+ }
+}
+function render(){renderHero();commandDisplay.render();renderBoard();renderPiles();renderSide();renderRoster();updateMobileSummary();renderMobileBar();queueMicrotask(showPending);}
 function missionMenu(tab='quick'){
  const tabs=[['quick','快速與教學'],['N','諾曼第'],['K','洛東江'],['H','傷心嶺'],['V','越南']];
  let body='<div class="book-tabs">'+tabs.map(([k,label])=>button('missions',label,tab===k?'on':'',k)).join('')+'</div>';
