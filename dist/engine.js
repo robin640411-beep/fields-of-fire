@@ -210,12 +210,29 @@ function goals(s){
  for(const y of o.clearRows||[]){const row=s.map.filter(c=>c.y===y);result.push({name:'肅清第 '+y+' 列',done:row.every(c=>isClear(s,c))});}
  return result;
 }
+function isPhaseEmpty(s,p){
+ const enemies=s.units.filter(u=>u.side==='enemy'&&!u.casualty);
+ if(p==='events')return s.turn<2;
+ if(p==='enemy')return s.turn<2&&enemies.length===0;
+ if(p==='retreat')return !s.units.some(u=>!u.casualty&&/paralyzed|litter|癱瘓|擔架/.test((u.art||'')+(u.name||'')));
+ if(p==='vehicles')return !s.units.some(u=>!u.casualty&&window.FOF_COUNTERS?.isVehicle?.(s,u));
+ if(p==='combat')return !nextPC(s)&&pcCandidates(s).length===0&&enemies.length===0;
+ return false;
+}
+function skipReason(s,p){
+ if(p==='events')return '自動略過友軍上級事件（3.1）：第 1 回合不檢查上級事件。';
+ if(p==='enemy')return '自動略過敵軍活動（3.4）：第 1 回合無敵軍事件且場上尚無敵軍。';
+ if(p==='retreat')return '自動略過雙方俘虜與撤退（3.5）：場上沒有癱瘓組或擔架組。';
+ if(p==='vehicles')return '自動略過反戰車與車輛階段（3.6）：場上沒有車輛單位。';
+ if(p==='combat')return '自動略過雙方戰鬥（3.7）：目前沒有待判定 PC 或交火中敵軍。';
+ return '';
+}
 function advanceTable(s){
  const m=scenario(s.id);
  if(s.outcome)return false;
  if(s.phase==='setup'){
   if(needed(s).some(k=>!s.objectives[k]))return false;
-  s.phase='orders';note(s,'設置完成，開始第一回合。');return true;
+  s.phase='orders';note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
  }
  if(s.phase==='cleanup'){
   window.FOF_MARKERS?.cleanup(s);
@@ -224,11 +241,23 @@ function advanceTable(s){
    const gs=goals(s);s.outcome=gs.length&&gs.every(g=>g.done)?'win':'loss';note(s,s.outcome==='win'?'任務目標全部達成。':'回合用盡，尚有未達成的目標。');return true;
   }
   for(const u of s.units){u.exposed=false;u.moved='';}
-  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.generalPoints=0;s.activeCmd=null;note(s,'依規則 §3.8 整理階段自動移除暴露標記、清除未用完之一般主動點，進入第 '+s.turn+' 回合。');return true;
+  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.generalPoints=0;s.activeCmd=null;note(s,'依規則 (3.8) 清理階段自動移除暴露標記、清除未用完之一般主動點，進入第 '+s.turn+' 回合。');return true;
  }
- const idx=phases.indexOf(s.phase);if(idx<0)return false;
- s.phase=phases[idx+1];if(s.phase==='combat')revealPCs(s);
- note(s,'依規則 §3 順序進入'+phaseNames[s.phase]+'。');return true;
+ let idx=phases.indexOf(s.phase);if(idx<0||idx>=phases.length-1)return false;
+ const skipped=[];
+ do{
+  idx++;
+  s.phase=phases[idx];
+  if(s.phase==='combat')revealPCs(s);
+  if(s.phase!=='cleanup'&&s.phase!=='orders'&&isPhaseEmpty(s,s.phase)){
+   skipped.push(skipReason(s,s.phase));
+  }else{
+   break;
+  }
+ }while(idx<phases.length-1);
+ if(skipped.length)note(s,skipped.join(' ')+' 直接進入'+phaseNames[s.phase]+'。');
+ else note(s,'依規則 (3) 順序進入'+phaseNames[s.phase]+'。');
+ return true;
 }
 function eligiblePCs(s){
  return s.map.filter(c=>c.pc&&unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty));

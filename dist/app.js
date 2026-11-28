@@ -879,6 +879,9 @@ function step(){
   if(ok&&isTable()&&!quick()&&s.turn!==previousTurn)window.FOF_COMMAND_DISPLAY.newRound(s);
   return ok;
  });
+ if(isTable()&&!quick()&&s.phase==='orders'&&old!=='orders'&&nextDrawTier()){
+  openTierDrawModal();
+ }
  afterAdvance(old);render();if(s.outcome)result();else if(selected)scrollBoard();
 }
 function afterAdvance(old){
