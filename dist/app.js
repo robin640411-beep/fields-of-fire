@@ -381,12 +381,26 @@ function openTierDrawModal(){
  }
  dialog('tierDraw','指揮抽牌・'+cur.title,body);
 }
+function unitPlatoon(u){
+ if(!u)return null;
+ if(u.platoon)return String(u.platoon);
+ const id=String(u.id||''), name=String(u.name||'');
+ if(/重機槍排|HMG/i.test(name)||/^hmg/i.test(id))return 'hmg';
+ if(/戰車排|tank/i.test(name+' '+id))return 'tank';
+ const m=/第\s*([1-4])\s*排/.exec(name)||/^(?:hq|p|mg-|baz-)([1-4])/.exec(id);
+ if(m)return m[1];
+ if(id==='hq'||/^s[1-3]$/.test(id))return '1';
+ return null;
+}
 function eligibleCommanders(u){
  const pools=[];
+ const uPlt=unitPlatoon(u);
  for(const hq of friendlyHqs()){
   const pts=Number(s.tracks[hq.id]||0);
   if(pts<1)continue;
-  if(hq.platoon&&u?.platoon&&hq.platoon!==u.platoon)continue;
+  const hqPlt=unitPlatoon(hq);
+  // Platoon HQs (Rifle Plt 1-4, HMG Plt, Tank Plt) may ONLY command themselves or units in their own platoon (Rule 3.3 / 3.4)
+  if(hqPlt && hq.id!==u?.id && hqPlt!==uPlt)continue;
   pools.push({id:hq.id,label:hq.name,pts});
  }
  const gp=Number(s.generalPoints||0);
