@@ -506,6 +506,9 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .rule-ref:hover { background: #ead9a6; filter: none; }
 #ruleDialog { width: min(520px, calc(100vw - 24px)); z-index: 40; }
 #ruleDialog .modalcontent p { line-height: 1.7; font-size: .96rem; }
+#langGateway { width: min(460px, calc(100vw - 24px)); z-index: 50; }
+.lang-choices { display: grid; gap: 10px; margin-top: 12px; }
+.lang-choices .choice { margin: 0; }
 .mobile-command-card { display: none; }
 #commandSheetHost #command-display { display: block; width: 100%; margin: 0 auto; }
 #commandSheetHost #sheetSelection { color: var(--ink); margin-top: 8px; }

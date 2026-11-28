@@ -168,22 +168,54 @@ const RULES = {
   }
 };
 
+const RULES_EN = {
+  '2': { title: '2 Components & Terrain Cards', body: 'Terrain cards display base Cover/Concealment modifiers, Incoming modifiers, Cover Potential, Cover Draw count, and 8-direction Line of Sight (LOS) borders.' },
+  '2–6': { title: '2–6 Core Rules Overview', body: 'Covers Fields of Fire Deluxe 3rd Edition core flow: (2) Components & Terrain, (3) Sequence of Play, (4) Command & Orders, (5) Potential Contacts, and (6) Fire & Combat.' },
+  '3': { title: '3 Sequence of Play', body: 'Each turn proceeds in order: 3.1 Friendly HQ Events → 3.3 Friendly Command (Activations then Initiative) → 3.4 Enemy Activity → 3.5 Mutual Captures & Retreats → 3.6 AT Combat & Vehicle Movement → 3.7 Mutual Combat → 3.8 Cleanup.' },
+  '3.1': { title: '3.1 Friendly Higher HQ Event Phase (Turn 2+)', body: 'Draw 1 Action Card; if it shows an HQ icon, consult the Friendly Higher HQ Event Table. Skipped on Turn 1.' },
+  '3.2': { title: '3.2 Defense Mission: Enemy Activity Phase', body: 'In Defense missions, Enemy Activity occurs before Friendly Command: check Enemy HQ Event (Turn 2+), place PCs per mission, and check each enemy unit on the map (8.6.2).' },
+  '3.3': { title: '3.3 Friendly Command Phase', body: 'Conduct Activation Step (Battalion → Company → Platoon/Staff) followed by Initiative Step (unactivated HQs and General Initiative). Units must be in the command chain and in communication.' },
+  '3.3.2d': { title: '3.3.2d General Initiative Impulse', body: 'Draw 1 Action Card and use its unmodified Initiative value as command points for any unit (halved, rounded down, in single-platoon missions). General Initiative points cannot be saved.' },
+  '3.4': { title: '3.4 Attack / Patrol: Enemy Activity Phase', body: '3.4.1 Enemy HQ Event Step (Turn 2+) followed by 3.4.2 Enemy Activity Check Step for each enemy unit on the map (8.6.2).' },
+  '3.4.1': { title: '3.4.1 Enemy Higher HQ Event Step (Turn 2+)', body: 'Draw 1 Action Card; if an HQ icon appears, resolve on the Enemy Higher HQ Event Table. Skipped on Turn 1.' },
+  '3.4.2': { title: '3.4.2 Enemy Activity Check Step', body: 'Check each enemy unit on the map in random card order (Pinned/Limited Action Teams → Normal units → Leaders) using the Enemy Activity Priority Table (8.6.2).' },
+  '3.5': { title: '3.5 Mutual Captures & Retreats Phase', body: 'Resolve isolated Paralyzed/Litter teams and enemy casualties (3.5.1), then retreat unpinned Paralyzed/Litter teams under VOF one card and mark Exposed (3.5.2).' },
+  '3.6': { title: '3.6 AT Combat & Vehicle Movement Phase', body: 'Activated AT units fire; activated vehicles move, spot, or concentrate fire. Alternating impulses starting with the attacker.' },
+  '3.7': { title: '3.7 Mutual Combat Phase', body: '3.7.1 Update Fire Missions → 3.7.2 Potential Contact Resolution (one PC at a time) → 3.7.3 Pin Recovery → 3.7.4 Combat Effects.' },
+  '3.7.2': { title: '3.7.2 Potential Contact Resolution', body: 'For each card with both a PC marker and friendly units, draw Action Cards based on PC grade and Activity Level. On Contact, deploy the enemy package, place VOF/PDF, and update Activity Level before resolving the next PC.' },
+  '3.7.4': { title: '3.7.4 Combat Effects Step', body: 'For each infantry unit under a VOF marker: determine Net Combat Modifier (NCM), draw 1 Action Card for HIT/PIN/MISS, and on a HIT draw a second card for the Experience Hit Effect.' },
+  '3.8': { title: '3.8 Cleanup Phase', body: 'Remove Exposed, Smoke, Illumination, and temporary markers; evacuate casualties; adjust VOF/PDF and Activity Level; advance the Turn marker.' },
+  '4': { title: '4 Command Points & Orders', body: 'HQs draw an Action Card and read the Helmet number for Command Points to order Movement, Seek Cover, Rally, Shift Fire, and Combat actions.' },
+  '4.2.2a': { title: '4.2.2a Move to Adjacent Card (Cost: 1)', body: 'Spend 1 Command Point to move an unexposed, unpinned unit to an adjacent terrain card. Upon arrival, mark the unit Exposed and remove prior Cover.' },
+  '4.2.2e': { title: '4.2.2e Attempt to Seek Cover (Cost: 1)', body: 'Spend 1 Command Point. Draw Action Cards equal to the card\'s Cover Draw value (+1 Veteran, -1 Green) looking for a Cover icon. On success, place under Cover and mark Exposed.' },
+  '4.2.3a': { title: '4.2.3a Attempt to Remove Pinned (Cost: 1)', body: 'Spend 1 Command Point. Automatic if no VOF marker is on the card; otherwise draw 2 (± Experience) Action Cards looking for a Rally icon.' },
+  '5': { title: '5 Potential Contacts (PC)', body: 'When friendly units occupy a card with a PC marker (A/B/C), draw Action Cards during Mutual Combat based on Activity Level to check for enemy contact.' },
+  '6': { title: '6 Fire & Combat', body: 'Units with LOS to spotted enemies automatically establish PDF and VOF (S/A/H) and resolve fire during Mutual Combat using NCM.' },
+  '8': { title: '8 Cover, Casualties & Rally', body: 'Covers seeking cover, rallying pinned units, and recording/evacuating casualties.' },
+  '8.6': { title: '8.6 Enemy Activity Priority', body: 'Check Pinned/Limited Action Teams first, then Normal units, then Leaders. Execute the first matching condition on the priority table.' },
+  '8.6.2': { title: '8.6.2 Enemy Activity Execution', body: 'Resolve each enemy unit\'s action (No Action, Move/Seek Cover, Rally, Grenade Attack, or Retreat) per the Enemy Activity Table.' },
+  'PC': { title: 'Glossary: Potential Contact (PC)', body: 'Indicates possible hidden enemies on a terrain card. Checked during Mutual Combat by drawing Action Cards.' },
+  'NCM': { title: 'Glossary: Net Combat Modifier (NCM)', body: 'Total modifier applied to incoming fire (Terrain Cover + Cover Marker - Exposed -2). Higher values protect the target.' },
+  'VOF': { title: 'Glossary: Volume of Fire (VOF)', body: 'Firepower affecting a card: S (Small Arms), A (Automatic), H (Heavy), P (Pinned).' },
+  'LOS': { title: 'Glossary: Line of Sight (LOS)', body: 'Determines whether a unit can see another terrain card. Friendly LOS automatically reveals face-down terrain cards with a yellow arrow.' }
+};
+
 function lookupRule(ref) {
+  const dict = window.FOF_LANG === 'en' ? RULES_EN : RULES;
   const clean = ref.replace(/^§+/, '').trim();
-  if (RULES[clean]) return RULES[clean];
+  if (dict[clean]) return dict[clean];
   // Try stripping trailing letter (e.g. 4.2.2a -> 4.2.2) or falling back to parent section
   const parts = clean.split('.');
   while (parts.length > 0) {
     const key = parts.join('.');
-    if (RULES[key]) return RULES[key];
+    if (dict[key]) return dict[key];
     const noLetter = key.replace(/[a-zA-Z]+$/, '');
-    if (RULES[noLetter]) return RULES[noLetter];
+    if (dict[noLetter]) return dict[noLetter];
     parts.pop();
   }
-  return {
-    title: '規則 §' + clean,
-    body: '請參考《Fields of Fire Deluxe》第三版規則書第 §' + clean + ' 節。'
-  };
+  return window.FOF_LANG === 'en'
+    ? { title: 'Rule ' + clean, body: 'Refer to Fields of Fire Deluxe 3rd Edition Rulebook section ' + clean + '.' }
+    : { title: '規則 ' + clean, body: '請參考《Fields of Fire Deluxe》第三版規則書第 ' + clean + ' 節。' };
 }
 
 let dlg;
