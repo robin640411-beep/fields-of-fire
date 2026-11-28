@@ -140,6 +140,23 @@ const EXACT = {
   '匯出存檔': 'Export Save',
   '匯入存檔': 'Import Save',
   '本局目前沒有存檔。': 'No saved games yet.',
+  '受領任務': 'Mission Orders',
+  '選擇遊玩方式': 'Choose Play Mode',
+  '返回棋桌': 'Return to Tabletop',
+  '連續戰役': 'Linked Campaign',
+  '獨立任務': 'Standalone Missions',
+  '建立戰役': 'Start New Campaign',
+  '繼續戰役': 'Resume Campaign',
+  '重新開始戰役': 'Restart Campaign',
+  '回顧戰役背景': 'Campaign History',
+  '勝利條件': 'Victory Conditions',
+  '設置': 'Setup',
+  '三排巡邏': '3-Platoon Patrol',
+  '進攻': 'Offensive',
+  '防禦': 'Defense',
+  '原尺寸': 'Full Size',
+  '返回閱讀': 'Back to Reading',
+  '特殊配屬、敵軍組合與額外效果請依任務書處理。': 'Refer to the Mission Book for special attachments, enemy packages, and additional effects.',
   '友軍上級事件': 'Friendly HQ Events',
   '友軍指揮': 'Friendly Command',
   '友軍命令': 'Friendly Command',
@@ -234,7 +251,14 @@ const PATTERNS = [
   [/^棋桌高度\s*(\d+)$/, 'Elevation $1'],
   [/^(\d+)\s*處$/, '$1 spots'],
   [/^(\d+)\s*張$/, '$1 cards'],
-  [/^第\s*(\d+)\s*列$/, 'Row $1']
+  [/^第\s*(\d+)\s*列$/, 'Row $1'],
+  [/^原書第\s*(.+?)\s*頁$/, 'Mission Book pp. $1'],
+  [/^(.+?)任務書・第\s*(.+?)\s*頁$/, '$1 Mission Book · p. $2'],
+  [/^(.+?)任務書，第\s*(.+?)\s*頁。.*$/, '$1 Mission Book, pp. $2. Refer to the Mission Book for special attachments and enemy packages.'],
+  [/^(\d+)\s*個獨立任務・(\d+)\s*場連續戰役(?:・已存至任務\s*(\d+))?$/, (_, a, b, c) => `${a} Standalone Missions · ${b} Linked Missions${c ? ` · Saved at M${c}` : ''}`],
+  [/^(三排巡邏|進攻|防禦)・(\d+\s*×\s*\d+)・(\d+)\s*回合$/, (_, mode, grid, turns) => `${EXACT[mode] || mode} · ${grid} · ${turns} Turns`],
+  [/^(.+?)戰役歷史背景$/, (_, name) => `${EXACT[name] || name} Campaign History`],
+  [/^(.+?)戰役$/, (_, name) => `${EXACT[name] || name} Campaign`]
 ];
 
 function translateText(str) {
@@ -344,15 +368,46 @@ window.addEventListener('DOMContentLoaded', () => {
     document.title = 'Fields of Fire — Deluxe 3rd Edition';
     const brandSub = document.querySelector('.brand small');
     if (brandSub) brandSub.textContent = 'DELUXE 3RD EDITION';
-    if (window.FOF_CAMPAIGN_HISTORY) {
-      const enHist = {
-        N: { title: 'Normandy Campaign History', date: 'June 8 – August 16, 1944', lead: 'From Omaha Beach into the Normandy Bocage', sections: [{ heading: 'The 9th Infantry "Manchu" Regiment', paragraphs: ['Landing at Omaha Beach on D+1, the 2nd Infantry Division\'s 9th Infantry Regiment fought through the dense hedgerows (bocage) of Normandy—from Trévières and Cerisy Forest to Hill 192, Vire, and Tinchebray.'] }] },
-        K: { title: 'Naktong River Campaign History', date: 'August – September 1950', lead: 'Holding the Pusan Perimeter along the Naktong Bulge', sections: [{ heading: 'The Naktong Bulge', paragraphs: ['Deployed from Fort Lewis to Korea in summer 1950, the 9th Infantry Regiment defended critical crossings along the Naktong River—including Cloverleaf Hill and Hill 201—against determined NKPA assaults before breaking out northward.'] }] },
-        H: { title: 'Heartbreak Ridge Campaign History', date: 'September – October 1951', lead: 'Mountain Warfare in the Punchbowl & Heartbreak Ridge', sections: [{ heading: 'Battle of Heartbreak Ridge', paragraphs: ['In autumn 1951, the 9th Infantry Regiment assaulted heavily fortified ridge lines (Hills 983, 940, 773, 894, and 1024) in rugged Korean mountain terrain under intense artillery and mortar fire.'] }] },
-        V: { title: 'Vietnam Campaign History', date: '1966 – 1969', lead: 'Airmobile & Search-and-Destroy Operations in III Corps', sections: [{ heading: '2nd Battalion, 9th Infantry in Vietnam', paragraphs: ['Operating from Cu Chi and Tay Ninh across the Ho Bo Woods, Bo Loi Woods, and War Zone C, the Manchus conducted helicopter air assaults, jungle patrols, and fire support base defenses during Operations Ala Moana, Yellowstone, and Toan Thang II.'] }] }
+    if (window.FOF_HISTORY && window.FOF_HISTORY_EN) {
+      for (const [k, enBook] of Object.entries(window.FOF_HISTORY_EN)) {
+        if (!window.FOF_HISTORY[k]) continue;
+        window.FOF_HISTORY[k].period = enBook.period;
+        window.FOF_HISTORY[k].headline = enBook.headline;
+        window.FOF_HISTORY[k].sections = enBook.sections;
+        if (enBook.missions && window.FOF_HISTORY[k].missions) {
+          for (const [mid, enM] of Object.entries(enBook.missions)) {
+            if (window.FOF_HISTORY[k].missions[mid]) {
+              Object.assign(window.FOF_HISTORY[k].missions[mid], enM);
+            }
+          }
+        }
+      }
+    }
+    if (window.FOF_BOOKS) {
+      const bookLabels = { N: 'Normandy', K: 'Naktong', H: 'Heartbreak Ridge', V: 'Vietnam' };
+      for (const [k, label] of Object.entries(bookLabels)) {
+        if (window.FOF_BOOKS[k]) {
+          window.FOF_BOOKS[k].label = label;
+          window.FOF_BOOKS[k].title = label;
+        }
+      }
+    }
+    if (window.FOF_MISSIONS_EN) {
+      const patchMission = m => {
+        const en = window.FOF_MISSIONS_EN[m.id];
+        if (!en) return;
+        if (en.title) m.title = en.title;
+        if (en.date) m.date = en.date;
+        if (en.campaign) m.campaign = en.campaign;
+        if (en.objective) m.objective = en.objective;
+        if (en.setupNotes) m.setupNotes = en.setupNotes;
+        if (en.enemyTactics && m.enemy) m.enemy.tactics = en.enemyTactics;
       };
-      for (const [k, v] of Object.entries(enHist)) {
-        if (window.FOF_CAMPAIGN_HISTORY[k]) Object.assign(window.FOF_CAMPAIGN_HISTORY[k], v);
+      if (Array.isArray(window.FOF_SCENARIOS)) window.FOF_SCENARIOS.forEach(patchMission);
+      if (window.FOF_BOOKS) {
+        for (const book of Object.values(window.FOF_BOOKS)) {
+          if (Array.isArray(book.missions)) book.missions.forEach(patchMission);
+        }
       }
     }
     applyEnglish(document.body);
