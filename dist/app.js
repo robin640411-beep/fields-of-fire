@@ -990,6 +990,16 @@ function applyPatrolMove(u,from,p){recordPatrol(u,from,p);if(u.side!=='marker')M
 function selectCell(v){
  const p=readPos(v),c=G.at(s,p);
  if(!c)return;
+ if(isTable()&&!quick()&&s.phase==='setup'&&!s.outcome&&mode!=='move'){
+  const nextObj=G.needed(s)[0];
+  if(nextObj){
+   if(edit(()=>{if(!G.placeObjective(s,nextObj,c))return false;G.note(s,objectiveName(nextObj)+' 位於 '+G.nameAt(c)+'。');return true;})){
+    focus=c;render();tell('已放置'+objectiveName(nextObj)+'於 '+G.nameAt(c));return;
+   }else{
+    focus=c;renderSide();tell(positionHint(nextObj)+' 請確認位置符合條件。');return;
+   }
+  }
+ }
  if(quick()&&selected&&Q.canMove(s,selectedUnit(),c)){
   edit(()=>Q.move(s,selectedUnit(),c));focus=c;selected=null;render();tell('單位已移至 '+G.nameAt(c));return;
  }
