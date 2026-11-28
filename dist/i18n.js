@@ -320,6 +320,13 @@ const EXACT = {
   '日間': 'Daytime',
   '夜間': 'Night',
   '低能見度': 'Low Visibility',
+  '60 公釐迫砲分隊': '60mm Mortar Sec',
+  '砲兵前進觀測員': 'Artillery FO',
+  '迫砲前進觀測員': 'Mortar FO',
+  '無乘員吉普車': 'Uncrewed Jeep',
+  '前進空中管制員 FAC': 'Forward Air Controller (FAC)',
+  '工兵班': 'Engineer Squad',
+  '.50 重機槍小組': '.50 Cal HMG Team',
   '友軍上級事件': 'Friendly HQ Events',
   '友軍指揮': 'Friendly Command',
   '友軍命令': 'Friendly Command',
@@ -454,7 +461,15 @@ const PATTERNS = [
   [/^標記\s*\((\d+)\)$/, 'Markers ($1)'],
   [/^單位\s*\((\d+)\)$/, 'Units ($1)'],
   [/^獨立任務\s*\/\s*(日間|夜間|低能見度)$/, (_, vis) => `Standalone Mission / ${EXACT[vis] || vis}`],
-  [/^([A-E]\d)\s*[·・]\s*(.+?)(?:\s*[·・]\s*([A-Z0-9]+))?$/, (_, coord, name, code) => `${coord} · ${EXACT[name.trim()] || name.trim()}${code ? ` · ${code}` : ''}`]
+  [/^([A-E]\d)\s*[·・]\s*(.+?)(?:\s*[·・]\s*([A-Z0-9]+))?$/, (_, coord, name, code) => `${coord} · ${EXACT[name.trim()] || name.trim()}${code ? ` · ${code}` : ''}`],
+  [/^第\s*(\d+)\s*傳令兵$/, 'Runner $1'],
+  [/^第\s*(\d+)\s*個\s*57\s*公釐無後座力砲小組$/, '57mm RCL Team $1'],
+  [/^第\s*(\d+)\s*個\s*75\s*公釐無後座力砲小組$/, '75mm RCL Team $1'],
+  [/^第\s*(\d+)\s*個\s*\.30\s*重機槍小組$/, '.30 HMG Team $1'],
+  [/^第\s*(\d+)\s*排機槍小組$/, 'Plt $1 MG Team'],
+  [/^第\s*(\d+)\s*排巴祖卡小組$/, 'Plt $1 Bazooka Team'],
+  [/^第\s*(\d+)\s*排部$/, 'Platoon $1 HQ'],
+  [/^第\s*(\d+)\s*輛卡車$/, 'Truck $1']
 ];
 
 function translateText(str) {
