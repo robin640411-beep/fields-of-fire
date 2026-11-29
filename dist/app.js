@@ -1045,13 +1045,15 @@ function pickUnit(id){const u=s.units.find(x=>x.id===id);if(!u)return;close();se
  if(isTable()){
   if(u.casualty){tell(u.name+' 已退場。');return;}
   if(u.side!=='friendly'){tell(u.name+' 為敵方算子，於雙方戰鬥階段由系統結算。');return;}
-  if(s.phase==='orders'&&!u.exposed&&!u.pinned&&activeCmdPoints()>=1){
-   mode='move';render();scrollBoard();
-   tell('已選擇 '+u.name+'，請直接點選棋桌上有金色虛線的相鄰地形牌移動（消耗 1 點・§4.2.2a）。');
-   return;
-  }
   if(s.phase==='orders'){
-   tell(u.exposed||u.pinned?u.name+' 目前已暴露或受壓制，無法移動（§4.2.2a）。':'已選擇 '+u.name+'，請先點擊下方指揮部的「抽牌啟動」取得命令點（§3.3）。');
+   const reason=unitBlockReason(u,'move');
+   if(!reason){
+    mode='move';render();scrollBoard();
+    tell('已選擇 '+u.name+'，請直接點選棋桌上有金色虛線的相鄰地形牌移動（消耗 1 點・4.2.2a）。');
+    return;
+   }
+   mode='';render();
+   tell(u.name+'：'+reason);
    return;
   }
   tell('已選擇 '+u.name+'（目前為'+G.phaseNames[s.phase]+'，移動須於友軍指揮階段執行）。');
