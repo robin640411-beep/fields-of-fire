@@ -40,7 +40,8 @@ function symbol(label,state,cell){
  for(const [re,art] of [
   [/^PC\s*([ABC])/i,m=>'pc-'+m[1].toLowerCase()],[/^PC\s*\?/,'pc-hidden'],
   [/VOF\s+S!/i,'vof-sniper'],[/VOF\s+([PSAH])\b|^([PSAH]) 火力量/i,m=>'vof-'+(m[1]||m[2]).toLowerCase()],
-  [/^(待發|來襲).*?([345])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
+  [/^(待發|來襲).*?([34567])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
+  [/來襲|砲火|轟擊/,'incoming-4'],
   [/^PDF\b|^主要射向/i,'pdf'],[/^雷區/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],[/集中火力/,'conc'],[/榴彈未命中/,'grenade-miss'],
   [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體/,'bunker'],[/堅固建築/,'strongbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],
   [/未(?:被)?發現/,'unspotted'],[/主要目標/,'obj1'],[/次要目標/,'obj2'],[/已確保/,'secure'],[/傷亡收集點/,'ccp']
