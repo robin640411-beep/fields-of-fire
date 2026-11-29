@@ -593,7 +593,7 @@ function tablePanel(){
   const nextPc=G.nextPC(s),eligible=G.pcCandidates(s);
   const fought=new Set(s.foughtCells||[]);
   const combatCell=!nextPc&&!(eligible.length>1)?s.map.find(c=>!fought.has(G.nameAt(c))&&G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty)&&G.unitsAt(s,c).some(u=>u.side==='enemy'&&!u.casualty)):null;
-  if(nextPc)h+=button('cell','判定 '+G.nameAt(nextPc)+'・PC '+nextPc.pc+'（§3.7.2）','primary wide',nextPc.x+','+nextPc.y);
+  if(nextPc)h+=button('checkPC','判定 '+G.nameAt(nextPc)+'・PC '+nextPc.pc+'（3.7.2）','primary wide',nextPc.x+','+nextPc.y);
   else if(eligible.length>1)h+=button('choosePC','抽牌決定同級 PC 順序（§3.7.2）','primary wide');
   else if(combatCell)h+=button('autoCombatCell','自動結算 '+G.nameAt(combatCell)+' 雙方戰鬥（§3.7.4）','primary wide',combatCell.x+','+combatCell.y);
  }
@@ -1282,7 +1282,11 @@ document.addEventListener('click',ev=>{
  case 'removeUnit':edit(()=>{const u=s.units.find(q=>q.id===v);if(!u)return false;if(s.series&&u.art==='co-hq')s.series.coLost=true;G.note(s,'移出「'+u.name+'」。');for(const member of s.units)if(member.shelter===v)M.leave(s,member);s.units=s.units.filter(q=>q.id!==v&&q.coverId!==v&&!q.members?.includes(v));});selected=null;close();render();break;
  case 'hqEvent':armDraw({type:'event'});break;
  case 'choosePC':armDraw({type:'order'});break;
- case 'rerollContact':case 'checkPC':if(focus)armDraw({type:a==='checkPC'?'contact':'group',x:focus.x,y:focus.y});break;
+ case 'rerollContact':case 'checkPC':{
+  const target=v?G.at(s,readPos(v)):(focus||G.nextPC(s));
+  if(target){focus=target;armDraw({type:a==='checkPC'?'contact':'group',x:target.x,y:target.y});}
+  break;
+ }
  case 'emptyContact':case 'finishContact':edit(()=>{const c=G.at(s,focus);if(!c?.pending)return false;s.activity=Number($('contactActivity').value);c.pending=false;G.note(s,G.nameAt(c)+(a==='emptyContact'?' 無可用組合，未發生接敵。':' 已完成接敵配置。')+'活動程度為'+actLabels[s.activity]+'。');});close();break;
  case 'tableDraw':tableDraw();break;
  case 'autoCombatCell':{
