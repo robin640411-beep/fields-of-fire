@@ -449,7 +449,23 @@ const EXACT = {
   '結束本車移動（翻至已移動／射擊）': 'Finish Move (Mark Moved/Fired)',
   '略過行動（翻至已移動／射擊）': 'Pass Action (Mark Moved/Fired)',
   '執行敵方交替車輛／反戰車行動（10.5.1）': 'Run Enemy Alternating Impulse (10.5.1)',
-  '選擇反戰車射擊目標': 'Select AT Target (10.6)'
+  '選擇反戰車射擊目標': 'Select AT Target (10.6)',
+  '指定本牌為著陸區 LZ（1 點・11.1.3）': 'Designate Card as LZ (1 pt · 11.1.3)',
+  '施放彩色煙霧標示 LZ（1 點・11.1.3）': 'Deploy Colored Smoke on LZ (1 pt · 11.1.3)',
+  '啟動接載區直升機支援（1 點・11.1.1）': 'Activate PZ Support Helicopters (1 pt · 11.1.1)',
+  '開啟直升機管制卡（盤旋／指定 LZ・11.1）': 'Open Helicopter Control Sheet (11.1)',
+  '直升機管制卡（11.1 / 11.2）': 'Helicopter Control Sheet (11.1 / 11.2)',
+  '一鍵推進本回合直升機波次（11.2.2）': 'Advance Helicopter Wave This Turn (11.2.2)',
+  '拆出 1 階': 'Split 1 Step',
+  '移至進場格': 'To Inbound',
+  '降落著陸區': 'Land at LZ',
+  '盤旋延後（11.1.2）': 'Loiter (11.1.2)',
+  '放棄返航（11.1.2）': 'Abort to Outbound (11.1.2)',
+  '起飛返航（含後送）': 'Take Off / CASEVAC',
+  '返回接載區': 'Return to PZ',
+  '盤旋格': 'Loiter Box',
+  '返航格': 'Outbound Box',
+  '接載區（已返航）': 'Pickup Zone (Returned)'
 };
 
 const PATTERNS = [
@@ -468,6 +484,8 @@ const PATTERNS = [
   [/^步兵上車搭載（1 點・容量 (\d+\/\d+)・10\.2\.1）$/, 'Embark Infantry (1 pt · Cap $1 · 10.2.1)'],
   [/^乘員下車（(\d+) 單位・10\.2\.2）$/, 'Disembark Passengers ($1 unit(s) · 10.2.2)'],
   [/^自動結算敵方車輛與反戰車行動（(\d+) 枚・10\.5\.1）$/, 'Auto-Resolve Enemy Vehicles & AT ($1 units · 10.5.1)'],
+  [/^推進本回合運輸直升機波次（(\d+) 架・11\.2\.2）$/, 'Advance Transport Helicopter Wave ($1 craft · 11.2.2)'],
+  [/^第 (\d+) 波離接載區回合（11\.2\.1）$/, 'Wave $1 PZ Departure Turn (11.2.1)'],
   [/^受限能見度 \+(\d+)（(雨霧|夜間)）$/, (_, v, k) => `Limited Vis +${v} (${k === '雨霧' ? 'Weather' : 'Night'})`],
   [/^能見度 \+(\d+)（晨昏）$/, 'Vis +$1 (Twilight)'],
   [/^（已用 (\d+)\/(\d+)・留存上限 (\d+)）$/, '(Spent $1/$2 · Save cap $3)'],

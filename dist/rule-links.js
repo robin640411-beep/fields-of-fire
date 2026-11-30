@@ -306,6 +306,38 @@ const RULES = {
     title: '10.8 車輛與航空器特殊規則（10.8.1–10.8.8）',
     body: '(10.8.1/10.8.8) 吉普無車組需乘員駕駛、卡車無無線電，乘員可車上射擊亦受步兵火力；(10.8.2) 戰車載人時不可射擊，遭爆燃／擊毀／壓制時乘員自動受命中下車；(10.8.3) 近距無正常步兵掩護遭戰車伏擊受 −3（受壓制 −4）及額外榴彈抽牌；(10.8.4) 反戰車砲不可移動；(10.8.5–7) 涵蓋 UH-1M 攻擊直升機、O-2 管制機與高空免疫反戰車之 AC-47 砲艇機。'
   },
+  '11': {
+    title: '11.0 運輸直升機、空中突擊規劃與兩棲突擊',
+    body: '涵蓋直接支援運輸直升機四回合循環（11.1.1）、盤旋延後降落（11.1.2）、著陸區指定與 4 架／殘骸堆疊上限（11.1.3）、管制卡四集結區規則（11.1.4）、敵火下著陸與起飛檢定（11.1.5）、預先規劃空中突擊拆組裝載（11.2）及兩棲突擊（11.3）。'
+  },
+  '11.1': {
+    title: '11.1 運輸直升機基本程序（11.1.1）與盤旋（11.1.2）',
+    body: '直接支援直升機由連指揮部啟動（一次命令可啟動同區所有直升機）：T1 接載區→進場格；T2 進場格→已施放彩煙標示之 LZ（卸貨）或改入盤旋格（11.1.2）；T3 LZ→返航格（可裝載後送傷亡）；T4 返航格→接載區（無須命令）。飛行中各區因燃料限制每回合必須移動。'
+  },
+  '11.1.2': {
+    title: '11.1.2 盤旋（Loiter）',
+    body: '進場格直升機可改入盤旋格延後一回合降落（LZ 未標示或滿載時亦自動改入盤旋）；已在盤旋格者於下一車輛階段必須降落 LZ 或放棄移至返航格加油。'
+  },
+  '11.1.3': {
+    title: '11.1.3 著陸區（LZ）指定與堆疊上限',
+    body: '僅有直升機圖示的可著陸地形牌可指定為 LZ（可兼作傷患後送 LZ）；非預先規劃之直接支援降落須先施放彩色煙霧標示。每張 LZ 牌最多容納 4 輛地面車輛／航空器（含殘骸與燃燒殘骸！），每回最多 4 架起飛、4 架降落。'
+  },
+  '11.1.4': {
+    title: '11.1.4 直升機管制卡四集結區規則',
+    body: '接載區（PZ）、進場、返航與盤旋四區內單位均不可射擊亦不被射擊、無堆疊上限、與地圖互無視線；進場／返航／盤旋不可上下機，乘員始終視為失去通信。'
+  },
+  '11.1.5': {
+    title: '11.1.5 在火力下著陸與起飛',
+    body: '直升機降落 LZ 後，先結算牌上基本火力量（10.5.3），再結算視線內敵方反戰車反應射擊（10.5.4，不限主要射向），存活後才卸下部隊／補給；起飛離開 LZ 時須再次結算該牌火力量。'
+  },
+  '11.2': {
+    title: '11.2 預先規劃直升機突擊（11.2.1–11.2.2）',
+    body: '預先規劃空突不耗命令點亦不需彩煙標示 LZ；任務前可將多階班拆出分遣小組（Stick）配入 UH-1（3 階）／CH-47（12 階）並設定各波出發回合。車輛階段原在 LZ 的直升機先起飛騰出空間，新波次再降落；若下機會超過每牌 16 階步兵上限，超額單位須留機上。'
+  },
+  '11.3': {
+    title: '11.3 兩棲突擊（Amphibious Assault）',
+    body: '兩棲運輸載具（如 LVT）按波次登灘並一律卸下全部乘員（若暫超 16 階須於首次機會移出恢復合法堆疊），亦可後送傷亡；LVT 不可用目視／口頭通信，乘員失去通信且與外界互無視線、不受火力量影響。'
+  },
   '12': {
     title: '12 戰役與任務結算',
     body: '說明連續戰役的回合時限、勝利條件判定、經驗值（XP）累計、部隊損耗繼承與任務間的連隊重新編組流程。'
@@ -394,6 +426,14 @@ const RULES_EN = {
   '10.6': { title: '10.6 AT Resolution, Rapid Fire (10.6.1) & G! Check (10.6.2)', body: 'G! units first draw 2 (±Exp, +1/+2 Ambush) cards for a Grenade icon (still spends 1 ammo on failure, no Miss marker). Net Mod + Action Card AT value consults the 10.7 Table. Rapid Fire units scoring −4/−2/0/+2/+4 vs Class V may fire again and do not mark Moved/Fired on Reaction Fire!' },
   '10.7': { title: '10.7 AT Combat Results (Ground Vehicles V vs Aircraft A)', body: '≤−1 Burned / Crashed (Burning Wreck with permanent smoke; all crew/riders KIA); 0–1 Destroyed / Forced Landing (Wreck +1 cover; crew/riders become Fire Teams taking immediate hit); 2–3 Retreat / Damaged Abort (out for mission); 4–5 Pinned (auto-recovers at end of Phase 3.6 if unattacked!) / Undamaged Abort; ≥6 Miss.' },
   '10.8': { title: '10.8 Special Vehicle & Aircraft Rules (10.8.1–10.8.8)', body: '(10.8.1/10.8.8) Uncrewed Jeeps & radio-less Trucks; (10.8.2) Tank Riders disable tank weapons until dismounted and take auto-hit on Burn/Destroy/Pin; (10.8.3) AT Ambush at range ≤1 without unpinned infantry escort (−3, or −4 vs Pinned); (10.8.4) Immobile AT Guns; (10.8.5–7) UH-1M Gunships, O-2 FAC, and high-altitude AC-47 Spooky.' },
+  '11': { title: '11.0 Transport Helicopters, Air Assault & Amphibious Planning', body: 'Covers Direct Support 4-turn helicopter cycle (11.1.1), Loiter (11.1.2), LZ designation & 4-craft/wreck cap (11.1.3), Control Sheet staging boxes (11.1.4), Hot LZ fire & reaction checks (11.1.5), Pre-Planned Air Assault stick splitting (11.2), and Amphibious Assaults (11.3).' },
+  '11.1': { title: '11.1 Transport Helicopter Procedure (11.1.1) & Loiter (11.1.2)', body: 'Direct-support helicopters activated by CO HQ (1 pt activates all craft in the same box): T1 PZ→Inbound; T2 Inbound→Colored-Smoke LZ or Loiter (11.1.2); T3 LZ→Outbound (can load CASEVAC casualties); T4 Outbound→PZ (free). Fuel limits require airborne craft to move every turn.' },
+  '11.1.2': { title: '11.1.2 Loitering', body: 'Inbound helicopters may divert to Loiter to delay landing 1 turn (automatic if LZ is full or unmarked). Craft in Loiter must land at an LZ or abort to Outbound in the next Phase 3.6.' },
+  '11.1.3': { title: '11.1.3 Landing Zones (LZ)', body: 'Only terrain cards with a Helicopter icon may be designated as LZs (4.2.1l). Direct-support landings require Colored Smoke. Max 4 vehicles/aircraft INCLUDING Wrecks & Burning Wrecks per LZ card, and max 4 landings / 4 takeoffs per turn.' },
+  '11.1.4': { title: '11.1.4 Helicopter Staging Boxes', body: 'Units in PZ, Inbound, Outbound, and Loiter cannot shoot or be shot, have unlimited stacking, no LOS to/from the map, and passengers are always Out of Communication.' },
+  '11.1.5': { title: '11.1.5 Landing & Departing Under Fire (Hot LZ)', body: 'Upon landing, resolve LZ VOF (10.5.3) then Enemy Reaction AT Fire (10.5.4) BEFORE unloading troops/cargo. Resolve LZ VOF again when departing.' },
+  '11.2': { title: '11.2 Pre-Planned Helicopter Assaults (11.2.1–11.2.2)', body: 'Pre-planned waves require no Command Points or colored smoke. Squads may detach 1-step sticks to fit UH-1 (3) / CH-47 (12) bays and set wave departure turns. Departing LZ craft take off first; passengers exceeding 16 ground steps must stay aboard.' },
+  '11.3': { title: '11.3 Amphibious Assaults', body: 'Amphibious transports (LVTs) land in planned waves and always unload all passengers (excess over 16 steps must move off at first opportunity); passengers have no LOS, are out of comms, and ignore VOF.' },
   'PC': { title: 'Glossary: Potential Contact (PC)', body: 'Indicates possible hidden enemies on a terrain card. Checked during Mutual Combat by drawing Action Cards.' },
   'NCM': { title: 'Glossary: Net Combat Modifier (NCM)', body: 'Total modifier applied to incoming fire (Terrain Cover + Cover Marker - Exposed -2). Higher values protect the target.' },
   'VOF': { title: 'Glossary: Volume of Fire (VOF)', body: 'Firepower affecting a card: S (Small Arms), A (Automatic), H (Heavy), P (Pinned).' },

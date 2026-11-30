@@ -766,6 +766,19 @@ function tablePanel(){
     uActs+=button('tableFireMission','呼叫間接火力任務（1 點・7.16）','tiny secondary',u.id,!hasPts);
     if(conf()?.book==='V')uActs+=button('tableCallAttackHeli','呼叫攻擊直升機（1 點・10.8.5）','tiny secondary',u.id,!hasPts);
    }
+   // 11.1.3 Designate new LZ on landable terrain & deploy Colored Smoke for Direct Support helicopters!
+   if(s.planes?.length){
+    const kHere=G.nameAt(uc);
+    if(ut&&window.FOF_CAMPAIGN_AIR?.isLandable(ut)&&!(s.landing||[]).includes(kHere)&&/指揮部|排部|HQ|副官|士官長/i.test((u.name||'')+(u.id||''))){
+     uActs+=button('tableDesignateLz','指定本牌為著陸區 LZ（1 點・11.1.3）','tiny secondary',u.id,!hasPts);
+    }
+    if((s.landing||[]).includes(kHere)&&!window.FOF_CAMPAIGN_AIR?.hasColoredSmoke(uc)){
+     uActs+=button('tableSignalSmoke','施放彩色煙霧標示 LZ（1 點・11.1.3）','tiny secondary',u.id,!hasPts);
+    }
+    if(/連指揮部|CO HQ/i.test((u.name||'')+(u.id||''))&&s.planes.some(p=>!p.destroyed&&!p.grounded&&p.arrival<=s.turn&&(p.stage===4||(p.stage===0&&!p.planned)))){
+     uActs+=button('tableActivatePzHeli','啟動接載區直升機支援（1 點・11.1.1）','tiny primary',u.id,!hasPts);
+    }
+   }
   }
   // 10.8.6 O-2 FAC Aircraft orders in Command phase
   if(inOrders&&up?.key==='o-2'){
@@ -813,6 +826,13 @@ function tablePanel(){
   const eAct=s.units.filter(u=>u.side==='enemy'&&!u.casualty&&u.atActivated&&!u.atDone);
   const pendHelis=s.units.filter(u=>!u.casualty&&u.art==='aircraft-uh1m-pending');
   const ac47=s.units.find(u=>!u.casualty&&window.FOF_AT.profileKey(s,u)==='ac-47');
+  const activeTransport=(s.planes||[]).filter(p=>!p.destroyed&&!p.grounded&&p.arrival<=s.turn&&(p.stage===1||p.stage===2||p.stage===3||p.stage===5||(p.stage===0&&p.planned&&p.cargo?.length>0)));
+  if(activeTransport.length&&s.airMovedTurn!==s.turn){
+   h+=button('advanceHeliWave','推進本回合運輸直升機波次（'+activeTransport.length+' 架・11.2.2）','primary wide');
+  }
+  if(s.planes?.length){
+   h+=button('camFlight','開啟直升機管制卡（盤旋／指定 LZ・11.1）','secondary wide');
+  }
   if(pendHelis.length)h+=button('activateAttackHeli','翻面啟動攻擊直升機編隊（10.8.5）','primary wide');
   if(ac47&&!ac47.atDone)h+=button('useAc47','部署／執行 AC-47 砲艇機火力與照明（10.8.7）','primary wide',ac47.id);
   else if(conf()?.book==='V'&&G.lightVis(s)>=2&&conf()?.mode==='defense'&&!ac47&&!s.ac47UsedTurn?.[s.turn]){
@@ -1989,6 +2009,70 @@ document.addEventListener('click',ev=>{
   break;
  }
  case 'openTierDraw':openTierDrawModal();break;
+ case 'tableDesignateLz':{
+  const u=s.units.find(x=>x.id===v),A=window.FOF_CAMPAIGN_AIR;
+  if(!u||s.phase!=='orders'||!A)break;
+  const uc=G.at(s,u),ut=uc&&!uc.faceDown?G.terrain(uc.t):null,k=uc&&G.nameAt(uc);
+  if(!uc||!A.isLandable(ut))return tell('依規則 (11.1.3)，僅能將印有直升機著陸圖示的可著陸地形牌指定為著陸區（LZ）。');
+  runWithCommandCost(u,'指定 '+k+' 為新著陸區 LZ（11.1.3）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    s.landing=[...(s.landing||[]),k];
+    if(!uc.marks.includes('著陸區 LZ'))uc.marks.push('著陸區 LZ');
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.1l / 11.1.3) 將可著陸地形牌 '+k+' 指定為新著陸區 LZ（同時可作傷患後送 LZ）！');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableSignalSmoke':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')break;
+  const uc=G.at(s,u);if(!uc)break;
+  runWithCommandCost(u,'於 '+G.nameAt(uc)+' 施放彩色信號煙霧標示 LZ（11.1.3）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    if(!uc.marks.includes('黃色煙霧'))uc.marks.push('黃色煙霧');
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.4.3 / 11.1.3) 於著陸區 '+G.nameAt(uc)+' 施放「黃色煙霧」，引導直接支援運輸直升機降落！');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableActivatePzHeli':{
+  const u=s.units.find(x=>x.id===v),A=window.FOF_CAMPAIGN_AIR;
+  if(!u||s.phase!=='orders'||!A||!s.planes?.length)break;
+  const pzList=s.planes.filter(p=>!p.destroyed&&!p.grounded&&p.arrival<=s.turn&&(p.stage===4||(p.stage===0&&!p.planned)));
+  if(!pzList.length)return tell('接載區目前沒有可啟動的直接支援運輸直升機（11.1.1）。');
+  runWithCommandCost(u,'連指揮部啟動接載區運輸直升機（11.1.1）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    // 11.1.1 One CO HQ activation command activates ALL direct-support helicopters in the same zone, and loads supplies/offboard!
+    const offAvail=(s.offboard||[]).filter(x=>!s.planes.some(p=>p.cargo.includes(x.id)));
+    for(const p of pzList){
+     p.planned=false;
+     let free=p.capacity-(p.cargo||[]).reduce((n,id)=>n+((s.offboard||[]).find(x=>x.id===id)?.steps||1),0);
+     while(offAvail.length&&(offAvail[0].steps||1)<=free){
+      const nextU=offAvail.shift();
+      p.cargo.push(nextU.id);
+      free-=(nextU.steps||1);
+     }
+     if(!p.cargo.length)p.supplyAmmo=true; // Carry ammo resupply if no troops waiting!
+     A.move(s,p.key,'');
+    }
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (11.1.1) 一次啟動接載區內全部 '+pzList.length+' 架直接支援直升機裝載補給／人員並移入進場格（下回合需彩煙標示 LZ 降落）！');
+   });
+   render();
+  });
+  break;
+ }
+ case 'advanceHeliWave':{
+  const A=window.FOF_CAMPAIGN_AIR;if(!A||s.phase!=='vehicles')break;
+  edit(()=>{
+   if(A.advanceWaveCycle(s))s.airMovedTurn=s.turn;
+  });
+  render();
+  break;
+ }
  case 'tableAtActivate':{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders'||!window.FOF_AT)break;
   runWithCommandCost(u,'啟動 '+u.name+' 進行車輛移動／反戰車戰鬥（10.4）',pool=>{

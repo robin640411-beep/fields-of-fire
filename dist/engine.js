@@ -241,7 +241,7 @@ function isPhaseEmpty(s,p){
  if(p==='events')return s.turn<2;
  if(p==='enemy')return s.turn<2&&enemies.length===0;
  if(p==='retreat')return !s.units.some(u=>(!u.casualty&&(/paralyzed|litter|癱瘓|擔架/.test((u.art||'')+(u.name||''))||u.latType))||(u.side==='enemy'&&u.casualty&&u.awaitCapture));
- if(p==='vehicles')return !s.units.some(u=>!u.casualty&&(window.FOF_COUNTERS?.isVehicle?.(s,u)||window.FOF_AT?.isVehicleOrAircraft?.(s,u)||u.atActivated))&&!(s.planes||[]).some(pl=>pl.arrival<=s.turn&&pl.stage>0&&pl.stage<4);
+ if(p==='vehicles')return !s.units.some(u=>!u.casualty&&(window.FOF_COUNTERS?.isVehicle?.(s,u)||window.FOF_AT?.isVehicleOrAircraft?.(s,u)||u.atActivated))&&!(s.planes||[]).some(pl=>!pl.destroyed&&!pl.grounded&&pl.arrival<=s.turn&&(pl.stage===1||pl.stage===2||pl.stage===3||pl.stage===5||(pl.stage===0&&pl.planned&&pl.cargo?.length>0)));
  if(p==='combat')return !nextPC(s)&&pcCandidates(s).length===0&&enemies.length===0&&!s.map.some(c=>c.marks.some(m=>/來襲|待發|地雷命中|詭雷/.test(m)));
  return false;
 }
@@ -419,6 +419,10 @@ function advanceTable(s){
   if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'3.3.1 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
  }
  if(s.phase==='vehicles'){
+  // 11.1.1 Fuel limit: airborne helicopters in Inbound/LZ/Outbound/Loiter must advance each turn if not already moved!
+  if(s.planes?.length&&s.airMovedTurn!==s.turn){
+   if(window.FOF_CAMPAIGN_AIR?.advanceWaveCycle?.(s))s.airMovedTurn=s.turn;
+  }
   window.FOF_AT?.finishVehiclesPhase?.(s);
  }
  let idx=phases.indexOf(s.phase);if(idx<0||idx>=phases.length-1)return false;

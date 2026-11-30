@@ -147,17 +147,40 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
  function deployment(s){
   const m=G.scenario(s.id),all=s.units.filter(u=>u.side==='friendly'),cap=m.airlift?.oneLift?m.airlift.count*3:null;
   const ids=s.offboard||[],detached=m.detachedSquads;
-  let html='<p>'+h(detached?'勾選兩個留置的步兵班。':cap?'本場首波運量 '+cap+' 階。':m.airlift?'依任務書安排四波機位。':'勾選本場登場的單位。其餘人員留在連隊名冊。')+'</p>';
+  let html='<p>'+h(detached?'勾選兩個留置的步兵班。':cap?'本場首波運量 '+cap+' 階。':m.airlift?'依空中突擊規劃表（11.2.1）安排各波機位與出發回合。':'勾選本場登場的單位。其餘人員留在連隊名冊。')+'</p>';
   if(s.landing?.length===3&&m.terrainSetup.landingChoice==='contiguous')html+='<label>大型 LZ <select id="landingStart">'+Array.from({length:s.cols-2},(_,x)=>opt(x,G.nameAt({x,y:1})+' 至 '+G.nameAt({x:x+2,y:1}),x===C.coord(s.landing[0]).x)).join('')+'</select></label>';
   if(m.airlift){
     const planes=A.fleet(m).filter(p=>p.arrival===1),plan=s.planes?Object.fromEntries(s.planes.flatMap(p=>p.cargo.map(id=>[id,p.key]))):A.proposed(s);
-    html+='<p>每枚算子選擇機位。UH-1 每架 3 階，CH-47 每架 12 階。機位表按兵力階預排，可自行調整。</p><div class="formation-grid">'+[...all,...ids].filter(u=>!A.armored(u)).map(u=>'<label>'+h(u.name)+'（'+u.steps+'）<select class="flight-seat" data-unit="'+h(u.id)+'">'+opt('','留置',!plan[u.id])+planes.map(p=>opt(p.key,flightNumber(m,p),plan[u.id]===p.key)).join('')+'</select></label>').join('')+'</div>';
+    if(m.airlift.waves?.length>1){
+     html+='<div class="formation-grid" style="margin-bottom:8px">'+m.airlift.waves.slice(1).map((_,idx)=>{
+      const w=idx+2,cur=(s.planes?.find(p=>p.wave===w)?.departTurn)??(w-1);
+      return '<label>第 '+w+' 波離接載區回合（11.2.1）<select class="wave-depart" data-wave="'+w+'">'+[1,2,3,4,5,6,7,8].map(t=>opt(t,'第 '+t+' 回合（預計 T'+(t+1)+' 著陸）',t===cur)).join('')+'</select></label>';
+     }).join('')+'</div>';
+    }
+    html+='<p>每枚算子選擇機位（UH-1 載 3 階、CH-47 載 12 階）。可按「拆出 1 階」將多階班拆出分遣突擊組（11.2.1）以靈活填滿 3 階機位。</p><div class="formation-grid">'+[...all,...ids].filter(u=>!A.armored(u)).map(u=>'<label>'+h(u.name)+'（'+u.steps+' 階）'+(u.steps>=2?' '+action('SplitSquad','拆出 1 階',u.id,'tiny secondary'):'')+'<select class="flight-seat" data-unit="'+h(u.id)+'">'+opt('','留置',!plan[u.id])+planes.map(p=>opt(p.key,flightNumber(m,p),plan[u.id]===p.key)).join('')+'</select></label>').join('')+'</div>';
   }else html+='<div class="formation-grid">'+[...all,...ids].filter(u=>!detached||/步兵班|第\d+班/.test(u.name)).map(u=>'<label><input class="deploy-check" type="checkbox" value="'+h(u.id)+'" '+((detached?ids:all).some(q=>q.id===u.id)?'checked':'')+'> '+h(u.name)+' · '+u.steps+'階</label>').join('')+'</div>';html+=action('ApplyDeploy','確認編組','','primary');
   dialog('campaignDeployment',m.id+' 編組與登場',html);
  }
  function flight(s){
-  const items=s.planes.map(p=>'<tr><th>'+flightCounter(G.scenario(s.id),p)+'</th><td>'+h(p.arrival>s.turn?'第 '+p.arrival+' 回合到場':A.stages[p.stage])+'</td><td>'+p.cargo.map(id=>h(s.offboard.find(u=>u.id===id)?.name)).join('、')+'</td><td>'+(p.arrival<=s.turn&&p.stage<4?action('FlightMove',A.stages[p.stage+1],p.key):'')+'</td></tr>').join('');
-  dialog('campaignFlight','飛行管制卡','<p>完成本階段所需的啟動後，將機位往下一格移動。移入著陸區時，該機位的算子會放到選定的地形牌上。</p><label>著陸區 <select id="flightLanding">'+s.landing.map(k=>opt(k,k)).join('')+'</select></label><table class="series-table"><thead><tr><th>機位</th><th>位置</th><th>搭載算子</th><th>移至</th></tr></thead><tbody>'+items+'</tbody></table>');
+  const curLz=($('flightLanding')?.value)||(s.landing||[])[0]||'';
+  const lzCell=curLz?G.at(s,C.coord(curLz)):null;
+  const occ=curLz?A.lzOccupancy(s,curLz):0,infSt=lzCell?A.groundInfantrySteps(s,lzCell):0;
+  const smokeTag=lzCell?(A.hasColoredSmoke(lzCell)?'已施放彩煙':'未施放彩煙'):'';
+  const items=s.planes.map(p=>{
+   const statusTxt=p.destroyed?'已擊落／迫降（10.7）':p.grounded?'受損停飛（10.7）':p.arrival>s.turn?'第 '+p.arrival+' 回合到場':A.stages[p.stage];
+   const cargoNames=p.cargo.map(id=>h((s.offboard||[]).find(u=>u.id===id)?.name||id)).join('、')||(p.supplyAmmo?'機槍彈藥補給':'—');
+   let btns='';
+   if(!p.destroyed&&!p.grounded&&p.arrival<=s.turn){
+    if(p.stage===0||p.stage===4)btns=action('FlightMove','移至進場格',p.key,'tiny primary');
+    else if(p.stage===1)btns=action('FlightMove','降落著陸區',p.key,'tiny primary')+' '+action('FlightLoiter','盤旋延後（11.1.2）',p.key,'tiny secondary');
+    else if(p.stage===5)btns=action('FlightMove','降落著陸區',p.key,'tiny primary')+' '+action('FlightAbort','放棄返航（11.1.2）',p.key,'tiny secondary');
+    else if(p.stage===2)btns=action('FlightMove','起飛返航（含後送）',p.key,'tiny primary');
+    else if(p.stage===3)btns=action('FlightMove','返回接載區',p.key,'tiny secondary');
+   }
+   return '<tr><th>'+flightCounter(G.scenario(s.id),p)+'</th><td>'+h(statusTxt)+'</td><td>'+cargoNames+'</td><td>'+btns+'</td></tr>';
+  }).join('');
+  const lzSummary=curLz?'<p class="hint">目前選定著陸區 <b>'+h(curLz)+'</b>：機具＋殘骸堆疊 <b>'+occ+'/4</b>（11.1.3）・地面步兵 <b>'+infSt+'/16 階</b>（11.2.1）'+(smokeTag?'・'+h(smokeTag):'')+'。著陸與起飛將依 (11.1.5) 自動檢查敵火與反應射擊！</p>':'';
+  dialog('campaignFlight','直升機管制卡（11.1 / 11.2）','<p>依規則 (11.1 / 11.2) 管理接載區、進場格、盤旋格、著陸區與返航格。可按下方按鈕一鍵推進當回波次，或逐架指定降落與盤旋。</p><label>目標著陸區 LZ <select id="flightLanding">'+(s.landing||[]).map(k=>opt(k,k,k===curLz)).join('')+'</select></label>'+lzSummary+'<div class="buttonrow">'+action('FlightWave','一鍵推進本回合直升機波次（11.2.2）','','primary wide')+'</div><table class="series-table"><thead><tr><th>機位</th><th>目前區域</th><th>搭載算子／補給</th><th>管制行動</th></tr></thead><tbody>'+items+'</tbody></table>');
  }
  function handle(a,v){
   if(!a.startsWith('cam'))return false;const s=state(),m=G.scenario(s.id);
@@ -209,12 +232,17 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    }
    case 'camSettle':settle();break;
    case 'camDeploy':deployment(s);break;
+   case 'camSplitSquad':{if(edit(()=>A.splitSquad(s,v)))deployment(s);break;}
    case 'camFlight':flight(s);break;
-   case 'camFlightMove':{if(edit(()=>A.move(s,v,$('flightLanding').value)))flight(s);break;}
+   case 'camFlightMove':{if(edit(()=>{const ok=A.move(s,v,$('flightLanding')?.value);if(ok)s.airMovedTurn=s.turn;return ok;}))flight(s);break;}
+   case 'camFlightLoiter':{if(edit(()=>{const ok=A.move(s,v,'',{loiter:true});if(ok)s.airMovedTurn=s.turn;return ok;}))flight(s);break;}
+   case 'camFlightAbort':{if(edit(()=>{const ok=A.move(s,v,'',{abort:true});if(ok)s.airMovedTurn=s.turn;return ok;}))flight(s);break;}
+   case 'camFlightWave':{if(edit(()=>{const ok=A.advanceWaveCycle(s,$('flightLanding')?.value);if(ok)s.airMovedTurn=s.turn;return ok;}))flight(s);break;}
    case 'camApplyDeploy':{
     if(m.airlift){
      const assignments=Object.fromEntries([...document.querySelectorAll('.flight-seat')].map(e=>[e.dataset.unit,e.value])),start=$('landingStart')?Number($('landingStart').value):null;
-     if(!edit(()=>{if(!A.commit(s,assignments))return false;if(start!==null){s.map.forEach(c=>c.marks=c.marks.filter(z=>z!=='著陸區 LZ'));s.landing=[0,1,2].map(i=>G.nameAt({x:start+i,y:1}));s.landing.forEach(k=>G.at(s,C.coord(k)).marks.push('著陸區 LZ'));}return true;}))tell('請核對每個機位容量。分波任務須替每枚登場算子指定機位。');else close();break;
+     const waveTurns=Object.fromEntries([...document.querySelectorAll('.wave-depart')].map(e=>[Number(e.dataset.wave),Number(e.value)]));
+     if(!edit(()=>{if(!A.commit(s,assignments,waveTurns))return false;if(start!==null){s.map.forEach(c=>c.marks=c.marks.filter(z=>z!=='著陸區 LZ'));s.landing=[0,1,2].map(i=>G.nameAt({x:start+i,y:1}));s.landing.forEach(k=>G.at(s,C.coord(k)).marks.push('著陸區 LZ'));}return true;}))tell('請核對每個機位容量。分波任務須替每枚登場算子指定機位。');else close();break;
     }
     const picked=new Set([...document.querySelectorAll('.deploy-check:checked')].map(e=>e.value));
     const pool=[...s.units.filter(u=>u.side==='friendly'),...(s.offboard||[])];

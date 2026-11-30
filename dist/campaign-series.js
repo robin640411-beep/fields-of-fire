@@ -69,7 +69,7 @@ function openSettlement(s){
  if(!s.series||!s.outcome||s.series.finished||s.settlement)return false;
  const m=G.scenario(s.id);
  if(s.outcome==='loss'&&m.mode!=='patrol'&&s.attempt<=m.retries&&!(s.series.rule!=='standard'&&s.series.coLost))return false;
- const list=survivors(s),lat=s.units.filter(u=>u.side==='friendly'&&!u.casualty&&!u.rosterId&&['fire','assault','litter','paralyzed'].includes(u.art)).reduce((n,u)=>n+u.steps,0);
+ const list=survivors(s),lat=[...s.units,...(s.offboard||[])].filter(u=>u.side==='friendly'&&!u.casualty&&!u.rosterId&&['fire','assault','litter','paralyzed'].includes(u.art)).reduce((n,u)=>n+u.steps,0);
  const loss=list.reduce((n,u)=>n+u.max-u.steps,0),start=s.company.reduce((n,u)=>n+u.steps,0);
  const lost=Math.max(0,start-list.reduce((n,u)=>n+u.steps,0)-lat)+(s.patrolLosses||0);
  const rows=list.map(u=>({...u,ranks:Array.from({length:u.steps},()=>({grade:u.experience})),skills:[]}));
