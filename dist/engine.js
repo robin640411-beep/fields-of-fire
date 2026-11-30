@@ -239,14 +239,15 @@ function goals(s){
 const actNames=['未接敵','接敵','交戰','激烈交戰'];
 function updateActivityLevel(s){
  if(!isTable(s))return s?.activity||0;
- let hasAnyVofOrMine=false,hasSpottedEnemy=false,occupiedUnderFire=0,sharedUnderFire=0;
+ let hasAnyVofOrPdfOrMine=false,hasSpottedEnemy=false,occupiedUnderFire=0,sharedUnderFire=0;
  for(const c of s.map){
   const us=unitsAt(s,c).filter(u=>!u.casualty&&u.side!=='marker');
   const f=us.filter(u=>u.side==='friendly'),e=us.filter(u=>u.side==='enemy');
   const unspotted=c.marks.includes('未發現');
   if(e.length&&!unspotted)hasSpottedEnemy=true;
-  const cardHasVofMark=c.marks.some(m=>/^(VOF|PDF|來襲|待發|地雷|雷區|友軍榴彈|敵軍榴彈|致命榴彈|間接迫砲|詭雷)/i.test(m));
-  if(cardHasVofMark)hasAnyVofOrMine=true;
+  const cardHasVofMark=c.marks.some(m=>/^(?:VOF|來襲|空襲|待發|地雷|雷區|友軍榴彈|敵軍榴彈|致命榴彈|間接迫砲|詭雷|闊刀|榴彈未命中|爆破|火焰)/i.test(m));
+  const cardHasPdfMark=Boolean((c.pdfs&&c.pdfs.length)||c.marks.some(m=>/^(?:友軍|敵軍)?(?:PDF|主要射向)/i.test(m)));
+  if(cardHasVofMark||cardHasPdfMark)hasAnyVofOrPdfOrMine=true;
   const underFire=(us.length>0)&&(cardHasVofMark||(f.length>0&&e.length>0&&!unspotted));
   if(underFire){
    occupiedUnderFire++;
@@ -257,7 +258,7 @@ function updateActivityLevel(s){
  if(occupiedUnderFire>=2&&sharedUnderFire>=1)next=3; // 8.1 Heavily Engaged
  else if(occupiedUnderFire>=2)next=2; // 8.1 Engaged
  else if(occupiedUnderFire>=1||hasSpottedEnemy)next=1; // 8.1 Contact
- else if(!hasAnyVofOrMine&&!hasSpottedEnemy)next=0; // 8.1 Drops to No Contact ONLY when both hold
+ else if(!hasAnyVofOrPdfOrMine&&!hasSpottedEnemy)next=0; // 8.1 Drops to No Contact ONLY when both hold
  else next=Math.max(1,next===0?0:1);
  s.activity=next;
  return next;
@@ -440,8 +441,9 @@ function isDiagonalBlockedByPdf(s,fromCell,toCell){
  const nameA=nameAt(orthA),nameB=nameAt(orthB);
  const pdfTargetsFrom=c=>{
   const out=[];
+  for(const p of c.pdfs||[])if(p?.to)out.push(String(p.to).toUpperCase());
   for(const m of c.marks||[]){
-   const hit=/^(?:PDF|主要射向)\s*(?:→|->)?\s*([A-Z]\d+)/i.exec(m);
+   const hit=/^(?:友軍|敵軍)?(?:PDF|主要射向)\s*(?:→|->|至)?\s*([A-Z]\d+)/i.exec(m);
    if(hit)out.push(hit[1].toUpperCase());
   }
   for(const u of unitsAt(s,c)){
@@ -450,7 +452,7 @@ function isDiagonalBlockedByPdf(s,fromCell,toCell){
     if(tw)out.push(tw.toUpperCase());
    }
   }
-  return out;
+  return [...new Set(out)];
  };
  // Check any PDF ray on map whose diagonal segment passes directly between orthA and orthB
  for(const src of s.map||[]){
@@ -505,35 +507,435 @@ function canSeeInVis(s,fromCell,toCell,observerUnit=null,targetUnit=null){
  }
  return true;
 }
-function refreshEnemyVofAndPdf(s){
- // 3.4.2 & 3.8: Enemies firing at cards with no valid (non-casualty) targets cease fire and re-engage per 6.1.1!
- for(const c of s.map){
-  if(!livingUnitsAt(s,c).length){
-   c.marks=c.marks.filter(mk=>!/^VOF\s+[PSAH]\b/i.test(mk));
+function coordCell(s,code){
+ const m=/^([A-Z])(\d+)$/i.exec(String(code||'').trim());
+ if(!m)return null;
+ return at(s,{x:m[1].toUpperCase().charCodeAt(0)-65,y:Number(m[2])});
+}
+function unitFireProfile(s,u){
+ if(!u||u.casualty||u.side==='marker')return null;
+ const AT=window.FOF_AT,up=AT?.profile(s,u);
+ if(up?.tankRider&&AT.passengers(s,u).length>0)return null; // 10.8.2 Tank carrying riders cannot engage
+ if(u.embarkedOn){
+  const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
+  if(!hp?.softSkin)return null; // 10.8.1 Only Jeep/Truck passengers fire from vehicle
+ }
+ const tag=(u.name||'')+' '+(u.abbr||'')+' '+(u.id||'')+' '+(u.art||'');
+ if(u.latType==='paralyzed'||u.latType==='litter'||/癱瘓|擔架|paralyzed|litter/i.test(tag))return null;
+ const face=window.FOF_COUNTERS?.art?.(s,u)||u.art||'';
+ const rows=window.FOF_COUNTERS?.rows?.[face]||[];
+ let fire=null,rangeCode=null,tripod=false,hasGrenade=false;
+ for(const [k,desc] of rows){
+  let m;
+  if(!fire&&(m=/^(S!|G!|A\/S|S|A|H)\s*·\s*左下|^左下\s*(S!|G!|A\/S|S|A|H)/.exec(k)))fire=m[1]||m[2];
+  if(!rangeCode&&(m=/^(C-L|C-V|P|C|L|V)\s*·\s*右下|^右下\s*(C-L|C-V|P|C|L|V)|上標\s*G!\s*與右下\s*(V)/.exec(k)))rangeCode=m[1]||m[2]||m[3];
+  if(/帶刻線的黃箭頭|三腳架/.test(k+' '+(desc||'')))tripod=true;
+  if(/上標\s*G!|^G!\s*·/.test(k))hasGrenade=true;
+ }
+ if(!fire&&!rows.length){
+  const isFireFace=Boolean(u.namedFireTeam||/火力組|fire/i.test(tag));
+  if(!isFireFace&&/連指揮部|排部|排指揮部|副官|士官長|營指揮部|營長|觀測|空管|傳令兵|領隊|指揮官|\bleader\b|co-hq|co-xo|first-sgt|^hq\d*$|\bfo\b|fac|runner/i.test(tag))return null;
+  if(/狙擊|sniper/i.test(tag)){fire='S!';rangeCode='V';}
+  else if(/88mm|50\s*cal|hmg50|quad|戰車|雪曼|潘興|巴頓|sherman|m10|m26|m48|t34|su-76/i.test(tag)){fire='H';rangeCode='V';if(/50\s*cal|hmg50/.test(tag))tripod=true;}
+  else if(/75mm|反戰車砲|at-gun/i.test(tag)){fire=/75mm\s*RCL/i.test(tag)?'H':'S';rangeCode=/75mm\s*RCL/i.test(tag)?'V':'C';hasGrenade=true;}
+  else if(/迫擊砲|迫砲|mortar|\bmtr/i.test(tag)){
+   if(isFireFace){fire=scenario(s.id)?.book==='V'?'A/S':'S';rangeCode='C';}
+   else if((u.steps||1)>=2){fire='H';rangeCode=/81mm/.test(tag)?'C-V':'C-L';}
+   else{fire='G!';rangeCode=/81mm/.test(tag)?'C-V':'C-L';hasGrenade=true;}
+  }else if(/重機槍|\bhmg/i.test(tag)){fire='A';rangeCode=isFireFace?'C':'V';tripod=true;}
+  else if(/輕機槍|\blmg|\bmg/i.test(tag)){fire='A';rangeCode=isFireFace?'C':'L';}
+  else if(/人海|wave/i.test(tag)){fire='A';rangeCode='C';}
+  else if(/突擊|assault/i.test(tag)){fire='A';rangeCode='P';}
+  else if(/反戰車|巴祖卡|baz|^at\d*$/i.test(tag)){fire='S';rangeCode='C';hasGrenade=true;}
+  else if(/班|擲彈|傘兵|工兵|\bsq|\bgr\d|\bfj\d|enemy-rifle/i.test(tag)){fire=scenario(s.id)?.book==='V'?'A/S':'S';rangeCode='L';}
+  else{fire=scenario(s.id)?.book==='V'?'A/S':'S';rangeCode='C';}
+ }
+ if(!fire)return null;
+ const rangeMap={P:[0,0],C:[0,1],L:[0,2],V:[0,3],'C-L':[1,2],'C-V':[1,3]};
+ let [minRange,maxRange]=rangeMap[rangeCode]||[0,1];
+ const isVeh=Boolean(window.FOF_COUNTERS?.isVehicle?.(s,u)||AT?.isVehicleOrAircraft?.(s,u));
+ if(u.ammo===0&&isVeh)return null; // 7.18.1G Out-of-ammo tank cannot fight
+ const outOfAmmo=/彈藥耗盡/.test((u.condition||'')+' '+(u.name||''))||(u.ammo===0&&!isVeh);
+ if(outOfAmmo){
+  // 7.18.2 Out of ammo reduces unit to S VOF & Close (C = 1) range
+  fire='S';minRange=0;maxRange=Math.min(maxRange,1);tripod=false;
+ }
+ const c=at(s,u);
+ const inFort=Boolean(u.covered&&c?.marks?.some(m=>/掩體|碉堡|洞穴/.test(m)));
+ if(inFort)minRange=Math.max(minRange,1); // 5.3.2 & 5.3.4 Cannot fire at same card from Bunker/Pillbox/Cave
+ const isMortar=/迫擊砲|迫砲|mortar|\bmtr/i.test(tag)&&!/火力組|fire/i.test(tag);
+ const isRcl=/無後座力|巴祖卡|火箭筒|rcl|baz|pzrschck|panzerschreck/i.test(tag)&&!/火力組|fire/i.test(tag);
+ const enclosed=Boolean(c&&((window.FOF_URBAN?.isUrban(c)&&window.FOF_URBAN.isBuildingZone(u.urbanZone)&&!window.FOF_URBAN.isRoofLevel(c,u.urbanZone,u.urbanLevel||0))||(u.covered&&c.marks.some(m=>/建築|掩體|洞穴|碉堡/.test(m)))));
+ let blocked=false;
+ if(tripod&&u.exposed)blocked=true; // 7.2.1 Tripod MG cannot fire when Exposed
+ if(isMortar){
+  minRange=Math.max(minRange,1);
+  const tt=c&&!c.faceDown?terrain(c.t):null;
+  if(u.exposed||enclosed||(tt&&/woods|jungle|樹林|叢林/i.test((tt.type||'')+(tt.name||''))))blocked=true; // 7.3.1
+ }
+ if(isRcl&&(enclosed||(/75mm|75\s*公釐/i.test(tag)&&u.exposed)))blocked=true; // 7.4
+ const hasBasicVof=['S','A','A/S','H','S!'].includes(fire);
+ const vofAt=dist=>{
+  if(u.pinned)return {mark:'VOF P',val:2}; // 6.2.2 Pinned unit projects Pinned VOF (+2)
+  if(fire==='H')return {mark:'VOF H',val:-3};
+  if(fire==='A')return {mark:'VOF A',val:-1};
+  if(fire==='A/S')return dist===0?{mark:'VOF A',val:-1}:{mark:'VOF S',val:0};
+  return {mark:'VOF S',val:0};
+ };
+ return {
+  fire,minRange,maxRange,tripod,hasBasicVof,
+  hasGrenade:hasGrenade||fire==='G!',
+  canGraze:tripod, // 7.2.2
+  canOverhead:tripod||fire==='H', // 7.2.3
+  inFort,blocked,vofAt
+ };
+}
+function canOverheadBypass(s,u,fromCell,midCell,targetCell){
+ // 7.2.3 Overhead Fire bypasses strictly lower intermediate card
+ const lf=elevationOf(s,fromCell,u),lm=elevationOf(s,midCell,null),lt=elevationOf(s,targetCell,null);
+ return (lm===lt&&lm<=lf-1)||(lm===lf&&lm<=lt-1)||(lm<lf&&lm<lt);
+}
+function isUniformGrazingSlope(s,u,fromCell,sx,sy,dist){
+ // 7.2.2 Grazing Fire applies when all cards along ray are same elevation, all uphill, or all downhill
+ const levels=[elevationOf(s,fromCell,u)];
+ for(let d=1;d<=dist;d++){
+  const step=at(s,{x:fromCell.x+sx*d,y:fromCell.y+sy*d});
+  if(!step)return false;
+  levels.push(elevationOf(s,step,null));
+ }
+ let nonDec=true,nonInc=true;
+ for(let i=1;i<levels.length;i++){
+  if(levels[i]<levels[i-1])nonDec=false;
+  if(levels[i]>levels[i-1])nonInc=false;
+ }
+ return nonDec||nonInc;
+}
+function canEngageTargetAlongRay(s,u,prof,fromCell,toCell,initiating=true){
+ if(!fromCell||!toCell||fromCell.y===0||toCell.y===0||toCell.faceDown||same(fromCell,toCell))return false;
+ const dx=toCell.x-fromCell.x,dy=toCell.y-fromCell.y;
+ if(dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))return false;
+ const dist=Math.max(Math.abs(dx),Math.abs(dy));
+ if(dist<prof.minRange||dist>prof.maxRange)return false;
+ if(!canSeeInVis(s,fromCell,toCell,u))return false;
+ const sx=Math.sign(dx),sy=Math.sign(dy);
+ const grazeOk=prof.canGraze&&isUniformGrazingSlope(s,u,fromCell,sx,sy,dist);
+ for(let d=1;d<dist;d++){
+  const mid=at(s,{x:fromCell.x+sx*d,y:fromCell.y+sy*d});
+  if(!mid)return false;
+  const occ=livingUnitsAt(s,mid);
+  if(!occ.length)continue;
+  // 6.1.2 Shooters ignore Unspotted enemies on intermediate cards unless Grazing
+  const onlyUnspottedEnemy=mid.marks.includes('未發現')&&!livingUnitsAt(s,mid,'friendly').length;
+  if(onlyUnspottedEnemy)continue;
+  if(prof.canOverhead&&canOverheadBypass(s,u,fromCell,mid,toCell))continue;
+  if(grazeOk){
+   // 7.2.2 & 8.6.1D Grazing unit will NOT initiate fire through own-side units!
+   if(initiating&&livingUnitsAt(s,mid,u.side).length>0)return false;
+   continue;
+  }
+  return false; // 6.1 Example 2: Blocked by closer occupied card!
+ }
+ return true;
+}
+function setCardPdf(s,fromCell,side,toCoord,manual=false){
+ if(!fromCell||fromCell.y===0||!toCoord)return false;
+ const tc=coordCell(s,toCoord);
+ if(!tc||tc.y===0||same(fromCell,tc))return false;
+ fromCell.pdfs=(fromCell.pdfs||[]).filter(p=>p.side!==side);
+ fromCell.pdfs.push({side,to:nameAt(tc),...(manual?{manual:true}:{})});
+ syncVofAndPdf(s);
+ return true;
+}
+function clearCardPdfs(s,fromCell,side=null){
+ if(!fromCell)return;
+ if(!side)fromCell.pdfs=[];
+ else fromCell.pdfs=(fromCell.pdfs||[]).filter(p=>p.side!==side);
+}
+function computeIncomingHits(s){
+ const incoming=new Map();
+ const addHit=(tc,entry)=>{
+  const k=nameAt(tc);
+  if(!incoming.has(k))incoming.set(k,[]);
+  incoming.get(k).push(entry);
+ };
+ for(const src of s.map||[]){
+  if(!src||src.y===0)continue;
+  for(const pdf of src.pdfs||[]){
+   const initTarget=coordCell(s,pdf.to);
+   if(!initTarget||initTarget.y===0||same(src,initTarget))continue;
+   const dx=initTarget.x-src.x,dy=initTarget.y-src.y;
+   if(dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))continue;
+   const sx=Math.sign(dx),sy=Math.sign(dy);
+   const rayDist=Math.max(Math.abs(dx),Math.abs(dy));
+   const oppSide=pdf.side==='friendly'?'enemy':'friendly';
+   const hasSpottedOppHere=oppSide==='enemy'?(!src.marks.includes('未發現')&&livingUnitsAt(s,src,'enemy').length>0):(livingUnitsAt(s,src,'friendly').length>0);
+   const shooters=livingUnitsAt(s,src,pdf.side).map(u=>({u,prof:unitFireProfile(s,u)})).filter(({u,prof})=>{
+    if(!prof||!prof.hasBasicVof||prof.maxRange<1||prof.blocked)return false;
+    if(hasSpottedOppHere&&prof.minRange===0)return false;
+    return true;
+   });
+   if(!shooters.length)continue;
+   for(const {u,prof} of shooters){
+    const limit=Math.min(prof.maxRange,3);
+    const graze=prof.canGraze&&isUniformGrazingSlope(s,u,src,sx,sy,Math.min(limit,rayDist));
+    for(let d=1;d<=limit;d++){
+     const step=at(s,{x:src.x+sx*d,y:src.y+sy*d});
+     if(!step||step.y===0||step.faceDown)break;
+     const nv=nightVisionType(u);
+     // 6.1.2 Smoke / Incoming on intermediate/target card stops fire ON that blocking card!
+     if(nv!=='thermal'&&hasLosBlockingMark(s,step)){
+      if(d>=prof.minRange&&(d===1||canSeeInVis(s,src,at(s,{x:src.x+sx*(d-1),y:src.y+sy*(d-1)}),u))){
+       const v=prof.vofAt(d);
+       addHit(step,{vofMark:v.mark,vofVal:v.val,side:pdf.side,srcCell:src,srcCoord:nameAt(src),dirFromShooter:compassDir(-sx,-sy),dist:d,shooter:u});
+      }
+      break;
+     }
+     if(!canSeeInVis(s,src,step,u))break;
+     if(d<prof.minRange)continue;
+     if(graze){
+      const v=prof.vofAt(d);
+      addHit(step,{vofMark:v.mark,vofVal:v.val,side:pdf.side,srcCell:src,srcCoord:nameAt(src),dirFromShooter:compassDir(-sx,-sy),dist:d,shooter:u});
+      continue;
+     }
+     const occ=livingUnitsAt(s,step);
+     const onlyUnspottedEnemy=step.marks.includes('未發現')&&!livingUnitsAt(s,step,'friendly').length;
+     if(occ.length&&!onlyUnspottedEnemy){
+      if(d<rayDist&&prof.canOverhead&&canOverheadBypass(s,u,src,step,initTarget))continue;
+      const v=prof.vofAt(d);
+      addHit(step,{vofMark:v.mark,vofVal:v.val,side:pdf.side,srcCell:src,srcCoord:nameAt(src),dirFromShooter:compassDir(-sx,-sy),dist:d,shooter:u});
+      break;
+     }
+     if(d===rayDist||d===limit){
+      // 6.3.4 If target card became empty and target moved further along same PDF within range & LOS, follow it!
+      if(!occ.length&&!pdf.manual&&d===rayDist&&d<limit){
+       const further=at(s,{x:src.x+sx*(d+1),y:src.y+sy*(d+1)});
+       if(further&&further.y>0&&!further.faceDown&&livingUnitsAt(s,further).length>0&&!(further.marks.includes('未發現')&&!livingUnitsAt(s,further,'friendly').length)&&canSeeInVis(s,src,further,u)){
+        pdf.to=nameAt(further);
+        continue;
+       }
+      }
+      const v=prof.vofAt(d);
+      addHit(step,{vofMark:v.mark,vofVal:v.val,side:pdf.side,srcCell:src,srcCoord:nameAt(src),dirFromShooter:compassDir(-sx,-sy),dist:d,shooter:u});
+      break;
+     }
+    }
+   }
+  }
+  // Also include any unmanaged/scripted PDF marks on src so Crossfire (6.2.4) works universally
+  for(const m of src.marks||[]){
+   if((src._managedPdfMarks||[]).includes(m))continue;
+   const hit=/^(?:友軍|敵軍)?(?:PDF|主要射向)\s*(?:→|->|至)?\s*([A-Z]\d+)/i.exec(m);
+   if(!hit)continue;
+   const tc=coordCell(s,hit[1]);
+   if(!tc||same(src,tc))continue;
+   const dx=tc.x-src.x,dy=tc.y-src.y;
+   if(dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))continue;
+   addHit(tc,{vofMark:null,vofVal:99,side:'scripted',srcCell:src,srcCoord:nameAt(src),dirFromShooter:compassDir(-Math.sign(dx),-Math.sign(dy)),dist:Math.max(Math.abs(dx),Math.abs(dy)),shooter:null});
   }
  }
- for(const eu of s.units.filter(u=>u.side==='enemy'&&!u.casualty&&!u.pinned)){
-  if(/癱瘓|擔架|觀測|paralyzed|litter|observer|\bfo\b/i.test((eu.name||'')+(eu.art||'')))continue;
-  const ec=at(s,eu);
-  if(!ec||ec.marks.includes('未發現'))continue;
-  const inFort=Boolean(eu.covered&&ec.marks.some(m=>/掩體|碉堡|洞穴/.test(m)));
-  // 5.3.2 & 5.3.4 Exception to 6.2.1: units inside Bunker/Pillbox/Cave cannot fire at same card and continue projecting VOF along fixed arrow!
-  if(livingUnitsAt(s,ec,'friendly').length>0&&!inFort)continue;
-  const fixedPdf=inFort?ec.marks.map(m=>/^(?:PDF|主要射向)\s*(?:→|->)?\s*([A-Z]\d+)/i.exec(m)?.[1]).find(Boolean):null;
-  const maxR=/重機槍|反戰車砲|75mm|hmg|at-gun/i.test((eu.name||'')+(eu.art||''))?3:/機槍|lmg|班|gr|sq|狙擊|sniper/i.test((eu.name||'')+(eu.art||''))?2:1;
-  const fTargets=s.map.filter(tc=>tc.y>0&&(!fixedPdf||nameAt(tc)===fixedPdf.toUpperCase())&&livingUnitsAt(s,tc,'friendly').length>0&&Math.max(Math.abs(tc.x-ec.x),Math.abs(tc.y-ec.y))<=maxR&&canSeeInVis(s,ec,tc,eu));
-  if(!fTargets.length)continue;
-  fTargets.sort((a,b)=>{
-   const da=Math.max(Math.abs(a.x-ec.x),Math.abs(a.y-ec.y)),db=Math.max(Math.abs(b.x-ec.x),Math.abs(b.y-ec.y));
-   if(da!==db)return da-db;
-   const ea=livingUnitsAt(s,a,'friendly').some(u=>u.exposed)?1:0,eb=livingUnitsAt(s,b,'friendly').some(u=>u.exposed)?1:0;
-   if(eb!==ea)return eb-ea;
-   return infantryStepsAt(s,b,'friendly')-infantryStepsAt(s,a,'friendly');
-  });
-  const tgt=fTargets[0];
-  const vof=/反戰車砲|75mm|迫擊砲|mtr/i.test((eu.name||'')+(eu.art||''))?'VOF H':/機槍|hmg|lmg|突擊|assault/i.test((eu.name||'')+(eu.art||''))?'VOF A':'VOF S';
-  if(!tgt.marks.includes(vof))tgt.marks.push(vof);
+ return incoming;
+}
+function incomingFireSummary(s,c){
+ if(!s||!c)return {hits:[],shooters:[],friendlyShooters:[],enemyShooters:[],attackerCells:[],directions:[],bestNetWithVis:null};
+ const hits=(computeIncomingHits(s).get(nameAt(c))||[]).filter(h=>h.shooter);
+ const dedup=arr=>{const seen=new Set();return arr.filter(x=>x&&!seen.has(x.id)&&(seen.add(x.id),true));};
+ const cellDedup=arr=>{const seen=new Set();return arr.filter(x=>x&&!seen.has(nameAt(x))&&(seen.add(nameAt(x)),true));};
+ let bestNet=Infinity;
+ for(const h of hits){
+  const uVis=effectiveVisFor(s,c,h.shooter,h.dist,c);
+  bestNet=Math.min(bestNet,h.vofVal+uVis);
  }
+ return {
+  hits,
+  shooters:dedup(hits.map(h=>h.shooter)),
+  friendlyShooters:dedup(hits.filter(h=>h.side==='friendly').map(h=>h.shooter)),
+  enemyShooters:dedup(hits.filter(h=>h.side==='enemy').map(h=>h.shooter)),
+  attackerCells:cellDedup(hits.map(h=>h.srcCell)),
+  directions:[...new Set(hits.map(h=>h.dirFromShooter).filter(Boolean))],
+  bestNetWithVis:Number.isFinite(bestNet)?bestNet:null
+ };
+}
+function hasValidTargetForEnemyBasicFire(s,c,allowVehicles=false){
+ const fs=livingUnitsAt(s,c,'friendly');
+ if(!fs.length)return false;
+ if(allowVehicles)return true;
+ const AT=window.FOF_AT;
+ return fs.some(u=>!AT?.isVehicleOrAircraft(s,u)||AT?.profile(s,u)?.softSkin||AT?.profile(s,u)?.tankRider);
+}
+function syncVofAndPdf(s,opts={}){
+ if(!isTable(s)||s.id==='Q1'||window.FOF_COURSE?.has(s.id)||s.phase==='setup')return;
+ const {enemyCeaseFire=false}=opts;
+ if(enemyCeaseFire){
+  for(const c of s.map){
+   if(!livingUnitsAt(s,c).length){
+    c.marks=c.marks.filter(mk=>!/^VOF\s+[PSAH]\b/i.test(mk));
+   }
+  }
+ }
+ // Step A: Validate existing PDFs on every card (6.1.2 & 8.6.4)
+ for(const c of s.map){
+  if(c.y===0){c.pdfs=[];continue;}
+  c.pdfs=Array.isArray(c.pdfs)?c.pdfs:[];
+  c.pdfs=c.pdfs.filter(pdf=>{
+   if(!pdf?.to||!['friendly','enemy'].includes(pdf.side))return false;
+   const tc=coordCell(s,pdf.to);
+   if(!tc||tc.y===0||same(c,tc))return false;
+   const dx=tc.x-c.x,dy=tc.y-c.y;
+   if(dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))return false;
+   const oppSide=pdf.side==='friendly'?'enemy':'friendly';
+   const hasSpottedOppHere=oppSide==='enemy'?(!c.marks.includes('未發現')&&livingUnitsAt(s,c,'enemy').length>0):(livingUnitsAt(s,c,'friendly').length>0);
+   const shooters=livingUnitsAt(s,c,pdf.side).map(u=>({u,prof:unitFireProfile(s,u)})).filter(({u,prof})=>{
+    if(!prof||!prof.hasBasicVof||prof.maxRange<1||prof.blocked)return false;
+    if(hasSpottedOppHere&&prof.minRange===0)return false; // 6.1.2 Switched to point-blank combat
+    return true;
+   });
+   if(!shooters.length)return false;
+   // 6.1.2 Smoke / Incoming on shooter's own card breaks outgoing PDF (unless Thermal 9.3.3)
+   if(hasLosBlockingMark(s,c)&&!shooters.some(({u})=>nightVisionType(u)==='thermal'))return false;
+   if(enemyCeaseFire&&pdf.side==='enemy'){
+    // 8.6.4 Cease fire if target card no longer has valid living friendly targets
+    const hasSniper=shooters.some(({prof})=>prof.fire==='S!');
+    if(!hasValidTargetForEnemyBasicFire(s,tc,hasSniper))return false;
+   }
+   return true;
+  });
+ }
+ // Step B: Automatic Engagement (6.1.1) for unengaged friendly & spotted enemy units
+ for(const c of s.map){
+  if(c.y===0||c.faceDown)continue;
+  for(const side of ['friendly','enemy']){
+   if(side==='enemy'&&c.marks.includes('未發現'))continue;
+   const oppSide=side==='friendly'?'enemy':'friendly';
+   const hasSpottedOppHere=oppSide==='enemy'?(!c.marks.includes('未發現')&&livingUnitsAt(s,c,'enemy').length>0):(livingUnitsAt(s,c,'friendly').length>0);
+   const units=livingUnitsAt(s,c,side).filter(u=>!u.pinned&&!u.holdFireUntilCleanup);
+   for(const u of units){
+    const prof=unitFireProfile(s,u);
+    if(!prof||!prof.hasBasicVof||prof.blocked||prof.maxRange<1)continue;
+    if(hasSpottedOppHere&&prof.minRange===0)continue; // Engaged point-blank
+    // 6.3.5 Never add a second PDF if unit can fire along an existing PDF of its side on this card!
+    const joinsExisting=(c.pdfs||[]).some(pdf=>{
+     const ptc=coordCell(s,pdf.to);
+     return pdf.side===side&&ptc&&canEngageTargetAlongRay(s,u,prof,c,ptc,false);
+    });
+    if(joinsExisting)continue;
+    const fixedFortTarget=prof.inFort?c.marks.map(m=>/^(?:PDF|主要射向)\s*(?:→|->|至)?\s*([A-Z]\d+)/i.exec(m)?.[1]).find(Boolean):null;
+    const cands=s.map.filter(tc=>{
+     if(tc.y===0||tc.faceDown||same(c,tc))return false;
+     if(fixedFortTarget&&nameAt(tc)!==fixedFortTarget.toUpperCase())return false;
+     if(side==='friendly'){
+      if(tc.marks.includes('未發現'))return false; // 8.5 Cannot engage Unspotted enemies
+      if(livingUnitsAt(s,tc,'friendly').length>0)return false; // 6.1.1 Friendly never auto-engages mixed card
+      const es=livingUnitsAt(s,tc,'enemy');
+      if(!es.length)return false;
+      const AT=window.FOF_AT;
+      if(!es.some(e=>prof.fire==='S!'||!AT?.isVehicleOrAircraft(s,e)||AT?.profile(s,e)?.softSkin))return false;
+     }else{
+      if(!hasValidTargetForEnemyBasicFire(s,tc,prof.fire==='S!'))return false;
+     }
+     return canEngageTargetAlongRay(s,u,prof,c,tc,true);
+    });
+    if(!cands.length)continue;
+    const bestOppVofVal=tc=>{
+     const vals=livingUnitsAt(s,tc,oppSide).map(ou=>unitFireProfile(s,ou)?.vofAt(1)?.val).filter(Number.isFinite);
+     return vals.length?Math.min(...vals):10;
+    };
+    cands.sort((a,b)=>{
+     const da=Math.max(Math.abs(a.x-c.x),Math.abs(a.y-c.y)),db=Math.max(Math.abs(b.x-c.x),Math.abs(b.y-c.y));
+     if(prof.fire==='S!'){
+      // 6.1.1 Sniper priority: 1. Card with HQ/Staff/Leader (nearest first) -> 2. Strongest VOF (most steps tie-break)
+      const ha=livingUnitsAt(s,a,oppSide).some(ou=>/指揮|排部|副官|士官長|領隊|hq|xo|sgt|leader/i.test((ou.name||'')+(ou.art||'')))?1:0;
+      const hb=livingUnitsAt(s,b,oppSide).some(ou=>/指揮|排部|副官|士官長|領隊|hq|xo|sgt|leader/i.test((ou.name||'')+(ou.art||'')))?1:0;
+      if(hb!==ha)return hb-ha;
+      if(ha&&da!==db)return da-db;
+      const va=bestOppVofVal(a),vb=bestOppVofVal(b);
+      if(va!==vb)return va-vb;
+      return infantryStepsAt(s,b,oppSide)-infantryStepsAt(s,a,oppSide)||(da-db);
+     }
+     if(side==='friendly'){
+      // 6.1.1 Friendly priority: 1. Nearest card -> 2. Strongest (lowest) enemy VOF -> 3. Most steps
+      if(da!==db)return da-db;
+      const va=bestOppVofVal(a),vb=bestOppVofVal(b);
+      if(va!==vb)return va-vb;
+      return infantryStepsAt(s,b,'enemy')-infantryStepsAt(s,a,'enemy');
+     }
+     // 6.1.1 & 8.6.1A Enemy priority: 1. Card with MOST friendly steps -> 2. Nearest card
+     const sa=infantryStepsAt(s,a,'friendly'),sb=infantryStepsAt(s,b,'friendly');
+     if(sb!==sa)return sb-sa;
+     const ea=livingUnitsAt(s,a,'friendly').some(fu=>fu.exposed)?1:0,eb=livingUnitsAt(s,b,'friendly').some(fu=>fu.exposed)?1:0;
+     if(eb!==ea)return eb-ea;
+     return da-db;
+    });
+    const chosen=cands[0];
+    c.pdfs.push({side,to:nameAt(chosen)});
+    if(prof.fire==='S!'&&!chosen.marks.includes('VOF S!'))chosen.marks.push('VOF S!');
+   }
+  }
+ }
+ // Step C: Clear previous managed PDF/VOF/Crossfire marks, then project all active PDFs onto map cards
+ for(const c of s.map){
+  if(Array.isArray(c._managedPdfMarks)&&c._managedPdfMarks.length){
+   c.marks=c.marks.filter(m=>!c._managedPdfMarks.includes(m));
+  }
+  c._managedPdfMarks=[];
+  if(c.pdfVof){
+   c.marks=c.marks.filter(m=>m!==c.pdfVof);
+   delete c.pdfVof;
+  }
+  if(c._autoCrossfire){
+   c.marks=c.marks.filter(m=>m!=='交叉火力');
+   c._autoCrossfire=false;
+  }
+  delete c.localVof;
+ }
+ const incoming=computeIncomingHits(s);
+ for(const src of s.map){
+  if(src.y===0)continue;
+  // 6.2.1b Same-card point-blank local VOF markers (friendly top-right, enemy bottom-left)
+  if(!src.marks.includes('未發現')){
+   const fLive=livingUnitsAt(s,src,'friendly'),eLive=livingUnitsAt(s,src,'enemy');
+   if(fLive.length>0&&eLive.length>0){
+    const bestLocal=arr=>{
+     const vs=arr.map(u=>({u,prof:unitFireProfile(s,u)})).filter(({prof})=>prof&&prof.hasBasicVof&&!prof.blocked&&prof.minRange===0).map(({prof})=>prof.vofAt(0));
+     if(!vs.length)return null;
+     vs.sort((a,b)=>a.val-b.val);
+     return vs[0].mark;
+    };
+    const fLocal=bestLocal(fLive),eLocal=bestLocal(eLive);
+    if(fLocal||eLocal)src.localVof={friendly:fLocal,enemy:eLocal};
+   }
+  }
+  const activePdfs=[];
+  for(const pdf of src.pdfs||[]){
+   const lbl='主要射向 '+pdf.to;
+   if(!src.marks.includes(lbl))src.marks.push(lbl);
+   if(!src._managedPdfMarks.includes(lbl))src._managedPdfMarks.push(lbl);
+   activePdfs.push(pdf);
+  }
+  src.pdfs=activePdfs;
+ }
+ for(const tc of s.map){
+  if(tc.y===0)continue;
+  const hits=incoming.get(nameAt(tc))||[];
+  const vofHits=hits.filter(h=>h.vofMark);
+  if(vofHits.length){
+   vofHits.sort((a,b)=>a.vofVal-b.vofVal);
+   const bestMark=vofHits[0].vofMark;
+   tc.pdfVof=bestMark;
+   if(!tc.marks.includes(bestMark))tc.marks.push(bestMark);
+  }
+  // 6.2.4 Crossfire (-1): Placed whenever >= 2 PDFs from DIFFERENT directions point at this card (Pinned units DO count; Overhead from same direction does NOT!)
+  const distinctDirs=new Set(hits.map(h=>h.dirFromShooter).filter(Boolean));
+  if(distinctDirs.size>=2){
+   if(!tc.marks.includes('交叉火力')){
+    tc.marks.push('交叉火力');
+    tc._autoCrossfire=true;
+   }
+  }
+ }
+ updateActivityLevel(s);
+}
+function refreshEnemyVofAndPdf(s){
+ syncVofAndPdf(s,{enemyCeaseFire:true});
 }
 function updatePendingFireMissions(s){
  // 3.7.1(1) Remove existing Incoming! & Air Strike! VOF markers; (2) Flip Pending markers to Active; (3) Update Activity Level
@@ -562,6 +964,7 @@ function updatePendingFireMissions(s){
    u.name=u.name.replace('待發','來襲');
   }
  }
+ if(cleared.length||flipped.length)syncVofAndPdf(s);
  updateActivityLevel(s);
  if(cleared.length||flipped.length){
   note(s,'依規則 (3.7.1 火力任務更新步驟)：'+(cleared.length?'移除既有來襲／空襲標記（'+cleared.join('、')+'）':'')+(cleared.length&&flipped.length?'；':'')+(flipped.length?'待發火力翻面生效 → '+flipped.join('、'):'')+'（目前活動等級：'+actNames[s.activity]+'）。');
@@ -623,12 +1026,11 @@ function advanceTable(s){
  if(s.phase==='setup'){
   if(needed(s).some(k=>!s.objectives[k]))return false;
   delete s.retrySecuredCards;
-  if(s.attempt>1){
-   // 3.9(14) Restarting turn sequence on retry immediately updates VOF/PDF & Activity Level per Section 6
-   refreshEnemyVofAndPdf(s);
-   updateActivityLevel(s);
-  }
-  s.phase='orders';processRunnersForOrders(s);note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
+  s.phase='orders';
+  if(s.attempt>1)refreshEnemyVofAndPdf(s);
+  else syncVofAndPdf(s);
+  updateActivityLevel(s);
+  processRunnersForOrders(s);note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
  }
  if(s.phase==='cleanup'){
   window.FOF_MARKERS?.cleanup(s);
@@ -668,16 +1070,15 @@ function advanceTable(s){
   // 8.3 Enemies placed without initial VOF open fire at end of Cleanup
   for(const eu of s.units.filter(u=>u.side==='enemy'&&!u.casualty&&u.holdFireUntilCleanup)){
    eu.holdFireUntilCleanup=false;
-   const fCell=s.map.find(cell=>near(eu,cell)&&unitsAt(s,cell).some(f=>f.side==='friendly'&&!f.casualty));
-   if(fCell&&!fCell.marks.includes('VOF S'))fCell.marks.push('VOF S');
   }
-  // 3.8 Cease fire on cards with no living targets & re-engage per 6.1.1
+  // 3.8 Remove Exposed BEFORE refreshing VOF/PDF so Tripod MGs & Mortars regain fire capability!
+  for(const u of s.units){u.exposed=false;u.moved='';u.minePinned=false;}
+  // 3.8 Cease fire on cards with no living targets & re-engage per 6.1.1 (placing PDF & Crossfire)
   refreshEnemyVofAndPdf(s);
   if(s.turn>=(window.FOF_CAMPAIGNS?.turnLimit(s)||m.turns)){
    if(m.mode==='patrol'){s.phase='patrolresult';note(s,'請依任務書登錄本次巡邏結果。');return true;}
    const gs=goals(s);s.outcome=gs.length&&gs.every(g=>g.done)?'win':'loss';note(s,s.outcome==='win'?'任務目標全部達成。':'回合用盡，尚有未達成的目標。');return true;
   }
-  for(const u of s.units){u.exposed=false;u.moved='';u.minePinned=false;}
   window.FOF_AT?.resetPhaseFlags?.(s);
   updateActivityLevel(s);
   const prevVis=s.vis;
@@ -814,12 +1215,22 @@ function resolveContactPlacement(s,c,maxRange,allowSame){
   for(let d=1;d<=rangeCap;d++){
    const cell=at(s,{x:c.x+dir.dx*d,y:c.y+dir.dy*d});
    if(!cell)break;
-   // Cannot fire through other friendly units on intermediate cards (8.4.3)
+   // Cannot fire through other friendly units on intermediate cards (8.4.3), and must have LOS (8.4.1)
    if(d>1){
     const prev=at(s,{x:c.x+dir.dx*(d-1),y:c.y+dir.dy*(d-1)});
     if(prev&&unitsAt(s,prev).some(u=>u.side==='friendly'&&!u.casualty))break;
+    if(!canSeeInVis(s,{...cell,faceDown:false},c))continue;
    }
-   if(isLegal(cell)){best=cell;bestDist=d;}
+   // 8.4.3 Cannot place enemy contact group onto another enemy's PDF ray
+   const onEnemyPdf=s.map.some(sc=>(sc.pdfs||[]).some(p=>{
+    if(p.side!=='enemy')return false;
+    const pt=coordCell(s,p.to);if(!pt)return false;
+    const pdx=pt.x-sc.x,pdy=pt.y-sc.y,plen=Math.max(Math.abs(pdx),Math.abs(pdy));
+    const psx=Math.sign(pdx),psy=Math.sign(pdy);
+    for(let k=1;k<=plen;k++)if(sc.x+psx*k===cell.x&&sc.y+psy*k===cell.y)return true;
+    return false;
+   }));
+   if(!onEnemyPdf&&isLegal(cell)){best=cell;bestDist=d;}
   }
   if(best){
    // 8.4.4 Remove intervening same-elevation PC markers along line of fire
@@ -901,7 +1312,19 @@ function autoDeployContact(s,c,item,rollNote){
  }
  // 8.5 If any spotted enemy shares ec, clear Unspotted
  if(ec.marks.includes('未發現')&&place.dist===0)ec.marks=ec.marks.filter(m=>m!=='未發現');
+ const spawnedObjs=s.units.slice(-spawned.length);
+ if(addedEnemyMarks.some(m=>/戰壕|散兵坑/.test(m)||(place.dist>=1&&/碉堡|掩體/.test(m)))){
+  for(const u of spawnedObjs)u.covered=true;
+ }
+ // 8.4.3 & 6.3.1 Newly deployed ranged enemy firing at trigger card c places PDF arrow from ec -> c & updates Crossfire / friendly return fire!
+ if(place.dist>=1&&spawnedObjs.some(u=>!u.holdFireUntilCleanup&&unitFireProfile(s,u)?.hasBasicVof)){
+  ec.pdfs=[...(ec.pdfs||[]).filter(p=>p.side!=='enemy'),{side:'enemy',to:nameAt(c)}];
+  if(!addedEnemyMarks.includes('主要射向 '+nameAt(c)))addedEnemyMarks.push('主要射向 '+nameAt(c));
+ }
  c.pending=false;
+ const hadCrossBefore=c.marks.includes('交叉火力');
+ syncVofAndPdf(s);
+ if(!hadCrossBefore&&c.marks.includes('交叉火力')&&!addedTargetMarks.includes('交叉火力'))addedTargetMarks.push('交叉火力');
  const prevAct=s.activity;
  updateActivityLevel(s);
  const actNote=s.activity!==prevAct?'；活動等級依 (8.1) 由「'+actNames[prevAct]+'」更新為「'+actNames[s.activity]+'」':'（目前活動等級：'+actNames[s.activity]+'）';
@@ -982,6 +1405,7 @@ function hqEvent(s){
     const eu=piece('u'+(++s.serial),'事件增援敵軍','Enemy',2,ec.x,ec.y,'enemy','de-fire');
     eu.hqEventTurn=s.turn; // 3.2.1 & 3.4.1 Exempt from Activity Check this turn!
     s.units.push(eu);
+    syncVofAndPdf(s);
     updateActivityLevel(s);
     detail+='（依 3.2.1 / 3.4.1 於 '+nameAt(ec)+' 部署事件敵軍，本回合不再重複作活動檢定。）';
    }
@@ -1031,5 +1455,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,hasLosBlockingMark,isUnitInUpperStory,elevationOf,hasWhiteEdge,clearBordersAt,terrainCoverFor,coverCountAt,isDiagonalBlockedByPdf,canSeeInVis,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,coordCell,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,hasLosBlockingMark,isUnitInUpperStory,elevationOf,hasWhiteEdge,clearBordersAt,terrainCoverFor,coverCountAt,isDiagonalBlockedByPdf,canSeeInVis,unitFireProfile,canEngageTargetAlongRay,setCardPdf,clearCardPdfs,incomingFireSummary,syncVofAndPdf,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
 })();

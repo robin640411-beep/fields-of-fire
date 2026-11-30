@@ -161,6 +161,7 @@ function edit(fn){
   G.note(s,msg);
   lastNotice=(lastNotice?lastNotice+' ':'')+msg;
  }
+ if(isTable()&&!quick()&&s.phase!=='setup'&&s.phase!=='combat')G.syncVofAndPdf?.(s);
  history.push(last);if(history.length>35)history.shift();
  holdLessonPanel=course()&&cursor!==s.cursor;
  persist();render();animateAction(scene,JSON.parse(last),{...(evs?{events:evs}:{}),...(cMeta||{})});return true;
@@ -1039,7 +1040,7 @@ function getCachedActionMenu(u){
  unitMenuMemo.set(u.id,html);
  return html;
 }
-const ENABLED_UNIT_ACT_RE=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay)\b)[A-Za-z0-9_]+"(?![^>]*\bdisabled\b)/;
+const ENABLED_UNIT_ACT_RE=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay|tableVof|chooseVofTarget)\b)[A-Za-z0-9_]+"(?![^>]*\bdisabled\b)/;
 function hasExecutableAction(u){
  if(!u||u.side!=='friendly'||u.casualty||s.outcome||s.tableRun||s.drawOrder)return false;
  if(course())return C.current(s)?.unit===u.id;
@@ -1137,10 +1138,15 @@ function buildUnitChineseBrief(u,idxText=''){
  const actionableAll=getActionableUnits();
  const posIdx=actionableAll.findIndex(x=>x.id===u.id);
  const badge=idxText||(posIdx>=0?'可行動 '+(posIdx+1)+'/'+actionableAll.length:(vis?.pill||'狀態說明'));
+ const fp=isTable()&&!quick()?G.unitFireProfile?.(s,u):null;
+ const rangeNames={0:'貼近 0 格（同牌）',1:'近距 C（1 格）',2:'遠距 L（2 格）',3:'極遠距 V（3 格）'};
+ const fireInfo=fp?'火力量 '+fp.fire+'・射程 '+(fp.minRange>=1?fp.minRange+'–'+fp.maxRange+' 格（不可零距離）':(rangeNames[fp.maxRange]||fp.maxRange+' 格'))+(fp.canGraze?'・三腳架掠射／超越射擊':fp.canOverhead?'・可超越射擊':''):'';
+ const activePdfs=(c?.pdfs||[]).filter(p=>p.side==='friendly').map(p=>'→ '+p.to);
  return '<section class="unit-zh-brief" aria-label="算子中文說明">'+
   '<header><div><b>📍 '+esc(u.name)+'</b> <small>（'+esc(shortAbbr(u))+'）</small></div><span class="brief-idx">'+esc(badge)+'</span></header>'+
   '<p>'+esc(describeUnitRoleZh(u))+'</p>'+
-  '<p class="brief-meta"><b>目前狀態</b>：位於 '+esc(loc)+'　｜　'+esc(conds)+(vis?.label?'　｜　<b>'+esc(vis.label)+'</b>':'')+'</p>'+
+  '<p class="brief-meta"><b>目前狀態</b>：位於 '+esc(loc)+'　｜　'+esc(conds)+(fireInfo?'　｜　'+esc(fireInfo):'')+(vis?.label?'　｜　<b>'+esc(vis.label)+'</b>':'')+'</p>'+
+  (activePdfs.length?'<p class="brief-meta" style="color:#8b1e1e"><b>🎯 本牌主要射向（PDF）</b>：'+esc(activePdfs.join('、'))+'（地形牌邊緣已放置 PDF 箭頭；2 個以上不同方向射入同牌自動形成交叉火力 −1）</p>':'')+
   (actList.length?'<p class="brief-meta"><b>合法可行動作</b>：'+esc(actList.join('、'))+'</p>':'')+
   (actionableAll.length>0?'<div class="buttonrow" style="margin-top:6px">'+button('nextUnit','下一個可行動算子（共 '+actionableAll.length+' 枚） ▸','tiny next-unit-btn')+'</div>':'')+
   '</section>';
@@ -1266,11 +1272,14 @@ function resolveCombatOnCell(c,acc){
  const hasWreckCover=c.marks.some(m=>/^殘骸/.test(m))||all.some(u=>u.vehicleLoss==='destroyed');
  const baseVisOnCell=G.effectiveVisFor(s,c,null,0,c);
 
- // Identify friendly & enemy attacker counters for visual trajectory & counter badges
+ const incFire=G.incomingFireSummary?G.incomingFireSummary(s,c):{friendlyShooters:[],enemyShooters:[],attackerCells:[],bestNetWithVis:null};
+ // Identify friendly & enemy attacker counters for visual trajectory & counter badges (including cross-card ranged PDF shooters up to 3 cards away!)
  const fDirect=fShooters.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,true));
- const fCross=c.marks.some(m=>/^(?:VOF\s+[SAHP]|集中火力|友軍榴彈|致命榴彈)/i.test(m))
-  ? s.map.filter(ac=>ac.y>0&&!G.same(ac,c)).flatMap(ac=>G.livingUnitsAt(s,ac,'friendly').filter(fu=>!fu.pinned&&!weaponFireBlockReason(fu,ac,false)&&G.canSeeInVis(s,ac,c,fu)))
-  : [];
+ const fCross=incFire.friendlyShooters.length
+  ? incFire.friendlyShooters
+  : (c.marks.some(m=>/^(?:VOF\s+[SAHP]|集中火力|友軍榴彈|致命榴彈)/i.test(m))
+     ? s.map.filter(ac=>ac.y>0&&!G.same(ac,c)).flatMap(ac=>G.livingUnitsAt(s,ac,'friendly').filter(fu=>!fu.pinned&&!weaponFireBlockReason(fu,ac,false)&&G.canSeeInVis(s,ac,c,fu)))
+     : []);
  const fMortars=c.marks.some(m=>/間接迫砲/.test(m))
   ? s.units.filter(fu=>fu.side==='friendly'&&!fu.casualty&&!fu.pinned&&isMortarUnit(fu)&&(fu.steps||1)>1)
   : [];
@@ -1281,9 +1290,11 @@ function resolveCombatOnCell(c,acc){
  const fHazardMark=c.marks.find(m=>/^(?:來襲|空襲|間接迫砲|友軍榴彈|致命榴彈|爆破攻擊|火焰攻擊)/.test(m))||'友軍支援火力';
 
  const eDirect=eShooters.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,true));
- const eCross=c.marks.some(m=>/^VOF\s+[SAHP]/i.test(m))
-  ? s.map.filter(ac=>ac.y>0&&!G.same(ac,c)).flatMap(ac=>G.livingUnitsAt(s,ac,'enemy').filter(eu=>!eu.pinned&&G.canSeeInVis(s,ac,c,eu)))
-  : [];
+ const eCross=incFire.enemyShooters.length
+  ? incFire.enemyShooters
+  : (c.marks.some(m=>/^VOF\s+[SAHP]/i.test(m))
+     ? s.map.filter(ac=>ac.y>0&&!G.same(ac,c)).flatMap(ac=>G.livingUnitsAt(s,ac,'enemy').filter(eu=>!eu.pinned&&G.canSeeInVis(s,ac,c,eu)))
+     : []);
  let eAttackers=dedupUnits([...eDirect,...eCross]);
  if(!eAttackers.length&&eShooters.some(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter')){
   eAttackers=eShooters.filter(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter');
@@ -1335,7 +1346,9 @@ function resolveCombatOnCell(c,acc){
    else if(/VOF\s+H/i.test(m))candidates.push(-3+baseVisOnCell);
    else if(/VOF\s+A/i.test(m))candidates.push(-1+baseVisOnCell);
    else if(/VOF\s+S\b/i.test(m))candidates.push(0+baseVisOnCell);
+   else if(/VOF\s+P\b/i.test(m))candidates.push(2+baseVisOnCell);
   }
+  if(incFire.bestNetWithVis!==null)candidates.push(incFire.bestNetWithVis);
   if(!candidates.length&&marks.some(m=>/爆破未命中/.test(m)))candidates.push(-2);
   if(!candidates.length&&marks.some(m=>/榴彈未命中/.test(m)))candidates.push(-1);
   return candidates.length?Math.min(...candidates):null;
@@ -1378,8 +1391,10 @@ function resolveCombatOnCell(c,acc){
   const isInc=c.marks.some(m=>/^(?:來襲|空襲)/.test(m)||(forEnemy&&/間接迫砲/.test(m)));
   const isGren=c.marks.some(m=>forEnemy?/友軍榴彈|致命榴彈/.test(m):/敵軍榴彈/.test(m));
   const oppSide=forEnemy?'friendly':'enemy';
-  const crossCells=s.map.filter(ac=>ac.y>0&&!G.same(ac,c)&&G.livingUnitsAt(s,ac,oppSide).some(a=>!a.pinned&&G.canSeeInVis(s,ac,c,a)));
-  const isSameOnly=!isInc&&crossCells.length===0&&!c.marks.some(m=>/^VOF\s+[SAH]/i.test(m));
+  const crossCells=incFire.attackerCells.length
+   ? incFire.attackerCells
+   : s.map.filter(ac=>ac.y>0&&!G.same(ac,c)&&G.livingUnitsAt(s,ac,oppSide).some(a=>!a.pinned&&G.canSeeInVis(s,ac,c,a)));
+  const isSameOnly=!isInc&&crossCells.length===0&&!c.marks.some(m=>/^VOF\s+[SAHP]/i.test(m));
   const tCov=G.terrainCoverFor(s,c,{isIncomingOrIndirect:isInc,isSameCardOnly:isSameOnly,attackerCells:crossCells});
   let ncm=netVofWithVis+vofMods(c.marks,forEnemy)+tCov;
   if(!stripCover)ncm+=unitCoverBonus(target,c,hasWreckCover);
@@ -1533,14 +1548,18 @@ function resolveCombatOnCell(c,acc){
     recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'miss',false,wasPin,'🛡 未命中（NCM '+(ncm>=0?'+':'')+ncm+(wasPin?'・解除壓制':'')+'）',msg);
    }
   }
-  for(const u of fShooters.filter(a=>typeof a.ammo==='number'&&a.ammo>0)){
+  const ammoUsers=dedupUnits([...fShooters,...incFire.friendlyShooters]).filter(a=>typeof a.ammo==='number'&&a.ammo>0&&a._ammoSpentTurn!==s.turn);
+  for(const u of ammoUsers){
+   const sameHere=G.same(u,c);
    const up=AT?.profile(s,u);
    if(up&&(up.targetClass==='V'||up.targetClass==='A')){
     if(up.vof==='A'||up.vof==='H'){
+     u._ammoSpentTurn=s.turn;
      const ammoMsg=consumeAmmo(u,1);
      if(ammoMsg)summary.push(u.name+' 基本火力量消耗彈藥（10.3）'+ammoMsg);
     }
-   }else if(!u.pinned&&!weaponFireBlockReason(u,c,true)){
+   }else if(!u.pinned&&!weaponFireBlockReason(u,G.at(s,u),sameHere)){
+    u._ammoSpentTurn=s.turn;
     const ammoMsg=consumeAmmo(u,1);
     if(ammoMsg)summary.push(u.name+' 射擊消耗彈藥'+ammoMsg);
    }
@@ -1831,9 +1850,13 @@ function buildUnitActionMenu(u,inDialog=false){
      combatActs+=button('tableUrbanFlame','火焰噴射器攻堅建築（1 點・4.2.4g / 7.14）','tiny primary',u.id,!hasPts);
     }
    }else{
-    if(((engaged&&!isUnspottedCell(uc))||(isRclOrRocket(u)&&!uNamedFire&&!engaged&&!fireBlock&&spottedOnMap))&&attemptDrawCount(2,expDrawMod(u))>0){
-     combatActs+=button('tableGrenade',(engaged?'同牌':'遠距')+'榴彈攻擊（1 點・4.2.4d / 7.10）','tiny primary',u.id,!hasPts);
-    }else unavail.push('4.2.4d 榴彈攻擊：同牌尚無已發現敵軍（或非火箭／無後座力武器對鄰牌目標）');
+    const uProf=G.unitFireProfile?.(s,u);
+    const rangedGrenTargets=(uProf?.hasGrenade&&!uNamedFire&&!engaged&&!fireBlock&&uc?.y>0)
+     ? s.map.filter(c=>c.y>0&&!G.same(uc,c)&&!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty)&&Math.max(Math.abs(c.x-uc.x),Math.abs(c.y-uc.y))<=Math.max(1,uProf.maxRange||1)&&canObserveCell(u,c))
+     : [];
+    if(((engaged&&!isUnspottedCell(uc))||rangedGrenTargets.length>0)&&attemptDrawCount(2,expDrawMod(u))>0){
+     combatActs+=button('tableGrenade',(engaged?'同牌':'遠距（最遠 '+Math.max(1,uProf?.maxRange||1)+' 格）')+'榴彈攻擊（1 點・4.2.4d / 7.10）','tiny primary',u.id,!hasPts);
+    }else unavail.push('4.2.4d 榴彈攻擊：射程與視線內尚無已發現敵軍（或非榴彈 G! 武器對跨牌目標）');
     if(!uLk&&isEngineerOrDemo(u)&&engaged&&!isUnspottedCell(uc))combatActs+=button('tableDemo','爆破裝藥攻擊（1 點・4.2.4e–f / 7.13）','tiny primary',u.id,!hasPts);
     if(!uLk&&isFlameUnit(u)&&engaged&&!isUnspottedCell(uc))combatActs+=button('tableFlame','火焰噴射器攻擊（1 點・4.2.4g / 7.14）','tiny primary',u.id,!hasPts);
     if(isPltHq&&engaged&&!isUnspottedCell(uc)){
@@ -1844,22 +1867,34 @@ function buildUnitActionMenu(u,inDialog=false){
    if(!uLk&&isRclOrRocket(u)&&!fireBlock&&!(typeof u.ammo==='number'&&u.ammo<1)&&s.map.some(c=>URB?.isUrban(c)&&(c.urban.barricaded||c.urban.kind==='compound')&&(G.same(uc,c)||G.near(uc,c)))){
     combatActs+=button('tableUrbanBreachHeavy','重武器破障開突破口（1 點・13.6.2）','tiny secondary',u.id,!hasPts);
    }
+   const uProf2=G.unitFireProfile?.(s,u);
+   const curFriendlyPdfs=(uc?.pdfs||[]).filter(p=>p.side==='friendly');
+   if(curFriendlyPdfs.length){
+    const pdfNotes=curFriendlyPdfs.map(p=>{
+     const tc=G.coordCell?.(s,p.to);
+     return '→ '+p.to+(tc?.marks.includes('交叉火力')?'（⚡已形成交叉火力 −1）':'');
+    }).join('、');
+    combatActs+='<p class="hint" style="margin:4px 0 6px;color:#7f1d1d"><b>🎯 本牌主要射向（PDF）</b>：'+esc(pdfNotes)+'</p>';
+   }
    if(!fireBlock){
-    combatActs+=button('tableVof','建立火力網 VOF（1 點・6.1）','tiny secondary',u.id,!hasPts);
+    combatActs+=button('tableVof','遠程射擊／主要射向 PDF 與交叉火網（0 點自動・6.1）','tiny secondary',u.id,false);
     const hasIgnoreChainPts=eligibleCommanders(u,{ignoreChain:true,hqInitiated:true}).length>0;
-    combatActs+=button('tableShiftFire','轉移火力方向（1 點・4.2.4l）','tiny secondary',u.id,!hasIgnoreChainPts);
+    combatActs+=button('tableShiftFire','轉移火力方向（1 點・最遠 '+Math.max(1,uProf2?.maxRange||1)+' 格・4.2.4l）','tiny secondary',u.id,!hasIgnoreChainPts);
     combatActs+=button('tableCeaseFire','停火重接戰（1 點・4.2.4k）','tiny secondary',u.id,!hasIgnoreChainPts);
    }else{
     unavail.push('4.2.4b/k/l 射擊與轉移火力：'+fireBlock);
    }
-   if(!fireBlock&&spottedOnMap&&attemptDrawCount(2+(isTripodMG(u)?1:0),expDrawMod(u))>0){
-    combatActs+=button('tableConcFire','集中火力攻擊（1 點・4.2.4b / 7.11）','tiny secondary',u.id,!hasPts);
+   const concTargets=(!fireBlock&&uProf2?.hasBasicVof)
+    ? s.map.filter(c=>c.y>0&&!isUnspottedCell(c)&&Math.max(Math.abs(c.x-uc.x),Math.abs(c.y-uc.y))>=uProf2.minRange&&Math.max(Math.abs(c.x-uc.x),Math.abs(c.y-uc.y))<=uProf2.maxRange&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))
+    : [];
+   if(!fireBlock&&concTargets.length>0&&attemptDrawCount(2+(isTripodMG(u)?1:0),expDrawMod(u))>0){
+    combatActs+=button('tableConcFire','集中火力攻擊（1 點・射程 '+uProf2.maxRange+' 格・4.2.4b / 7.11）','tiny secondary',u.id,!hasPts);
     if(isPltHq){
      const pltPts2=eligibleCommanders(u,{cost:2,platoonOnly:true}).length>0;
      combatActs+=button('tablePlatoonConcFire','嘗試全排集中火力（2 點・4.2.4c）','tiny secondary',u.id,!pltPts2);
     }
    }else if(!fireBlock){
-    unavail.push('4.2.4b 集中火力攻擊：視線內目前尚無已發現敵軍目標');
+    unavail.push('4.2.4b 集中火力攻擊：武器射程與視線內目前尚無已發現敵軍目標');
    }
    if(!uLk&&isMortarUnit(u)&&(u.steps||1)>1&&!u.exposed&&anyFriendSpotted)combatActs+=button('tableMortarIndirect','迫砲間接瞄準（1 點・4.2.4j / 7.3.2）','tiny primary',u.id,!hasPts);
    if(!uLk&&hasRadio(u)){
@@ -4244,37 +4279,91 @@ document.addEventListener('click',ev=>{
  }
  case 'tableVof':{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
-  const cur=G.at(s,u),sameE=cur&&G.unitsAt(s,cur).some(e=>e.side==='enemy'&&!e.casualty);
+  const cur=G.at(s,u),sameE=cur&&!isUnspottedCell(cur)&&G.unitsAt(s,cur).some(e=>e.side==='enemy'&&!e.casualty);
   const fb=weaponFireBlockReason(u,cur,sameE);
   if(fb)return tell(fb);
-  runWithCommandCost(u,'建立火力網（6.1 / 7.1–7.8）',pool=>{
-   const target=s.map.find(c=>G.near(u,c)&&!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||cur;
-   const outOfAmmo=/彈藥耗盡/.test(u.condition||'');
-   const vof=outOfAmmo?'VOF S':/迫砲|戰車|75mm|mortar|tank/i.test((u.name||'')+(u.id||''))?'VOF H':/機槍|HMG|LMG|mg/i.test((u.name||'')+(u.id||''))?'VOF A':'VOF S';
+  const prof=G.unitFireProfile?.(s,u);
+  if(!prof||!prof.hasBasicVof)return tell('此算子目前面無基本火力量（6.2.2），請先翻至火力組面或使用特殊武器行動。');
+  if(cur.y===0)return tell('依規則 (2.5)，單位在集結區時不可射擊或建立主要射向，請先移入第 1 列以上地形牌。');
+  if(sameE&&prof.minRange===0){
+   edit(()=>G.syncVofAndPdf(s));
+   render();
+   return tell(u.name+' 與同牌敵軍處於貼近零距離交戰（6.2.1b：同牌不放 PDF 箭頭，直接於雙方戰鬥步驟以 '+prof.vofAt(0).mark+' 結算）！');
+  }
+  const existingPdfs=(cur.pdfs||[]).filter(p=>p.side==='friendly');
+  const cands=s.map.filter(tc=>tc.y>0&&!G.same(cur,tc)&&!isUnspottedCell(tc)&&G.livingUnitsAt(s,tc,'enemy').length>0&&G.canEngageTargetAlongRay(s,u,prof,cur,tc,false));
+  if(!cands.length){
+   edit(()=>G.syncVofAndPdf(s));
+   render();
+   return tell(existingPdfs.length?'本牌目前已沿主要射向 '+existingPdfs.map(p=>'→ '+p.to).join('、')+' 持續射擊（若要改射其他牌或無人牌，請用「轉移火力方向 4.2.4l」）。':'目前在 '+u.name+' 的射程（最遠 '+prof.maxRange+' 格）與視線內沒有已被發現的敵軍牌（若敵軍帶有「未發現」標記，請先執行 4.2.4a 發現敵軍；發現後系統即自動依 6.1.1 建立遠程射擊與交叉火網！）。');
+  }
+  const willFormCrossfire=tc=>{
+   const myDir=(Math.sign(cur.x-tc.x)+','+Math.sign(cur.y-tc.y));
+   const otherDirs=G.incomingFireSummary(s,tc).hits.filter(h=>h.srcCoord!==G.nameAt(cur)).map(h=>Math.sign(h.srcCell.x-tc.x)+','+Math.sign(h.srcCell.y-tc.y));
+   return new Set([myDir,...otherDirs]).size>=2;
+  };
+  if(cands.length===1&&!existingPdfs.length){
+   const tc=cands[0];
    edit(()=>{
-    delete s.canUrge;
-    deductPool(pool.id,1);
-    if(target&&!target.marks.includes(vof))target.marks.push(vof);
-    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (6.1 / 7.1) 於 '+G.nameAt(target)+' 建立友軍火力網（'+vof+'）。');
+    G.setCardPdf(s,cur,'friendly',G.nameAt(tc),false);
+    const cross=tc.marks.includes('交叉火力');
+    const tgtE=G.livingUnitsAt(s,tc,'enemy')[0]||null;
+    emitDirectAttackMotion(u,tc,tgtE,'pin',false,'🎯 建立主要射向 → '+G.nameAt(tc)+'（'+prof.vofAt(Math.max(Math.abs(tc.x-cur.x),Math.abs(tc.y-cur.y))).mark+(cross?'・⚡形成交叉火力 −1！':'')+'）');
+    G.note(s,u.name+' 依規則 (6.1.1 / 6.3.1) 自動免費（0 點）向距離 '+Math.max(Math.abs(tc.x-cur.x),Math.abs(tc.y-cur.y))+' 格的 '+G.nameAt(tc)+' 開火：於 '+G.nameAt(cur)+' 牌緣放置「主要射向 → '+G.nameAt(tc)+'」箭頭、目標牌放置 '+prof.vofAt(1).mark+(cross?'，並與其他射向匯聚形成「交叉火力（−1）」（6.2.4）':'')+'！');
    });
    render();
+   return;
+  }
+  const body='<p class="hint">依規則 (6.1 / 6.2.2 / 6.3)，尚未交戰單位對射程（<b>'+u.name+' 最遠 '+prof.maxRange+' 格</b>）與視線內的已發現敵軍自動免費開火，於本牌邊緣放置 <b>PDF 主要射向箭頭</b>；當<b>至少兩條不同方向的主要射向</b>指向同一目標牌時，自動放置 <b>交叉火力（−1）</b>（6.2.4）！'+(existingPdfs.length?'<br><b>注意（6.1.2）</b>：本牌已有主要射向（'+existingPdfs.map(p=>'→ '+p.to).join('、')+'），更換射向將改走「轉移火力（1 點・4.2.4l）」。':'')+'</p>'+
+   cands.map(tc=>{
+    const dist=Math.max(Math.abs(tc.x-cur.x),Math.abs(tc.y-cur.y));
+    const cross=willFormCrossfire(tc);
+    const isCur=existingPdfs.some(p=>p.to===G.nameAt(tc));
+    return button(existingPdfs.length&&!isCur?'chooseShiftFire':'chooseVofTarget',(isCur?'✓ 目前射向 ':'瞄準 ')+G.nameAt(tc)+'（距離 '+dist+' 格・'+prof.vofAt(dist).mark+(cross?'・⚡形成交叉火力 −1！':'')+'）',cross?'primary wide':'secondary wide',u.id+'|'+tc.x+','+tc.y);
+   }).join('')+
+   '<div class="buttonrow">'+button('close','關閉','secondary')+'</div>';
+  dialog('chooseVofTarget','遠程射擊・主要射向（PDF）與交叉火網（6.1–6.3）',body);
+  break;
+ }
+ case 'chooseVofTarget':{
+  const [uid,pos]=v.split('|'),u=s.units.find(x=>x.id===uid),tc=G.at(s,readPos(pos)),cur=u&&G.at(s,u);
+  close();
+  if(!u||!tc||!cur||isUnspottedCell(tc)||s.phase!=='orders')break;
+  const prof=G.unitFireProfile?.(s,u);
+  if(!prof||!prof.hasBasicVof)break;
+  const dist=Math.max(Math.abs(tc.x-cur.x),Math.abs(tc.y-cur.y));
+  edit(()=>{
+   G.setCardPdf(s,cur,'friendly',G.nameAt(tc),false);
+   const cross=tc.marks.includes('交叉火力');
+   const tgtE=G.livingUnitsAt(s,tc,'enemy')[0]||null;
+   emitDirectAttackMotion(u,tc,tgtE,'pin',false,'🎯 主要射向 → '+G.nameAt(tc)+'（'+prof.vofAt(dist).mark+(cross?'・⚡交叉火力 −1':'')+'）');
+   G.note(s,u.name+' 依規則 (6.1.1 / 6.3.1) 免費向距離 '+dist+' 格的 '+G.nameAt(tc)+' 建立遠程射擊：於 '+G.nameAt(cur)+' 邊緣放置「主要射向 → '+G.nameAt(tc)+'」箭頭、目標放置 '+prof.vofAt(dist).mark+(cross?'，並形成「交叉火力（−1）」（6.2.4）':'')+'！');
   });
+  render();
   break;
  }
  case 'tableConcFire':{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
-  const cur=G.at(s,u);
+  const cur=G.at(s,u),prof=G.unitFireProfile?.(s,u);
   const fb=weaponFireBlockReason(u,cur,false);
   if(fb)return tell(fb);
   if(typeof u.ammo==='number'&&u.ammo<2)return tell('依規則 (7.18.4)，彈藥不足以支付集中火力與戰鬥射擊（至少需 2 點彈藥）。');
-  const tc=s.map.find(c=>!isUnspottedCell(c)&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
-  if(!tc)return tell('視線範圍內沒有已被發現的敵軍可執行集中火力（7.11.1 / 9.1）。');
+  const maxR=prof?.maxRange??2,minR=prof?.minRange??0;
+  // 6.3.2 Concentrate Fire is resolved on same-card enemy OR along the card's active PDF!
+  const pdfTo=(cur?.pdfs||[]).find(p=>p.side==='friendly')?.to;
+  const pdfCell=pdfTo?G.coordCell(s,pdfTo):null;
+  const allTargets=s.map.filter(c=>c.y>0&&!isUnspottedCell(c)&&Math.max(Math.abs(c.x-cur.x),Math.abs(c.y-cur.y))>=minR&&Math.max(Math.abs(c.x-cur.x),Math.abs(c.y-cur.y))<=maxR&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
+  const tc=(minR===0&&allTargets.find(c=>G.same(cur,c)))||(pdfCell&&allTargets.find(c=>G.same(pdfCell,c)))||allTargets[0];
+  if(!tc)return tell('武器射程（'+maxR+' 格）與視線範圍內沒有已被發現的敵軍可執行集中火力（7.11.1 / 9.1）。');
   const baseDraws=attemptDrawCount(2+(isTripodMG(u)?1:0),expDrawMod(u));
   if(baseDraws<=0)return tell('依規則 (4.2 澄清)，經驗修正後抽牌數降至 0 張，不可嘗試集中火力！');
   runWithCommandCost(u,'集中火力攻擊 '+G.nameAt(tc)+'（4.2.4b / 7.11）',pool=>{
    edit(()=>{
     delete s.canUrge;
     deductPool(pool.id,1);
+    if(!G.same(cur,tc)&&!(cur.pdfs||[]).some(p=>p.side==='friendly'&&p.to===G.nameAt(tc))){
+     G.setCardPdf(s,cur,'friendly',G.nameAt(tc),false);
+    }
     const draws=baseDraws+consumeSkillBonusDraws();
     const cards=G.draw(s,draws,'集中火力 '+u.name+'（4.2.4b / 7.11.2）');
     const jammed=canWeaponJam(u)&&cards.some(isJamCard);
@@ -4360,11 +4449,15 @@ document.addEventListener('click',ev=>{
  }
  case 'tableGrenade':{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
-  const cur=G.at(s,u);
+  const cur=G.at(s,u),prof=G.unitFireProfile?.(s,u);
   const sameEnemies=cur?G.unitsAt(s,cur).filter(e=>e.side==='enemy'&&!e.casualty):[];
-  const isRanged=!sameEnemies.length&&isRclOrRocket(u);
-  const tc=sameEnemies.length?cur:s.map.find(c=>G.near(u,c)&&!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
-  if(!tc)return tell('射程內沒有可進行榴彈攻擊的敵軍單位（7.10.1）。');
+  const canRangedG=Boolean(prof?.hasGrenade||isRclOrRocket(u));
+  const isRanged=!sameEnemies.length&&canRangedG;
+  const maxGRange=Math.max(1,prof?.maxRange||1);
+  const pdfTo=(cur?.pdfs||[]).find(p=>p.side==='friendly')?.to;
+  const rangedCands=isRanged?s.map.filter(c=>c.y>0&&!G.same(cur,c)&&Math.max(Math.abs(c.x-cur.x),Math.abs(c.y-cur.y))<=maxGRange&&!isUnspottedCell(c)&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty)):[];
+  const tc=sameEnemies.length?cur:(rangedCands.find(c=>G.nameAt(c)===pdfTo)||rangedCands[0]);
+  if(!tc)return tell('射程（'+(canRangedG?maxGRange+' 格':'同牌')+'）與視線內沒有可進行榴彈攻擊的已發現敵軍單位（7.10.1）。');
   if(isUnspottedCell(tc))return tell('依規則 (8.5)，不能對「未發現」的敵軍發動榴彈攻擊！');
   if(isRanged){
    const fb=weaponFireBlockReason(u,cur,false);
@@ -5648,11 +5741,14 @@ document.addEventListener('click',ev=>{
  case 'tablePlatoonConcFire':{
   const hq=s.units.find(x=>x.id===v),uc=hq&&G.at(s,hq);
   if(!hq||!uc||hq.pinned||s.phase!=='orders')break;
-  const tc=s.map.find(c=>!isUnspottedCell(c)&&canObserveCell(hq,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
-  if(!tc)return tell('視線內沒有已被發現的敵軍目標（4.2.4c）。');
   const plt=unitPlatoon(hq);
   const shooters=G.unitsAt(s,uc).filter(x=>x.side==='friendly'&&!x.casualty&&!x.pinned&&!latKind(x)&&unitPlatoon(x)===plt&&!weaponFireBlockReason(x,uc,false)&&!(typeof x.ammo==='number'&&x.ammo<2)&&attemptDrawCount(2+(isTripodMG(x)?1:0),expDrawMod(x))>0);
   if(!shooters.length)return tell('本牌沒有具備足夠彈藥與火力量可參與全排集中火力的本排正常單位（4.2.4c）。');
+  const maxR=Math.max(1,...shooters.map(sh=>G.unitFireProfile?.(s,sh)?.maxRange||1));
+  const pdfTo=(uc?.pdfs||[]).find(p=>p.side==='friendly')?.to;
+  const cands=s.map.filter(c=>c.y>0&&!isUnspottedCell(c)&&Math.max(Math.abs(c.x-uc.x),Math.abs(c.y-uc.y))<=maxR&&canObserveCell(hq,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
+  const tc=cands.find(c=>G.same(uc,c))||cands.find(c=>G.nameAt(c)===pdfTo)||cands[0];
+  if(!tc)return tell('本排武器射程（'+maxR+' 格）與視線內沒有已被發現的敵軍目標（4.2.4c）。');
   runWithCommandCost(hq,'全排集中火力攻擊 '+G.nameAt(tc)+'（4.2.4c）',pool=>{
    edit(()=>{
     delete s.canUrge;
@@ -5712,12 +5808,13 @@ document.addEventListener('click',ev=>{
    edit(()=>{
     delete s.canUrge;
     deductPool(pool.id,1);
-    for(const c of s.map.filter(dc=>G.same(uc,dc)||G.near(uc,dc))){
-     if(!G.livingUnitsAt(s,c,'enemy').length)c.marks=c.marks.filter(m=>!/^VOF\s+[SAH]\b/.test(m));
+    G.clearCardPdfs?.(s,uc,'friendly');
+    for(const c of s.map.filter(dc=>Math.max(Math.abs(dc.x-uc.x),Math.abs(dc.y-uc.y))<=3)){
+     if(!G.livingUnitsAt(s,c,'enemy').length)c.marks=c.marks.filter(m=>!/^VOF\s+[PSAH]\b/.test(m));
     }
-    const visEnemy=s.map.find(dc=>!isUnspottedCell(dc)&&canObserveCell(u,dc)&&G.livingUnitsAt(s,dc,'enemy').length>0);
-    if(visEnemy&&!visEnemy.marks.includes('VOF S'))visEnemy.marks.push('VOF S');
-    G.note(s,'消耗 '+pool.label+' 1 點命令向 '+G.nameAt(uc)+' 下達「停火（4.2.4k）」（不受指揮鏈限制並傳達同牌全體友軍，移除無敵軍牌舊火力量'+(visEnemy?'並依 6.3.3 自動對視線內敵軍 '+G.nameAt(visEnemy)+' 開火':'')+'）！');
+    G.syncVofAndPdf?.(s);
+    const newPdf=(uc.pdfs||[]).find(p=>p.side==='friendly')?.to;
+    G.note(s,'消耗 '+pool.label+' 1 點命令向 '+G.nameAt(uc)+' 下達「停火（4.2.4k）」（不受指揮鏈限制並傳達同牌全體友軍，移除無敵軍牌舊火力量與 PDF'+(newPdf?'；依 6.3.3 自動對射程與視線內優先敵軍 '+newPdf+' 重新放置主要射向與火力量':'')+'）！');
    });
    render();
   },{ignoreChain:true,hqInitiated:true});
@@ -5726,25 +5823,47 @@ document.addEventListener('click',ev=>{
  case 'tableShiftFire':{
   const u=s.units.find(x=>x.id===v),uc=u&&G.at(s,u);
   if(!u||!uc||s.phase!=='orders')break;
-  const cands=s.map.filter(c=>c.y>0&&!G.same(uc,c)&&!isUnspottedCell(c)&&canObserveCell(u,c));
-  if(!cands.length)return tell('視線內沒有可轉移火力的合法地形牌（4.2.4l：可對無人牌射擊，但不可對有未發現敵軍之牌射擊）。');
-  const body='<p class="hint">依規則 (4.2.4l)，選擇將 <b>'+G.nameAt(uc)+'</b> 牌上全體友軍火力轉移至哪張視線內的地形牌（不受指揮鏈限制，亦可對無人牌壓制射擊，但不可對未發現敵軍牌射擊）：</p>'+
-   cands.slice(0,12).map(c=>button('chooseShiftFire','轉移火力至 '+G.nameAt(c)+(G.livingUnitsAt(s,c,'enemy').length?'（已發現敵軍）':'（壓制／無人牌）'),'primary wide',u.id+'|'+c.x+','+c.y)).join('')+
+  if(uc.y===0)return tell('依規則 (2.5)，單位在集結區時不可射擊或轉移主要射向。');
+  const cardShooters=G.livingUnitsAt(s,uc,'friendly').map(fu=>({fu,prof:G.unitFireProfile?.(s,fu)})).filter(({prof})=>prof&&prof.hasBasicVof&&!prof.blocked&&prof.maxRange>=1);
+  const maxShiftRange=cardShooters.length?Math.max(...cardShooters.map(x=>x.prof.maxRange)):(G.unitFireProfile?.(s,u)?.maxRange||1);
+  const cands=s.map.filter(c=>{
+   if(c.y===0||c.faceDown||G.same(uc,c)||isUnspottedCell(c))return false;
+   const dx=c.x-uc.x,dy=c.y-uc.y,dist=Math.max(Math.abs(dx),Math.abs(dy));
+   if((dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))||dist>maxShiftRange)return false;
+   return cardShooters.some(({fu,prof})=>dist>=prof.minRange&&dist<=prof.maxRange&&G.canSeeInVis(s,uc,c,fu))||canObserveCell(u,c);
+  });
+  if(!cands.length)return tell('射程（最遠 '+maxShiftRange+' 格）與視線內沒有可轉移火力的合法地形牌（4.2.4l：可對無人牌射擊，但不可對有未發現敵軍之牌射擊）。');
+  const willFormCrossfire=tc=>{
+   const myDir=(Math.sign(uc.x-tc.x)+','+Math.sign(uc.y-tc.y));
+   const otherDirs=G.incomingFireSummary(s,tc).hits.filter(h=>h.srcCoord!==G.nameAt(uc)).map(h=>Math.sign(h.srcCell.x-tc.x)+','+Math.sign(h.srcCell.y-tc.y));
+   return new Set([myDir,...otherDirs]).size>=2;
+  };
+  const body='<p class="hint">依規則 (4.2.4l / 6.3.3)，選擇將 <b>'+G.nameAt(uc)+'</b> 牌上全體友軍主要射向（PDF 箭頭）轉移至哪張視線內的地形牌（最遠 <b>'+maxShiftRange+' 格</b>；不受指揮鏈限制，亦可對無人牌壓制射擊；若與其他射向從不同角度匯聚將自動形成 <b>交叉火力 −1</b>）：</p>'+
+   cands.slice(0,14).map(c=>{
+    const dist=Math.max(Math.abs(c.x-uc.x),Math.abs(c.y-uc.y));
+    const cross=willFormCrossfire(c);
+    const tag=G.livingUnitsAt(s,c,'enemy').length?'已發現敵軍':'無人／壓制牌';
+    return button('chooseShiftFire','轉移主要射向 → '+G.nameAt(c)+'（距離 '+dist+' 格・'+tag+(cross?'・⚡形成交叉火力 −1！':'')+'）',cross?'primary wide':'secondary wide',u.id+'|'+c.x+','+c.y);
+   }).join('')+
    '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
-  dialog('chooseShiftFire','轉移火力方向（4.2.4l）',body);
+  dialog('chooseShiftFire','轉移火力與主要射向 PDF（4.2.4l）',body);
   break;
  }
  case 'chooseShiftFire':{
   const [uid,pos]=v.split('|'),u=s.units.find(x=>x.id===uid),tc=G.at(s,readPos(pos)),uc=u&&G.at(s,u);
   close();
   if(!u||!tc||!uc||isUnspottedCell(tc)||s.phase!=='orders')break;
-  runWithCommandCost(u,'轉移火力至 '+G.nameAt(tc)+'（4.2.4l）',pool=>{
+  runWithCommandCost(u,'轉移主要射向至 '+G.nameAt(tc)+'（4.2.4l）',pool=>{
    edit(()=>{
     delete s.canUrge;
     deductPool(pool.id,1);
-    const vof=/迫砲|戰車|75mm|mortar|tank/i.test((u.name||'')+(u.id||''))?'VOF H':/機槍|HMG|LMG|mg/i.test((u.name||'')+(u.id||''))?'VOF A':'VOF S';
+    G.setCardPdf(s,uc,'friendly',G.nameAt(tc),true);
+    const vof=tc.pdfVof||(/迫砲|戰車|75mm|mortar|tank/i.test((u.name||'')+(u.id||''))?'VOF H':/機槍|HMG|LMG|mg/i.test((u.name||'')+(u.id||''))?'VOF A':'VOF S');
     if(!tc.marks.includes(vof))tc.marks.push(vof);
-    G.note(s,'消耗 '+pool.label+' 1 點命令向 '+G.nameAt(uc)+' 下達「轉移火力（4.2.4l）」，傳達同牌全體友軍將 '+vof+' 轉向 '+G.nameAt(tc)+'！');
+    const cross=tc.marks.includes('交叉火力');
+    const tgtE=G.livingUnitsAt(s,tc,'enemy')[0]||null;
+    emitDirectAttackMotion(u,tc,tgtE,'pin',false,'🎯 轉移主要射向 → '+G.nameAt(tc)+'（'+vof+(cross?'・⚡交叉火力 −1！':'')+'）');
+    G.note(s,'消耗 '+pool.label+' 1 點命令向 '+G.nameAt(uc)+' 下達「轉移火力（4.2.4l）」，於 '+G.nameAt(uc)+' 邊緣放置「主要射向 → '+G.nameAt(tc)+'」箭頭，傳達同牌全體友軍將 '+vof+' 投射至 '+G.nameAt(tc)+(cross?'，並與其他射向形成「交叉火力（−1）」（6.2.4）':'')+'！');
    });
    render();
   },{ignoreChain:true,hqInitiated:true});

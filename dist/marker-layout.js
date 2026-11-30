@@ -46,7 +46,7 @@ function symbol(label,state,cell){
   [/VOF\s+S!/i,'vof-sniper'],[/VOF\s+([PSAH])\b|^([PSAH]) 火力量/i,m=>'vof-'+(m[1]||m[2]).toLowerCase()],
   [/^(待發|來襲).*?([34567])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
   [/來襲|砲火|轟擊/,'incoming-4'],
-  [/^PDF\b|^主要射向/i,'pdf'],[/^雷區|^地雷命中/,'mine-blast'],[/^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],
+  [/^(?:友軍|敵軍)?(?:PDF\b|主要射向)/i,'pdf'],[/^雷區|^地雷命中/,'mine-blast'],[/^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],
   [/致命集中/,'crit-conc'],[/集中火力/,'conc'],[/致命榴彈/,'crit-grenade'],[/榴彈未命中/,'grenade-miss'],[/榴彈/,'grenade'],
   [/爆破未命中/,'demo-miss'],[/爆破/,'demo-attack'],[/火焰/,'incoming-4'],[/校射目標/,'concentration-arty-211'],
   [/綠色星簇/,'flare-green-cluster'],[/紅色星簇/,'flare-red-cluster'],[/手持信號彈|白色星簇/,'illum-handheld'],
@@ -158,9 +158,11 @@ function layout(s,c,units,raw){
    }
   }else if(m.art==='pdf'||placement==='boundary'){
    const to=m.toward||r?.toward||/([A-Z]\d+)\s*$/.exec(m.label)?.[1],bearing=direction(here,to);
+   const pdfSides=to&&(c.pdfs||[]).filter(p=>String(p.to).toUpperCase()===to.toUpperCase()).map(p=>p.side);
+   const sidePrefix=pdfSides?.length?(pdfSides.includes('friendly')&&pdfSides.includes('enemy')?'雙方主要射向':pdfSides.includes('friendly')?'友軍主要射向':'敵軍主要射向'):'主要射向';
    const entry=placement==='boundary'
     ?{...m,info:to?here+' 與 '+to+' 的交界':'可在地圖標記中指定相鄰牌邊',bearing}
-    :{...m,label:to?'主要射向 → '+to:m.label,info:to?here+' 射向 '+to:'選擇此標記可指定射向',bearing};
+    :{...m,label:to?sidePrefix+' → '+to:m.label,info:to?sidePrefix+'：由 '+here+' 射向 '+to+'（6.3）':'選擇此標記可指定射向',bearing};
    if(bearing&&!edges.some(v=>v.art===m.art&&v.bearing.angle===bearing.angle))edges.push(entry);else if(!bearing)center.push(entry);
    locations.push(entry);
   }else if(bound||placement==='target'){

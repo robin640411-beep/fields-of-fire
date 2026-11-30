@@ -53,7 +53,7 @@ function resolve(s,o,events){
  switch(o.type){
  case 'advance':return s.id==='Q1'?Q.advance(s,events):s.id==='T1'&&G.advanceTraining(s);
  case 'weather':{if(!s.weatherDue)return false;const m=G.scenario(s.id);if(!m?.weather)return false;
-   const die=G.draw(s,1,'天候・R4')[0].rand[4],n=die+(s.raining?1:0);s.vis=m.weather.outcomes[n-1];s.raining=n>=3;s.weatherDue=false;G.note(s,'天候表結果 '+n+'，能見度 +'+s.vis+'。');return true;}
+   const die=G.draw(s,1,'天候・R4')[0].rand[4],n=die+(s.raining?1:0);s.vis=m.weather.outcomes[n-1];s.raining=n>=3;s.weatherDue=false;G.syncVofAndPdf?.(s);G.note(s,'天候表結果 '+n+'，能見度 +'+s.vis+'。');return true;}
  case 'moonlight':if(G.scenario(s.id)?.mode!=='patrol'||s.vis)return false;
   s.vis=1+G.draw(s,1,'月光能見度')[0].rand[4];return true;
  case 'event':return G.hqEvent(s);

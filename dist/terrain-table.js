@@ -30,6 +30,10 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
    if(label==='著陸區 LZ'&&s.id==='VN2'&&s.landing?.includes(G.nameAt(c)))continue;
    add(label,M.symbol(label,s,c));
   }
+  if(c.localVof&&!window.FOF_COURSE?.has(s.id)){
+   if(c.localVof.friendly)raw.push({label:c.localVof.friendly,short:c.localVof.friendly,art:M.symbol(c.localVof.friendly,s,c),scope:'friendly'});
+   if(c.localVof.enemy)raw.push({label:c.localVof.enemy,short:c.localVof.enemy,art:M.symbol(c.localVof.enemy,s,c),scope:'enemy'});
+  }
   for(const u of G.unitsAt(s,c)){
    const uZone=window.FOF_URBAN?.isUrban(c)&&u.side!=='marker'?(window.FOF_URBAN.ensureUnitZone(c,u,u.side==='enemy'?'B1':'S'),window.FOF_URBAN.zoneLabel(c,u.urbanZone,u.urbanLevel||0)):'';
    const condition=[uZone,u.lessonStatus,u.pinned&&'受壓制',u.exposed&&'暴露',u.covered&&'基本掩蔽',u.casualty&&'傷亡'].filter(Boolean).join('、');
