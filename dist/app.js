@@ -1435,30 +1435,102 @@ document.addEventListener('click',ev=>{
    s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
    const all=G.unitsAt(s,c).filter(u=>!u.casualty&&u.side!=='marker');
    const friends=all.filter(u=>u.side==='friendly'),enemies=all.filter(u=>u.side==='enemy');
-   const liveF=friends.filter(u=>!u.pinned),liveE=enemies.filter(u=>!u.pinned);
+   const unspottedE=isUnspottedCell(c);
+   const terrainCov=Number((!c.faceDown&&G.terrain(c.t)?.cover)||0);
+   const markVofMod=(marks)=>{
+    let best=null;
+    for(const m of marks){
+     if(/來襲\s*[−-](\d+)/.test(m)){const v=-Number(RegExp.$1);best=best===null?v:Math.min(best,v);}
+     else if(/來襲砲火/.test(m)){best=best===null?-4:Math.min(best,-4);}
+     else if(/VOF\s+H/i.test(m)){best=best===null?-3:Math.min(best,-3);}
+     else if(/VOF\s+A/i.test(m)){best=best===null?-1:Math.min(best,-1);}
+     else if(/VOF\s+S/i.test(m)){best=best===null?0:Math.min(best,0);}
+    }
+    return best;
+   };
+   const bestUnitVof=(attackers)=>{
+    const active=attackers.filter(a=>!a.pinned);
+    if(!active.length)return attackers.length?2:null; // 6.2.2 All Pinned = +2
+    let best=0;
+    for(const a of active){
+     const tag=(a.name||'')+(a.id||'');
+     if(/迫砲|戰車|反戰車|高射砲|無後座|mortar|tank|75mm|rcl/i.test(tag))best=Math.min(best,-3);
+     else if(/機槍|HMG|LMG|mg|突擊/i.test(tag))best=Math.min(best,-1);
+    }
+    return best;
+   };
+   const vofMods=(marks)=>{
+    let mod=0;
+    if(marks.some(m=>/交叉火力/.test(m)))mod-=1; // 6.2.4
+    if(marks.some(m=>/集中火力/.test(m)))mod-=1; // 6.2.4
+    if(marks.some(m=>/榴彈未命中/.test(m)))mod-=1; // 6.2.4
+    if(marks.some(m=>/爆破未命中/.test(m)))mod-=2; // 6.2.4
+    return mod;
+   };
+   const calcNcm=(target,baseVof)=>{
+    let ncm=baseVof+vofMods(c.marks)+Number(s.vis||0)+terrainCov;
+    if(target.covered)ncm+=1;
+    if(target.pinned)ncm+=1; // 6.4 Pinned defense +1
+    if(target.exposed)ncm-=1; // 6.4 Exposed -1
+    return Math.max(-4,Math.min(6,ncm));
+   };
+   const applyHitEffect=(target,label)=>{
+    const hitCard=G.draw(s,1,'命中效果 '+target.name+'（6.4.3）')[0];
+    const grade=target.experience==='veteran'?'vet':target.experience==='green'?'green':'line';
+    const raw=(hitCard?.hit?.[grade]||hitCard?.hit?.line||'C').toUpperCase();
+    const isWave=/人海|wave/i.test((target.name||'')+(target.art||''));
+    const letters=raw.split('').slice(0,Math.max(1,target.steps||1));
+    let lost=0;
+    const effs=[];
+    for(const ch of letters){
+     const eff=isWave?'C':ch;
+     if(eff==='C'){lost++;effs.push('C 傷亡');}
+     else if(eff==='P'){lost++;effs.push('P 癱瘓組');}
+     else if(eff==='L'){lost++;effs.push('L 擔架組');}
+     else if(eff==='F'){effs.push('F 火力組');}
+     else if(eff==='A'){effs.push('A 突擊組');}
+    }
+    target.steps=Math.max(0,(target.steps||1)-lost);
+    if(!isWave)target.pinned=true; // 6.4.2C Hit always pins surviving unit (except 8.14 Human Wave)
+    if(target.steps<=0){target.casualty=true;return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，退場）';}
+    return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，剩 '+target.steps+' 階'+(target.pinned?'並壓制':'')+'）';
+   };
+   // 6.4.1 Simultaneous combat: snapshot attacker VOF before applying hits
+   const fVof=friends.length?bestUnitVof(friends):null;
+   const eVof=Math.min(...[bestUnitVof(enemies),markVofMod(c.marks)].filter(v=>v!==null));
+   const hasEVof=Number.isFinite(eVof);
    const summary=[];
-   s.pendingDraws=s.pendingDraws||[];
-   if(liveF.length){
+   // Friendly fires at spotted enemies (8.5 cannot fire at unspotted)
+   if(fVof!==null&&enemies.length&&!unspottedE){
     for(const e of enemies){
-     const ncm=Math.max(-4,Math.min(6,(G.terrain(c.t)?.cover||0)-Math.min(3,liveF.length)));
-     const card=G.draw(s,1,'友軍射擊檢定 '+e.name)[0];
+     const ncm=calcNcm(e,fVof);
+     const card=G.draw(s,1,'友軍戰鬥檢定 '+e.name+'（6.4）')[0];
      const r=card.results[ncm+4];
-     if(r==='HIT'){e.steps--;e.pinned=true;if(e.steps<=0){e.casualty=true;summary.push('友軍命中 '+e.name+'（§3.7.4，已殲滅）');}else summary.push('友軍命中 '+e.name+'（§3.7.4，減 1 階並壓制）');}
-     else if(r==='PIN'){e.pinned=true;summary.push('友軍壓制 '+e.name+'（§3.7.4）');}
-     else summary.push('友軍射擊 '+e.name+' 未命中（§3.7.4，MISS）');
+     if(r==='HIT')summary.push(applyHitEffect(e,'友軍'));
+     else if(r==='PIN'){if(!/人海|wave/i.test(e.name))e.pinned=true;summary.push('友軍壓制 '+e.name+'（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）');}
+     else{
+      const unpin=e.pinned?(e.pinned=false,'，解除原壓制 6.4.2A'):'';
+      summary.push('友軍射擊 '+e.name+' 未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）');
+     }
     }
+   }else if(unspottedE&&friends.length){
+    summary.push('敵軍尚未被發現（8.5），友軍無法開火');
    }
-   if(liveE.length){
+   // Enemy / VOF fires at friendly units
+   if(hasEVof&&friends.length){
     for(const u of friends){
-     const ncm=autoNcmFor(u);
-     const card=G.draw(s,1,'敵軍射擊檢定 '+u.name)[0];
+     const ncm=calcNcm(u,eVof);
+     const card=G.draw(s,1,'敵軍戰鬥檢定 '+u.name+'（6.4）')[0];
      const r=card.results[ncm+4];
-     if(r==='HIT'){u.steps--;u.pinned=true;if(u.steps<=0){u.casualty=true;summary.push(u.name+' 遭命中退場（§3.7.4）');}else summary.push(u.name+' 遭命中減 1 階並壓制（§3.7.4）');}
-     else if(r==='PIN'){u.pinned=true;summary.push(u.name+' 遭敵軍壓制（§3.7.4）');}
-     else summary.push(u.name+' 承受射擊未命中（§3.7.4，修正 '+(ncm>=0?'+':'')+ncm+'）');
+     if(r==='HIT')summary.push(applyHitEffect(u,'敵軍'));
+     else if(r==='PIN'){u.pinned=true;summary.push(u.name+' 遭敵軍壓制（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）');}
+     else{
+      const unpin=u.pinned?(u.pinned=false,'，依 6.4.2A 解除壓制'):'';
+      summary.push(u.name+' 承受射擊未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）');
+     }
     }
    }
-   G.note(s,G.nameAt(c)+' 雙方戰鬥自動結算（§3.7.4）：'+(summary.join('；')||'雙方均受壓制無法射擊。'));
+   G.note(s,G.nameAt(c)+' 雙方戰鬥同時結算（6.4）：'+(summary.join('；')||'本牌無有效火力。'));
   });
   break;
  }
