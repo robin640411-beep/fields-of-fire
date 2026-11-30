@@ -371,38 +371,131 @@ function canSeeInVis(s,fromCell,toCell,observerUnit=null){
  }
  return true;
 }
-function updatePendingFireMissions(s){
- const flipped=[];
+function refreshEnemyVofAndPdf(s){
+ // 3.4.2 & 3.8: Enemies firing at cards with no valid (non-casualty) targets cease fire and re-engage per 6.1.1!
  for(const c of s.map){
-  const idx=c.marks.findIndex(m=>/^待發\s*[−-](\d+)/.test(m));
-  if(idx>=0){
-   const val=RegExp.$1;
-   c.marks.splice(idx,1);
-   const inc='來襲 −'+val;
-   if(!c.marks.includes(inc))c.marks.push(inc);
-   flipped.push(nameAt(c)+'（'+inc+'）');
+  if(!livingUnitsAt(s,c).length){
+   c.marks=c.marks.filter(mk=>!/^VOF\s+[PSAH]\b/i.test(mk));
   }
  }
- if(flipped.length)note(s,'依規則 (7.16.3) 火力任務更新步驟：待發火力翻面生效 → '+flipped.join('、')+'。');
+ for(const eu of s.units.filter(u=>u.side==='enemy'&&!u.casualty&&!u.pinned)){
+  if(/癱瘓|擔架|觀測|paralyzed|litter|observer|\bfo\b/i.test((eu.name||'')+(eu.art||'')))continue;
+  const ec=at(s,eu);
+  if(!ec||ec.marks.includes('未發現'))continue;
+  if(livingUnitsAt(s,ec,'friendly').length>0)continue; // Engaged at point-blank on own card
+  const maxR=/重機槍|反戰車砲|75mm|hmg|at-gun/i.test((eu.name||'')+(eu.art||''))?3:/機槍|lmg|班|gr|sq|狙擊|sniper/i.test((eu.name||'')+(eu.art||''))?2:1;
+  const fTargets=s.map.filter(tc=>tc.y>0&&livingUnitsAt(s,tc,'friendly').length>0&&Math.max(Math.abs(tc.x-ec.x),Math.abs(tc.y-ec.y))<=maxR&&canSeeInVis(s,ec,tc,eu));
+  if(!fTargets.length)continue;
+  fTargets.sort((a,b)=>{
+   const da=Math.max(Math.abs(a.x-ec.x),Math.abs(a.y-ec.y)),db=Math.max(Math.abs(b.x-ec.x),Math.abs(b.y-ec.y));
+   if(da!==db)return da-db;
+   const ea=livingUnitsAt(s,a,'friendly').some(u=>u.exposed)?1:0,eb=livingUnitsAt(s,b,'friendly').some(u=>u.exposed)?1:0;
+   if(eb!==ea)return eb-ea;
+   return infantryStepsAt(s,b)-infantryStepsAt(s,a);
+  });
+  const tgt=fTargets[0];
+  const vof=/反戰車砲|75mm|迫擊砲|mtr/i.test((eu.name||'')+(eu.art||''))?'VOF H':/機槍|hmg|lmg|突擊|assault/i.test((eu.name||'')+(eu.art||''))?'VOF A':'VOF S';
+  if(!tgt.marks.includes(vof))tgt.marks.push(vof);
+ }
+}
+function updatePendingFireMissions(s){
+ // 3.7.1(1) Remove existing Incoming! & Air Strike! VOF markers; (2) Flip Pending markers to Active; (3) Update Activity Level
+ const cleared=[],flipped=[];
+ for(const c of s.map){
+  const hadInc=c.marks.some(m=>/^(?:來襲|空襲|間接迫砲)/.test(m));
+  if(hadInc){
+   c.marks=c.marks.filter(m=>!/^(?:來襲|空襲|間接迫砲)/.test(m));
+   cleared.push(nameAt(c));
+  }
+  const nextMarks=[];
+  for(const m of c.marks){
+   const hit=/^待發\s*[−-]?(\d+)/.exec(m);
+   if(hit){
+    const inc='來襲 −'+hit[1];
+    if(!nextMarks.includes(inc))nextMarks.push(inc);
+    flipped.push(nameAt(c)+'（'+inc+'）');
+   }else nextMarks.push(m);
+  }
+  c.marks=nextMarks;
+ }
+ s.units=s.units.filter(u=>!(u.side==='marker'&&/^incoming-/.test(u.art||'')));
+ for(const u of s.units){
+  if(u.side==='marker'&&/^pending-(\d+)/.test(u.art||'')){
+   u.art=u.art.replace(/^pending-/,'incoming-');
+   u.name=u.name.replace('待發','來襲');
+  }
+ }
+ updateActivityLevel(s);
+ if(cleared.length||flipped.length){
+  note(s,'依規則 (3.7.1 火力任務更新步驟)：'+(cleared.length?'移除既有來襲／空襲標記（'+cleared.join('、')+'）':'')+(cleared.length&&flipped.length?'；':'')+(flipped.length?'待發火力翻面生效 → '+flipped.join('、'):'')+'（目前活動等級：'+actNames[s.activity]+'）。');
+ }
+}
+function cardHasVofOrMineForPin(s,c,forSide){
+ if(!c||c.y===0)return false;
+ // 3.7.3 Mines count as a VOF marker whether triggered or un-triggered!
+ if(c.marks.some(m=>/^(?:VOF|來襲|空襲|間接迫砲|友軍榴彈|敵軍榴彈|致命榴彈|榴彈未命中|爆破|火焰|詭雷|闊刀|地雷|雷區)/i.test(m)))return true;
+ if(unitsAt(s,c).some(u=>u.side==='marker'&&/^(?:vof-|incoming-|grenade|mine|claymore|booby-trap)/.test(u.art||'')))return true;
+ const oppSide=forSide==='friendly'?'enemy':'friendly';
+ if(oppSide==='enemy'&&c.marks.includes('未發現'))return false;
+ return livingUnitsAt(s,c,oppSide).some(u=>!/癱瘓|擔架|paralyzed|litter/i.test((u.name||'')+(u.art||'')));
+}
+function pinRecoveryStep(s){
+ // 3.7.3 Pin Recovery Step: Unpin any vehicle or infantry unit not under any VOF marker (including un-triggered mines)
+ const unpinned=[];
+ for(const u of s.units){
+  if(u.casualty||u.side==='marker'||!u.pinned)continue;
+  const c=at(s,u);
+  if(!cardHasVofOrMineForPin(s,c,u.side)){
+   u.pinned=false;
+   unpinned.push(u.name+'（'+nameAt(u)+'）');
+  }
+ }
+ s.pinRecoveredTurn=s.turn;
+ if(unpinned.length)note(s,'依規則 (3.7.3 壓制恢復步驟) 未受任何火力量或地雷標記影響，自動移除壓制標記：'+unpinned.join('、')+'。');
+ return unpinned;
 }
 function advanceTable(s){
  const m=scenario(s.id);
  if(s.outcome)return false;
  if(s.phase==='setup'){
   if(needed(s).some(k=>!s.objectives[k]))return false;
+  delete s.retrySecuredCards;
+  if(s.attempt>1){
+   // 3.9(14) Restarting turn sequence on retry immediately updates VOF/PDF & Activity Level per Section 6
+   refreshEnemyVofAndPdf(s);
+   updateActivityLevel(s);
+  }
   s.phase='orders';note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
  }
  if(s.phase==='cleanup'){
   window.FOF_MARKERS?.cleanup(s);
   window.FOF_URBAN?.cleanup(s);
-  // 8.2.2 Defense missions remove all unresolved PC markers during Cleanup
+  // 3.8 & 5.1.7 Evacuate friendly casualties on designated evacuation cards (Staging Area y===0 or CCP)
+  let evacCount=0;
+  s.units=s.units.filter(u=>{
+   if(u.side==='friendly'&&u.casualty&&!u.vehicleLoss&&!u.evacuated){
+    const c=at(s,u);
+    const onEvacCard=u.y===0||Boolean(c&&(c.marks.some(mk=>/傷亡收集點|醫療後送|CCP/i.test(mk))||unitsAt(s,c).some(x=>x.side==='marker'&&x.art==='ccp')));
+    if(onEvacCard){
+     const st=Math.max(1,u.steps||1);
+     evacCount+=st;
+     return false;
+    }
+   }
+   return true;
+  });
+  if(evacCount>0){
+   s.evacuatedSteps=(s.evacuatedSteps||0)+evacCount;
+   note(s,'依規則 (3.8 / 5.1.7) 清理階段從後送點／集結區撤離 '+evacCount+' 階友軍傷亡人員至指揮展示板後送格（累計後送 '+s.evacuatedSteps+' 階，結算可獲 +2 XP／階・12.1）！');
+  }
+  // 3.8 & 8.2.2 Defense missions remove all unresolved PC markers during Cleanup
   if(m?.mode==='defense'){
    for(const c of s.map)if(c.pc){c.pc='';c.hidden=false;c.pending=false;}
   }
-  // 8.6.4 Cease fire on cards with no living units & 8.11.1 remove unspotted 1-step out-of-ammo enemy Fire Teams
+  // 3.8 Remove Sniper VOF ('VOF S!') from cards without vehicle targets & 8.11.1 remove unspotted 1-step out-of-ammo enemy Fire Teams
   for(const c of s.map){
-   const hasLive=unitsAt(s,c).some(u=>!u.casualty&&u.side!=='marker');
-   if(!hasLive)c.marks=c.marks.filter(mk=>!/^VOF\s+[SAH]\b/i.test(mk));
+   const hasVeh=livingUnitsAt(s,c).some(u=>window.FOF_COUNTERS?.isVehicle?.(s,u)||window.FOF_AT?.isVehicleOrAircraft?.(s,u));
+   if(!hasVeh)c.marks=c.marks.filter(mk=>!/^VOF\s+S!/i.test(mk));
    if(c.marks.includes('未發現')){
     for(const eu of unitsAt(s,c).filter(u=>u.side==='enemy'&&!u.casualty&&u.steps===1&&/彈藥耗盡/.test(u.condition||''))){
      eu.casualty=true;
@@ -415,6 +508,8 @@ function advanceTable(s){
    const fCell=s.map.find(cell=>near(eu,cell)&&unitsAt(s,cell).some(f=>f.side==='friendly'&&!f.casualty));
    if(fCell&&!fCell.marks.includes('VOF S'))fCell.marks.push('VOF S');
   }
+  // 3.8 Cease fire on cards with no living targets & re-engage per 6.1.1
+  refreshEnemyVofAndPdf(s);
   if(s.turn>=(window.FOF_CAMPAIGNS?.turnLimit(s)||m.turns)){
    if(m.mode==='patrol'){s.phase='patrolresult';note(s,'請依任務書登錄本次巡邏結果。');return true;}
    const gs=goals(s);s.outcome=gs.length&&gs.every(g=>g.done)?'win':'loss';note(s,s.outcome==='win'?'任務目標全部達成。':'回合用盡，尚有未達成的目標。');return true;
@@ -423,7 +518,7 @@ function advanceTable(s){
   window.FOF_AT?.resetPhaseFlags?.(s);
   updateActivityLevel(s);
   const prevVis=s.vis;
-  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;
+  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.pinRecoveredTurn;
   if(window.FOF_CAMPAIGNS&&!window.FOF_CAMPAIGNS.moon(s)&&!m?.weather)s.vis=window.FOF_CAMPAIGNS.light(s);
   const visNote=s.vis!==prevVis?'；新回合能見度更新為 +'+s.vis+(totalVis(s)>=2?'（受限能見度 9.1）':''):'';
   note(s,'依規則 (3.8 / 8.1 / 8.6.4 / 9.0) 清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」'+visNote+'，進入第 '+s.turn+' 回合。');return true;
@@ -435,6 +530,10 @@ function advanceTable(s){
   for(const u of s.units.filter(x=>x.side==='friendly'&&!x.casualty)){
    const cur=Number(s.tracks?.[u.id]||0);
    if(cur>0){
+    // 3.3.1a Battalion HQ never saves Command Points
+    if(/營長|營指揮部|\bbn\b/i.test((u.name||'')+' '+(u.abbr||'')+' '+(u.id||'')+' '+(u.art||''))){
+     s.tracks[u.id]=0;(s.commandAreas??={})[u.id]='done';continue;
+    }
     const exp=u.experience==='veteran'?'veteran':u.experience==='green'?'green':'line';
     const cap=lim?(exp==='veteran'?6:exp==='green'?2:4):(exp==='veteran'?9:exp==='green'?3:5);
     if(cur>cap){
@@ -473,7 +572,12 @@ function advanceTable(s){
    }
    s.atTurnSide=m?.mode==='defense'?'enemy':'friendly';
   }
-  if(s.phase==='combat'){revealPCs(s);updatePendingFireMissions(s);}
+  if(s.phase==='combat'){
+   revealPCs(s);
+   updatePendingFireMissions(s);
+   // 3.7.3 If no PCs are pending resolution, immediately run Pin Recovery Step before checking if Combat Effects is empty!
+   if(!nextPC(s)&&pcCandidates(s).length===0)pinRecoveryStep(s);
+  }
   if(s.phase!=='cleanup'&&s.phase!=='orders'&&isPhaseEmpty(s,s.phase)){
    skipped.push(skipReason(s,s.phase));
   }else{
@@ -675,6 +779,10 @@ function pcCheck(s,c){
   updateActivityLevel(s);
   note(s,nameAt(c)+'（PC '+grade+'，活動等級：'+actNames[actIdx]+'）依規則 (8.2.4) 抽 '+n+' 張牌未出現 Contact 圖示，安全移除 PC 標記。');
  }
+ // 3.7.3 Once the final PC on the map is resolved, automatically execute Pin Recovery Step before 3.7.4 Combat Effects!
+ if(!nextPC(s)&&pcCandidates(s).length===0&&s.pinRecoveredTurn!==s.turn){
+  pinRecoveryStep(s);
+ }
  return true;
 }
 function hqEvent(s){
@@ -701,6 +809,17 @@ function hqEvent(s){
   if(e.title==='彈藥補給'){
    const u=s.units.find(x=>x.side==='friendly'&&Number.isFinite(x.ammo));
    if(u){u.ammo+=4;detail+='（系統已自動為 '+u.name+' 增加 4 發彈藥，目前共 '+u.ammo+' 發。）';}
+  }
+  if(side==='enemy'&&/滲透|增援|小隊|班|組/.test(e.title+' '+e.text)&&!/反攻|反擊/.test(e.title)){
+   const topCells=s.map.filter(c=>c.y===s.rows);
+   const ec=topCells[draw(s,1,'敵軍上級事件進場位置')[0].rand[Math.max(2,topCells.length)]-1]||topCells[0];
+   if(ec){
+    const eu=piece('u'+(++s.serial),'事件增援敵軍','Enemy',2,ec.x,ec.y,'enemy','de-fire');
+    eu.hqEventTurn=s.turn; // 3.2.1 & 3.4.1 Exempt from Activity Check this turn!
+    s.units.push(eu);
+    updateActivityLevel(s);
+    detail+='（依 3.2.1 / 3.4.1 於 '+nameAt(ec)+' 部署事件敵軍，本回合不再重複作活動檢定。）';
+   }
   }
  }s.events[k]=detail;note(s,detail);return detail;
 }
@@ -747,5 +866,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf});
 })();

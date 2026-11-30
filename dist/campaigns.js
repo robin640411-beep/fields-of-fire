@@ -298,6 +298,10 @@ function canMove(s,u,c){
  if(u?.art==='ccp'&&m?.book==='K'&&s.phase==='setup'&&c.faceDown)return false;
  if(!m||!u||u.side==='marker')return true;
  if(u.side==='friendly'&&m.movementCells&&!m.movementCells.includes(G.nameAt(c)))return false;
+ // 3.9(5) During Mission Retry setup, friendly units redeploy ONLY to Secured cards (or Staging Area if present)
+ if(u.side==='friendly'&&s.phase==='setup'&&s.attempt>1&&Array.isArray(s.retrySecuredCards)){
+  if(c.y>0&&!s.retrySecuredCards.includes(G.nameAt(c)))return false;
+ }
  if(u.side==='friendly'&&m.mode==='defense'&&!m.movementCells){
   const mlr=s.mlr??m.defense?.mlr??2;
   const cop=s.objectives?.outpost;

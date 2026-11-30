@@ -86,17 +86,21 @@ function leave(s,u){
  delete u.shelter;u.covered=false;
 }
 function cleanup(s){
+ // 3.8 Cleanup removes Pyrotechnics, Smoke, Illumination, Exposed, Moved/Fired, Concentrate Fire, Booby Traps, Grenade & Grenade Miss (Incoming! persists until 3.7.1!)
  const temporary=new Set(['conc','grenade','grenade-miss','exposed','mine-blast','booby-trap','moved-fired','activated']);
  for(const m of s.units){
   if(m.side!=='marker'||m.art!=='mine-blast')continue;
   const c=FOF.at(s,m);
-  if(!c.marks.some(v=>symbol(v)==='mines')&&!FOF.unitsAt(s,c).some(v=>v.art==='mines'))c.marks.push('雷區');
+  if(!c.marks.some(v=>symbol(v)==='mines')&&!FOF.unitsAt(s,c).some(v=>v.art==='mines'))c.marks.push('地雷');
  }
  for(const c of s.map){
+  const hadMineBlast=c.marks.some(m=>/地雷命中/.test(m));
   c.marks=c.marks.filter(m=>{
-   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|照明|信號彈|間接迫砲|來襲\s*[−-]\d+/.test(m)&&!/燃燒殘骸/.test(m))return false;
+   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|照明|信號彈|詭雷|地雷命中/.test(m)&&!/燃燒殘骸/.test(m))return false;
    return !temporary.has(symbol(m));
   });
+  // 3.8 Flip triggered mine marker back to Draw ('地雷') face
+  if(hadMineBlast&&!c.marks.some(m=>/^地雷$|^雷區$/.test(m)))c.marks.push('地雷');
  }
  s.units=s.units.filter(m=>m.side!=='marker'||(!temporary.has(m.art)&&!(m.art==='claymore'&&m.scope==='unit')));
 }

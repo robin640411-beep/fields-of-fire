@@ -206,13 +206,13 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   });
  }
  function taskOrgDialog(s){
-  const m=G.scenario(s.id),locked=s.phase!=='setup';
+  const m=G.scenario(s.id),locked=s.phase!=='setup'||s.attempt>1,plLocked=s.phase!=='setup';
   const hasPlt4=s.units.some(u=>u.side==='friendly'&&(/第\s*4\s*排|vn-hq4|4 PLT/i.test((u.name||'')+' '+(u.id||''))));
   const plts=hasPlt4?[1,2,3,4]:[1,2,3];
   const list=assignableUnits(s);
   const pls=s.phaseLines||[];
   const pyro=s.pyroPlan||{red:'advancePL',green:'shiftSmoke',white:'rallyWithdraw'};
-  let html='<p class="hint">'+(locked?'任務已開始：依規則 (2.3.3 / 2.3.4)，排級配屬關係與信號煙火指示於任務進行中<b>鎖定不得更改</b>。':'任務開始前，可依 (2.3.2 / 2.3.3) 將配屬部隊與連屬武器／車輛指派給特定排指揮部（未指派者維持連直屬，由連指揮部與幕僚指揮），並依 (2.3.4 / 2.4.1A) 設定階段線與信號煙火指示。')+'</p>';
+  let html='<p class="hint">'+(locked?(plLocked?'任務已開始：依規則 (2.3.3 / 2.3.4)，排級配屬關係與信號煙火指示於任務進行中<b>鎖定不得更改</b>。':'重試準備（3.9(12)）：排級配屬與信號指示維持鎖定（2.3.3 / 2.3.4），但可按需要<b>調整階段線</b>。'):'任務開始前，可依 (2.3.2 / 2.3.3) 將配屬部隊與連屬武器／車輛指派給特定排指揮部（未指派者維持連直屬，由連指揮部與幕僚指揮），並依 (2.3.4 / 2.4.1A) 設定階段線與信號煙火指示。')+'</p>';
   html+='<h3>排級任務編組（2.3.2–2.3.3）</h3>';
   if(!locked&&list.length)html+='<div class="buttonrow">'+action('TaskOrgEven','一鍵平均分配至各排（2.3.2 建議方案）','','tiny secondary')+'</div>';
   if(!list.length)html+='<p class="hint">本任務無額外連屬武器或配屬部隊可供指派。</p>';
@@ -229,8 +229,8 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     '</select></label>';
   }).join('')+'</div>';
   if(m.mode!=='defense'&&m.mode!=='patrol'){
-   html+='<h3>進攻階段線設置（2.4.1A，最多 2 條）</h3>';
-   if(locked){
+   html+='<h3>進攻階段線設置（2.4.1A / 3.9(12)，最多 2 條）</h3>';
+   if(plLocked){
     html+='<p>'+(pls.length?pls.map((r,i)=>'階段線 PL'+(i+1)+'：第 '+r+' 列上緣').join('　｜　'):'未設置階段線')+'</p>';
    }else{
     const rowOpts=sel=>opt('0','不設置',!sel)+Array.from({length:s.rows},(_,i)=>i+1).map(r=>opt(String(r),'第 '+r+' 列上緣',Number(sel)===r)).join('');
@@ -244,7 +244,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   }else{
    html+='<div class="formation-grid">'+colors.map(([k,n])=>'<label>'+h(n)+'<select class="pyro-plan-sel" data-color="'+k+'">'+Object.entries(PYRO_DIRECTIVES).map(([dk,dn])=>opt(dk,dn,(pyro[k]||'none')===dk)).join('')+'</select></label>').join('')+'</div>';
   }
-  html+='<div class="buttonrow">'+(!locked?action('ApplyTaskOrg','確認任務編組與信號（2.3）','','primary'):'')+b('close','返回棋桌','secondary')+'</div>';
+  html+='<div class="buttonrow">'+(!plLocked?action('ApplyTaskOrg',s.attempt>1?'確認調整階段線（3.9）':'確認任務編組與信號（2.3）','','primary'):'')+b('close','返回棋桌','secondary')+'</div>';
   dialog('taskOrg',m.id+' 任務編組、階段線與信號（2.3 / 2.4）',html);
  }
  function deployment(s){

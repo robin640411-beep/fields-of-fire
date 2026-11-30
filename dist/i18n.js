@@ -536,7 +536,20 @@ const EXACT = {
   '施放預設信號煙火（2.3.4 / 4.2.1c）': 'Fire Pre-Set Pyrotechnic Signal (2.3.4 / 4.2.1c)',
   '行動牌組與牌面五區指南（2.2.3 / 2.8）': 'Action Deck & 5-Zone Card Guide (2.2.3 / 2.8)',
   '開啟行動牌與 R# 工具（1.2.7）': 'Open Action Card & R# Tool (1.2.7)',
-  '依規則 (2.5)，集結區內的單位不得射擊、呼叫地圖外火力或發現敵軍，也不會受到射擊。': 'Per (2.5), units in the Staging Area cannot shoot, call off-map fire, spot enemies, or be shot at.'
+  '依規則 (2.5)，集結區內的單位不得射擊、呼叫地圖外火力或發現敵軍，也不會受到射擊。': 'Per (2.5), units in the Staging Area cannot shoot, call off-map fire, spot enemies, or be shot at.',
+  '營指揮部行動時段（3.3.1a）': 'Battalion HQ Impulse (3.3.1a)',
+  '第 1 層：連指揮部時段（3.3.1b / 3.3.2a）': 'Tier 1: Company HQ Impulse (3.3.1b / 3.3.2a)',
+  '第 2 層：排指揮部與連幕僚時段（3.3.1c / 3.3.2b–c）': 'Tier 2: Platoon HQs & Staff (3.3.1c / 3.3.2b–c)',
+  '第 3 層：一般主動行動時段（3.3.2d）': 'Tier 3: General Initiative Impulse (3.3.2d)',
+  '一鍵由連部啟動通訊內下屬（各耗 1 點・4.2.1a）': 'Activate All Subordinates in Comms (1 CO pt each · 4.2.1a)',
+  '連部花 1 點啟動': 'Activate (1 CO pt)',
+  '抽啟動鋼盔點（3.3.1c）': 'Draw Activated Helmet (3.3.1c)',
+  '抽排部主動星形點（3.3.2b）': 'Draw Initiative Star (3.3.2b)',
+  '領取幕僚主動 1 點（3.3.2c）': 'Take Staff 1 pt (3.3.2c)',
+  '抽取一般主動點（單排任務將自動折半無條件捨去・3.3.2d）（3.3.2d）': 'Draw General Initiative (Halved in Single-Platoon · 3.3.2d)',
+  '詳細回合流程表（3.0–3.9）': 'Detailed Sequence of Play (3.0–3.9)',
+  '查看行動牌組五區指南（2.8）': 'View 5-Zone Action Card Guide (2.8)',
+  '確認調整階段線（3.9）': 'Confirm Phase Line Update (3.9)'
 };
 
 const PATTERNS = [
