@@ -319,15 +319,107 @@ const RULES = {
     body: 'HC 與白磷煙霧阻擋全高度跨牌視線，煙霧牌內單位不能向牌外射擊但仍可牌內射擊（5.4）。白磷亦可用榴彈攻擊（4.2.4d）投擲兼具殺傷與遮蔽（成功目標不享煙霧掩蔽）。CS 瓦斯提供 +1 防禦修正並阻擋視線：撤退步驟（3.5.2）中，牌上無防毒面具的正常步兵立即轉為火力組並以 2/3（R3≤2）機率撤往敵視線外／最高掩蔽鄰牌標暴露（未撤退或已暴露者受壓制）；無面具車輛自動受壓制。配 40mm 榴彈發射器之班可免抽牌向鄰牌施放 CS。'
   },
   '5': {
-    title: '§5 潛在接敵（PC）與敵軍配置',
-    body: '當友軍進入或接近含有潛在接敵標記（PC A/B/C）的地形卡，於雙方戰鬥階段依目前敵軍活動程度抽取對應張數的行動牌。若出現接敵圖示，則依任務書的敵軍配置表抽出組合並部署敵軍與標記。'
+    title: '5.0–5.4 移動、視線、高度、掩蔽與煙霧總覽',
+    body: '涵蓋步兵牌內與跨牌移動、斜向移動禁止穿越主要射向 PDF、暴露與滲透、每方 16 階／4 車堆疊上限、運載量與免費放下、唯一傷亡收集點 CCP 後送（5.1–5.1.7）；八方向直線視線邊界、丘陵與多層建築／塔樓高度、雙重掩蔽與隱蔽值（5.2–5.2.4）；掩蔽潛力、單方佔據、超過 3 階間接／榴彈堆疊懲罰及工事／城鎮掩蔽／洞穴（5.3–5.3.4）；以及單向阻擋視線的煙霧／來襲塵土（5.4）。'
+  },
+  '5.0': {
+    title: '5.0 移動、視線與地形（Movement, LOS & Terrain）',
+    body: '規範戰場上步兵移動與運載、地形牌揭露與八直線視線追蹤、相對高度與雙重掩蔽值、微地形掩蔽容量與射界，以及煙霧與砲火塵土的單向視線阻擋。'
+  },
+  '5.1': {
+    title: '5.1 步兵移動與不可移動武器（Mobile: No）',
+    body: '步兵移動分為牌內移動（5.1.1）與移至其他牌（5.1.2）。「車輛與反戰車武器表」標為「可移動：否」的反戰車砲／高射砲，在正常狀態面時完全不能牌內移動／滲透、移至／滲透至相鄰牌，也不能尋找掩蔽。'
+  },
+  '5.1.1': {
+    title: '5.1.1 牌內移動（Intra-Card Movement）',
+    body: '包含尋找掩蔽（4.2.2e）、牌內移動（4.2.2f）與牌內滲透（4.2.2g）。只要命令點足夠，即使已暴露仍可無限次在掩蔽內外或不同掩蔽間移動（掩蔽下不可再尋找掩蔽，但可換掩蔽）。同牌有多個戰壕、掩體或碉堡時，在其間移動不標記暴露。'
+  },
+  '5.1.2': {
+    title: '5.1.2 移至其他牌與斜向移動穿越 PDF 禁令',
+    body: '未暴露單位可移往相鄰牌（含斜向）並直接進入無人或己方佔據掩蔽下；相鄰戰壕、掩體、碉堡或相連建築間移動不標記暴露。關鍵限制：敵我單位都絕不能在斜向移動時穿越主要射向（PDF）！'
+  },
+  '5.1.3': {
+    title: '5.1.3 暴露標記與集結區移動（Exposed Units）',
+    body: '除成功滲透、戰壕／掩體／碉堡／相連建築間移動，以及集結區牌間移動（2.5）外，所有移動均標記暴露至清理階段移除。暴露單位不能再移往新牌，但仍可牌內移動或尋找掩蔽。'
+  },
+  '5.1.4': {
+    title: '5.1.4 滲透（Infiltration）',
+    body: '未暴露、無三腳架且火力量非 H 之單位，在起始牌或目的牌具火力量標記時可抽 2（± 經驗）張找滲透圖示：成功則移入不標暴露；失敗改為一般移動標暴露。牌內滲透要求該牌必須有火力量標記（4.2.2g），且城鎮牌不可牌內滲透（相連建築 13.7 例外）。'
+  },
+  '5.1.5': {
+    title: '5.1.5 堆疊上限與掩蔽堆疊（Stacking）',
+    body: '(1) 牌面堆疊：每張地形牌每方最多容納 16 階步兵及 4 輛車輛（車上乘員、傷亡人員不計；摧毀／燃燒車輛不計，惟著陸區例外；集結區無上限）。(2) 掩蔽堆疊：部分工事印有硬性階數上限；同一掩蔽超過 3 階受榴彈／來襲／空襲時每超 1 階受 −1 懲罰（5.3）。'
+  },
+  '5.1.6': {
+    title: '5.1.6 運送物品與單位（運載量、免費放下與戰鬥遺落）',
+    body: '(A) 步兵每階具 1 點運載量（每點可帶 1 階傷亡、6 點機槍彈、2 點迫砲彈、3 點火箭彈或 1 份噴火燃料，另可帶 2 份爆破包與 6 件裝備）；超載不可移動。(B) 拾取花 1 點並標暴露；任何單位（含受壓制／擔架／癱瘓）可隨時免費（0 點）放下物品且不標暴露。(E) 成為傷亡時遺落傷亡與裝備並失去全部彈藥；受壓制／癱瘓須先免費卸載或重整才可移動；遭事件或撤退強迫移動時原地留下全部傷亡與裝備。'
+  },
+  '5.1.7': {
+    title: '5.1.7 後送傷亡人員與唯一傷亡收集點（CCP）',
+    body: '全場任何時候只能有一處傷亡收集點（CCP）或醫療後送著陸區（可花 1 點依 4.2.1l 更換位置）。友軍傷亡人員運抵並放下後，於清理階段（3.8）自動撤離至指揮展示板後送格，計入經驗點與下場任務傷兵歸隊。'
+  },
+  '5.2': {
+    title: '5.2 地形牌與視線揭露（Terrain）',
+    body: '設置背面地圖時，遊戲中只要己方非航空器單位對背面地形牌建立視線即自動翻開；若翻出丘陵牌，依 2.2.1 持續從預備牌堆抽牌疊放直至出現非丘陵牌。背面牌在翻開前與正面牌同等處理。'
+  },
+  '5.2.1': {
+    title: '5.2.1 視線邊界、八直線追蹤、距離與雙向視線',
+    body: '視線只能沿通往八張相鄰牌及其延伸的八條直線追蹤（正常最遠 3 張牌，受限能見度降為 1 張相鄰牌，高地不增加最遠距離）。相鄰牌無論邊界顏色皆自動有視線；跨至第 2、3 張牌時，中間牌進入與離開邊界均須為白色。視線原則上雙向互通（煙霧、來襲砲火與空襲例外・5.4）；黑色邊界代表禁止從該側移動。'
+  },
+  '5.2.2': {
+    title: '5.2.2 相對高度、坡面與同高遮蔽（Elevation）',
+    body: '基礎高度為第 1 層，每張丘陵牌與建築上層各 +1 層（背面牌敵軍未知時視為第 1 層）。高處可越過較低層深色邊界；但沿坡面直視（如第 3 層隔深色邊第 2 層看第 1 層）仍被阻擋，且同高度地形會阻擋對後方更低地形的視線（如第 2 層不能越過第 2 層看第 1 層）。'
+  },
+  '5.2.2A': {
+    title: '5.2.2A 丘陵牌（Hills）',
+    body: '每張丘陵增加 +1 高度但不提供掩蔽修正；丘陵牌的深色視線邊界優先於上方非丘陵牌的白色邊界。'
+  },
+  '5.2.2B': {
+    title: '5.2.2B 多層建築與教堂塔樓（Multi-Story & Steeple OP）',
+    body: '在印有 Multi-Story 圖示牌找到建築掩蔽時，額外獲得同掩蔽值的「上層掩蔽」（獨立掩蔽區域，不計入掩蔽潛力），移入後高度 +1 層（視線優勢雙向）；教堂牌發現建築時另放「教堂塔樓 +3」（OP，高度 +1 層，嚴格限容 1 階）。可用牌內移動（4.2.2f）往返掩蔽外、地面與上層。'
+  },
+  '5.2.2C': {
+    title: '5.2.2C 印有高度的地形牌（Printed Elevation）',
+    body: '山地戰役（如傷心嶺）直接將高度印於地形牌面，不使用獨立丘陵牌，視線與坡面規則相同。'
+  },
+  '5.2.3': {
+    title: '5.2.3 雙重掩蔽與隱蔽值及來襲修正',
+    body: '地形牌印有大／小雙重數值時：只要有任何火力穿過深色邊界即用較高值；若所有射擊皆穿過白邊，或來自來襲砲火、迫擊砲間接射擊及同牌射擊，使用較低值。受來襲砲火影響時，另加牌面爆炸圖示內的正負修正值。'
+  },
+  '5.2.4': {
+    title: '5.2.4 著陸區與車輛通行性圖示',
+    body: '直升機圖示代表適合著陸地形（11.1.3）；車輛通行圖示標示正常、慢行（SLOW，進入須停下）與禁入（NO，地面車輛不可進入・10.5.2）。'
+  },
+  '5.3': {
+    title: '5.3 掩蔽潛力、單方佔據與超過 3 階堆疊懲罰',
+    body: '每張牌的「掩蔽潛力」限制可透過尋找掩蔽（4.2.2e）發現的掩蔽數（上層、塔樓與工事不計入）。同一掩蔽同一時間只能由一方佔據（忽略傷亡人員；城鎮預印區域例外）。同一掩蔽超過 3 階兵力時，遭榴彈、來襲砲火或空襲攻擊時每多 1 階承受 −1 堆疊懲罰！'
+  },
+  '5.3.1': {
+    title: '5.3.1 基本掩蔽（Basic Cover +1）',
+    body: '提供 NCM +1 防護，並計入地形牌的掩蔽潛力上限。'
+  },
+  '5.3.2': {
+    title: '5.3.2 野戰工事：散兵坑、戰壕、掩體與碉堡',
+    body: '工事不計入掩蔽潛力。掩體與碉堡具印製兵力容量上限及固定射界箭頭（敵軍工事指向觸發接敵牌，不可更改）：內部單位不能向同牌貼近距離射擊（可被同牌敵軍瞄準），即使敵方進入同牌只要不離開仍沿箭頭向牌外投射火力量（6.2.1 例外）；敵軍活動抽到後撤或榴彈時會離開工事失去防護並標暴露。'
+  },
+  '5.3.3': {
+    title: '5.3.3 城鎮掩蔽表（農場、村莊、教堂）',
+    body: '在印有房屋圖示的地形牌成功尋找掩蔽時，查任務書城鎮掩蔽表決定獲得基本掩蔽 +1（瓦礫）、輕型建築 +2 或堅固建築 +3（均計入掩蔽潛力）；多層或教堂牌發現建築時另放上層掩蔽或 1 階容量教堂塔樓（5.2.2B）。一般地形牌的城鎮掩蔽不阻擋任何視線。'
+  },
+  '5.3.4': {
+    title: '5.3.4 洞穴與重型工事免堆疊懲罰註記（Caves）',
+    body: '洞穴依括號限制容量並具固定射界箭頭，不能對同牌射擊，不離洞則持續向牌外投射火力。容量超過 3 階的重型掩體、碉堡與洞穴，除貼近手榴彈攻擊外，免受 5.3 的超過 3 階堆疊懲罰。'
+  },
+  '5.4': {
+    title: '5.4 煙霧、來襲塵土與單向視線阻擋',
+    body: '煙霧彈、白磷、CS 瓦斯、燃燒殘骸，以及來襲砲火與空襲塵土均阻擋視線：牌外單位可看入，但不能穿過看更遠處，牌內單位則完全看不出去（非雙向視線）！煙霧與白磷防禦修正不累加（取最佳值），且對來襲砲火、空襲、地雷與榴彈攻擊無效；有色信號煙霧與信號彈不阻擋視線。'
   },
   '6': {
-    title: '§6 射擊與雙方戰鬥',
-    body: '所有具視線且符合開火條件的單位會建立主要射向（PDF）並對目標牌施加火力量（VOF：S 輕兵器、A 自動武器、H 重武器）。雙方戰鬥階段依序抽行動牌並套用地形掩蔽、暴露（−2）與壓制修正，結算 HIT、PIN 或 MISS。'
+    title: '6 射擊與雙方戰鬥',
+    body: '所有具視線且符合開火條件的單位會建立主要射向（PDF）並對目標牌施加火力量（VOF：S 輕兵器、A 自動武器、H 重武器）。雙方戰鬥階段依序抽行動牌並套用地形掩蔽、暴露與壓制修正，結算 HIT、PIN 或 MISS。'
   },
   '6.1': {
-    title: '§6.1 自動開火與更新射向',
+    title: '6.1 自動開火與更新射向',
     body: '當單位發現敵軍且符合射擊條件時會自動開火，不需花費命令點。系統直接為其標記主要射向（PDF）並對目標牌施加對應火力量（VOF），於戰鬥階段自動結算。'
   },
   '6.4': {
@@ -740,7 +832,30 @@ const RULES_EN = {
   '4.4.1': { title: '4.4.1 Signaling Devices & Signal Tables', body: 'Aerial star clusters/parachutes are visible map-wide; non-aerial colored smoke requires LOS to its elevation and cannot signal at Night (Moon +2). Triggers pre-set mission directives: CF, XPL#, M2PO/InfAP2PO, M2SO, M2S, CO-only FPF/FPL, or Patrol M2RP#.' },
   '4.4.2': { title: '4.4.2 Illumination Devices', body: 'Hand-held flares (aerial, same/adjacent card), Artillery/Mortar Illumination missions (7.16.2E), and Gunship flares (10.8.7) offset Night visibility modifiers (9.2).' },
   '4.4.3': { title: '4.4.3 Screening: HC Smoke, WP & CS Tear Gas', body: 'HC & WP smoke block LOS at all elevations; units inside cannot fire out of the card but may fire within it (5.4). CS Gas (+1 defense, blocks LOS): in Retreat Step (3.5.2), unprotected normal infantry convert to Fire Teams and retreat on 2/3 (R3≤2) Exposed (else Pinned); unprotected vehicles auto-Pin. 40mm GL squads project CS to adjacent cards.' },
-  '5': { title: '5 Potential Contacts (PC)', body: 'When friendly units occupy a card with a PC marker (A/B/C), draw Action Cards during Mutual Combat based on Activity Level to check for enemy contact.' },
+  '5': { title: '5.0–5.4 Movement, LOS, Elevation, Cover & Smoke Overview', body: 'Covers Intra-Card & Inter-Card Movement, Diagonal PDF block, Exposure & Infiltration, 16-step / 4-vehicle per-side Stacking, Carrying Capacity & 0-pt Free Drop, Single Active CCP Evacuation (5.1–5.1.7); 8-Ray Straight LOS Borders, Hills & Multi-Story/Steeple Elevation, Dual Cover & Incoming Modifiers (5.2–5.2.4); Cover Potential, Single-Side Occupancy, >3-Step Over-Stacking Penalty, Fortifications, Urban Cover & Caves (5.3–5.3.4); and Non-Reciprocal Smoke/Incoming LOS Blocking (5.4).' },
+  '5.0': { title: '5.0 Movement, Line of Sight & Terrain', body: 'Governs infantry movement and transport, face-down terrain discovery and 8-direction straight LOS, relative elevation, dual terrain cover values, micro-terrain cover markers, and smoke/dust LOS blocking.' },
+  '5.1': { title: '5.1 Movement & Immobile Guns (Mobile: No)', body: 'Infantry moves via Intra-Card (5.1.1) or Inter-Card (5.1.2) actions. Anti-tank/AA guns listed as Mobile: No on their normal face cannot move, infiltrate (inter- or intra-card), or seek cover.' },
+  '5.1.1': { title: '5.1.1 Intra-Card Movement', body: 'Includes Seek Cover (4.2.2e), Intra-Card Move (4.2.2f), and Intra-Card Infiltrate (4.2.2g). May be repeated any number of times even while Exposed (units under Cover cannot Seek Cover, but may switch Cover). Moving between multiple Trenches, Bunkers, or Pillboxes on the same card does not mark Exposed.' },
+  '5.1.2': { title: '5.1.2 Moving to Another Card & Diagonal PDF Block', body: 'Unexposed units move to adjacent cards (entering unoccupied/friendly Cover) and mark Exposed unless moving between Trenches/Bunkers/Pillboxes/Connected Buildings. Neither friendly nor enemy units may cross a Primary Direction of Fire (PDF) when moving diagonally!' },
+  '5.1.3': { title: '5.1.3 Exposed Units & Staging Movement', body: 'Exposed units cannot move to another card until Cleanup, though they may still move intra-card or seek cover. Moving between Primary Staging cards does not mark Exposed (at most 1 move per impulse).' },
+  '5.1.4': { title: '5.1.4 Infiltration', body: 'Unexposed non-tripod, non-H units may draw 2 (± Exp) cards for Infiltrate when start or destination has VOF (success avoids Exposed; failure becomes normal Exposed move). Intra-Card Infiltrate requires VOF on that card (4.2.2g) and is prohibited on Urban cards.' },
+  '5.1.5': { title: '5.1.5 Stacking Limits (16 Steps & 4 Vehicles per Side)', body: '(1) Card limit: max 16 infantry steps and 4 vehicles per side (embarked troops, casualties, and non-LZ wrecks excluded; Staging unlimited). (2) Cover limit: printed capacities apply, and >3 steps in one Cover suffers −1 per extra step vs Grenades, Incoming!, and Air Strikes (5.3).' },
+  '5.1.6': { title: '5.1.6 Carrying Items & Units (Capacity, Free Drop & Combat)', body: '(A) Infantry has 1 capacity point per step (1 casualty, 6 MG ammo, 2 mortar ammo, 3 rocket ammo, or 1 flame fuel per pt, plus up to 2 demo charges & 6 equipment items); overburdened units cannot move. (B) Pick up costs 1 pt (Exposed); any unit may drop items for 0 pts without Exposure. (E) Casualties drop carried casualties/gear & lose all ammo; Pinned/Paralyzed must drop gear or rally to move; forced retreats leave carried casualties/gear behind.' },
+  '5.1.7': { title: '5.1.7 Evacuating Casualties & Single Active CCP', body: 'Only one Casualty Collection Point (CCP) or MEDEVAC LZ may exist at a time (relocated via 4.2.1l). Friendly casualties dropped there are evacuated during Cleanup (3.8) to the Command Display for XP and campaign recovery.' },
+  '5.2': { title: '5.2 Terrain & Face-Down Discovery', body: 'Whenever a friendly non-aircraft unit gains LOS to a face-down terrain card, reveal it immediately; if a Hill is revealed, draw summit cards per 2.2.1 until a non-hill card appears.' },
+  '5.2.1': { title: '5.2.1 LOS Borders, 8 Straight Rays, Range & Reciprocity', body: 'LOS traces only along the 8 straight cardinal/diagonal rays (max 3 cards in normal visibility, 1 adjacent card in Limited Visibility; elevation never extends max range). Adjacent cards always have LOS; ranges 2–3 require white entry and exit borders on intervening cards. LOS is reciprocal except for Smoke, Incoming!, and Air Strikes (5.4).' },
+  '5.2.2': { title: '5.2.2 Elevation, Slopes & Plateaus', body: 'Base elevation is Level 1 (+1 per Hill or Upper-Story; unknown face-down enemies are Level 1). Higher levels see over lower dark borders, except straight up/down a slope across a dark-border mid-level card, and same-elevation cards block LOS to lower cards behind them.' },
+  '5.2.2A': { title: '5.2.2A Hills', body: 'Each Hill adds +1 elevation with no cover modifier; lower Hill dark borders override upper non-hill white borders.' },
+  '5.2.2B': { title: '5.2.2B Multi-Story Buildings & Church Steeple OP', body: 'Finding building cover on a Multi-Story card also places an Upper-Story marker (+1 elevation, separate cover, exempt from Cover Potential); Church cards also place a 1-step capacity Steeple OP (+3, +1 elevation).' },
+  '5.2.2C': { title: '5.2.2C Printed Elevation Terrain', body: 'Mountain terrain decks (e.g. Heartbreak Ridge) print elevation directly on each terrain card instead of using separate Hill cards.' },
+  '5.2.3': { title: '5.2.3 Dual Cover & Concealment Values & Incoming Modifiers', body: 'Use the larger cover number if any fire crosses a dark border; use the smaller number if all fire crosses white borders or comes from Incoming!, Mortar Indirect Fire, or same-card fire. Add the explosion icon modifier against Incoming! fire.' },
+  '5.2.4': { title: '5.2.4 Landing Zone & Vehicle Trafficability Icons', body: 'Helicopter icon marks suitable LZ terrain (11.1.3); trafficability icons mark Normal, SLOW (must stop), or NO (ground vehicles prohibited, 10.5.2).' },
+  '5.3': { title: '5.3 Cover Potential, Single-Side Occupancy & Over-Stacking', body: 'Cover Potential caps how many Cover markers may be found via 4.2.2e (excluding Upper-Story, Steeples, and Fortifications). Only one side may occupy a Cover marker at a time (ignoring casualties). Above 3 steps in one Cover, each extra step imposes −1 NCM vs Grenades, Incoming!, and Air Strikes!' },
+  '5.3.1': { title: '5.3.1 Basic Cover (+1)', body: 'Grants +1 NCM and counts toward the terrain card\'s Cover Potential.' },
+  '5.3.2': { title: '5.3.2 Fieldworks: Foxholes, Trenches, Bunkers & Pillboxes', body: 'Exempt from Cover Potential. Bunkers/Pillboxes have printed step limits and fixed fire-arc arrows: occupants cannot fire at same-card targets, continue projecting VOF along their arrow even when enemies enter the card (6.2.1 exception), and exit Exposed if Enemy Activity draws Retreat or Grenade.' },
+  '5.3.3': { title: '5.3.3 Urban Cover on Rural Cards (Farms, Villages, Churches)', body: 'Finding cover rolls on the Mission Book Urban Cover Table for Basic Cover (+1 rubble), Light Building (+2), or Strong Building (+3), plus Upper-Story or 1-step Steeple OP on Multi-Story/Church cards; never blocks LOS.' },
+  '5.3.4': { title: '5.3.4 Caves & Heavy Fortification Stacking Exemption', body: 'Caves have printed step limits and fixed fire-arc arrows, cannot fire at same card, and keep firing outward unless forced out. Heavy Bunkers/Pillboxes/Caves with capacity >3 ignore the 5.3 over-stacking penalty except against point-blank Hand Grenades.' },
+  '5.4': { title: '5.4 Smoke, Incoming Dust & Non-Reciprocal LOS Blocking', body: 'Smoke, WP, CS Gas, Burning Wrecks, Incoming!, and Air Strikes block LOS non-reciprocally: outside units can see IN, nobody can see THROUGH, and units inside cannot see OUT. Smoke/WP defense never stacks and does not apply vs Incoming!, Air Strikes, Mines, or Grenades; colored signal smoke and flares never block LOS.' },
   '6': { title: '6 Fire & Combat', body: 'Units with LOS to spotted enemies establish PDF and VOF (S/A/H) and resolve fire simultaneously using NCM (6.4). MISS unpins pinned targets (6.4.2A); HIT draws a second card for Experience Hit Effect (6.4.3).' },
   '7': { title: '7.0 Weapons & Fire Support', body: 'Covers Small Arms (7.1), Tripod MGs (7.2), Mortar Direct/Indirect Fire (7.3), Rockets/RCLs (7.4), Mines (7.9), Grenades & Free Counterattack (7.10), Concentrate Fire (7.11), Jams (7.12), Demo Charges (7.13), Flamethrowers (7.14), Snipers (7.15), Indirect Fire Missions & Short Rounds (7.16), and Ammunition (7.18).' },
   '7.2.1': { title: '7.2.1 Tripod Machine Guns', body: 'Capable of Grazing Fire, Overhead Fire, and FPL; +1 card on Concentrate Fire (7.11), but cannot fire at all while Exposed.' },

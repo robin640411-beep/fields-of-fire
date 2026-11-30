@@ -687,6 +687,14 @@ function translateText(str) {
   // Partial replacements for longer sentences
   let res = str;
   const phrases = [
+    ['移入上層掩蔽／塔樓', 'Move into Upper-Story / Steeple'],
+    ['拾取本牌友軍傷亡', 'Pick up Friendly Casualties'],
+    ['免費放下載荷（0 點・不暴露・5.1.6B）', 'Drop Load Free (0 pts · Unexposed · 5.1.6B)'],
+    ['於同牌戰壕／掩體／碉堡間轉移', 'Transfer Between Same-Card Trenches/Bunkers'],
+    ['上層掩蔽', 'Upper-Story Cover'],
+    ['教堂塔樓', 'Church Steeple'],
+    ['輕型建築', 'Light Building'],
+    ['堅固建築', 'Strong Building'],
     ['依規則', 'Per rule'],
     ['系統自動翻開未知地形：', 'LOS revealed terrain: '],
     ['因友軍視野（LOS）可看見該處', 'Spotted by friendly LOS'],

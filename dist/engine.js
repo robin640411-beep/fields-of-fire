@@ -77,8 +77,9 @@ function unitsAt(s,p){return s.units.filter(u=>same(u,p));}
 function livingUnitsAt(s,p,side){
  return unitsAt(s,p).filter(u=>!u.casualty&&u.side!=='marker'&&(!side||u.side===side));
 }
-function infantryStepsAt(s,p){
- return livingUnitsAt(s,p).reduce((sum,u)=>{
+function infantryStepsAt(s,p,side){
+ return livingUnitsAt(s,p,side).reduce((sum,u)=>{
+  if(u.embarkedOn||u.embarked)return sum; // 5.1.5(1) Passengers embarked on vehicles do not count against card stacking
   const isVeh=window.FOF_COUNTERS?.isVehicle?.(s,u)||window.FOF_AT?.isVehicleOrAircraft?.(s,u);
   return sum+(isVeh?0:(u.steps||1));
  },0);
@@ -351,23 +352,156 @@ function effectiveVisFor(s,targetCell,shooter=null,dist=0,fromCell=null){
  const smk=Math.max(smokeModAt(s,targetCell),fromCell?smokeModAt(s,fromCell):0);
  return l+w+smk;
 }
-function canSeeInVis(s,fromCell,toCell,observerUnit=null){
+const compassDir=(dx,dy)=>(dy>0?'N':dy<0?'S':'')+(dx>0?'E':dx<0?'W':'');
+function hasLosBlockingMark(s,cell){
+ // 5.4 Smoke, WP, CS Gas, Burning Wreck, Incoming! & Air Strike! block LOS out of or through the card (non-reciprocal: can see IN!)
+ if(!cell)return false;
+ const isBlk=str=>!/信號|訊號|有色|彩色|[紅黃綠紫藍橙]色?煙|待發|待命|pending|signal|colou?red/i.test(str)
+  &&/煙霧|煙幕|白磷|WP|CS\s*瓦斯|燃燒殘骸|^(?:來襲|空襲|間接迫砲)|\b(?:smoke|incoming|air strike)\b|burning.wreck/i.test(str);
+ if((cell.marks||[]).some(isBlk))return true;
+ return unitsAt(s,cell).some(u=>u.side==='marker'&&isBlk((u.name||'')+' '+(u.art||'')));
+}
+function isUnitInUpperStory(u){
+ return Boolean(u&&!u.casualty&&(u.upperStory||/上層|塔樓|tower/i.test(u.shelter||'')));
+}
+function elevationOf(s,cell,unit=null){
+ // 5.2.2 Base elevation = 1; +1 per Hill card (or printed cell.level / Embankment); +1 for Upper-Story / Church Steeple (5.2.2B)
+ if(!cell)return 1;
+ const base=cell.faceDown?(cell.level||1):((cell.level||(1+Number(cell.h||0)))+Number(terrain(cell.t)?.type==='Embankment'));
+ if(unit)return base+(isUnitInUpperStory(unit)?1:0);
+ // 5.2.1 Reciprocal LOS: if any living unit on target/source card occupies Upper-Story/Steeple, basic LOS reaches that upper story
+ const hasUpper=s&&!cell.faceDown&&livingUnitsAt(s,cell).some(isUnitInUpperStory);
+ return base+(hasUpper?1:0);
+}
+function hasWhiteEdge(cell,dir){
+ if(!cell||cell.faceDown||!dir)return false;
+ return [cell.t,...hillLayers(cell)].every(id=>{
+  const edges=terrain(id)?.openEdges;
+  return !Array.isArray(edges)||edges.includes(dir);
+ });
+}
+function clearBordersAt(cell,entryDir,exitDir){
+ // 5.2.1 & 5.2.2A Intervening card must have white borders on BOTH entry and exit; lower Hill dark borders override upper white borders
+ if(!cell||cell.faceDown)return false;
+ return [cell.t,...hillLayers(cell)].every(id=>{
+  const edges=terrain(id)?.openEdges;
+  return Array.isArray(edges)&&edges.includes(entryDir)&&edges.includes(exitDir);
+ });
+}
+function terrainCoverFor(s,targetCell,opts={}){
+ // 5.2.3 Dual Cover & Concealment + Incoming Modifier
+ if(!targetCell||targetCell.faceDown)return 0;
+ const t=terrain(targetCell.t);
+ if(!t)return 0;
+ const high=Number(t.cover||0);
+ const low=t.lowCover!=null?Number(t.lowCover):high;
+ let base=high;
+ if(t.lowCover!=null&&t.lowCover!==t.cover){
+  if(opts.isIncomingOrIndirect||opts.isSameCardOnly){
+   base=low;
+  }else if(Array.isArray(opts.attackerCells)&&opts.attackerCells.length>0){
+   let crossesDark=false;
+   for(const ac of opts.attackerCells){
+    if(!ac||same(ac,targetCell))continue;
+    const dx=targetCell.x-ac.x,dy=targetCell.y-ac.y,dist=Math.max(Math.abs(dx),Math.abs(dy));
+    const sx=Math.sign(dx),sy=Math.sign(dy),outDir=compassDir(sx,sy),inDir=compassDir(-sx,-sy);
+    if(!hasWhiteEdge(ac,outDir)||!hasWhiteEdge(targetCell,inDir)){crossesDark=true;break;}
+    for(let i=1;i<dist;i++){
+     const mid=at(s,{x:ac.x+i*sx,y:ac.y+i*sy});
+     if(mid&&!clearBordersAt(mid,inDir,outDir)){crossesDark=true;break;}
+    }
+    if(crossesDark)break;
+   }
+   base=crossesDark?high:low;
+  }
+ }
+ const incMod=opts.isIncomingOrIndirect?Number(t.incoming||0):0;
+ return base+incMod;
+}
+function coverCountAt(cell){
+ // 5.3 Cover Potential counts Basic Cover, Light Building, and Strong Building (NOT Upper-Story, Steeple, Fortifications, or Wrecks)
+ if(!cell)return 0;
+ return (cell.marks||[]).reduce((n,m)=>{
+  if(/上層掩蔽|塔樓|散兵坑|戰壕|掩體|碉堡|洞穴|殘骸/.test(m))return n;
+  if(/基本掩蔽|輕型建築|堅固建築|^掩蔽(\s*\+\d+)?$/.test(m)){
+   const mult=Number(/×\s*(\d+)/.exec(m)?.[1]||1);
+   return n+Math.max(1,mult);
+  }
+  return n;
+ },0);
+}
+function isDiagonalBlockedByPdf(s,fromCell,toCell){
+ // 5.1.2 Neither friendly nor enemy units may cross a Primary Direction of Fire (PDF) when moving diagonally!
+ if(!s||!fromCell||!toCell)return false;
+ const dx=toCell.x-fromCell.x,dy=toCell.y-fromCell.y;
+ if(Math.abs(dx)!==1||Math.abs(dy)!==1)return false;
+ const orthA=at(s,{x:fromCell.x,y:toCell.y}),orthB=at(s,{x:toCell.x,y:fromCell.y});
+ if(!orthA||!orthB)return false;
+ const nameA=nameAt(orthA),nameB=nameAt(orthB);
+ const pdfTargetsFrom=c=>{
+  const out=[];
+  for(const m of c.marks||[]){
+   const hit=/^(?:PDF|主要射向)\s*(?:→|->)?\s*([A-Z]\d+)/i.exec(m);
+   if(hit)out.push(hit[1].toUpperCase());
+  }
+  for(const u of unitsAt(s,c)){
+   if(u.side==='marker'&&u.art==='pdf'){
+    const tw=u.toward||/([A-Z]\d+)\s*$/.exec((u.name||'')+' '+(u.notes||''))?.[1];
+    if(tw)out.push(tw.toUpperCase());
+   }
+  }
+  return out;
+ };
+ // Check any PDF ray on map whose diagonal segment passes directly between orthA and orthB
+ for(const src of s.map||[]){
+  for(const tgtCode of pdfTargetsFrom(src)){
+   const tx=tgtCode.charCodeAt(0)-65,ty=Number(tgtCode.slice(1));
+   const rdx=tx-src.x,rdy=ty-src.y,steps=Math.max(Math.abs(rdx),Math.abs(rdy));
+   if(steps<1||Math.abs(rdx)!==Math.abs(rdy))continue;
+   const rx=Math.sign(rdx),ry=Math.sign(rdy);
+   for(let i=0;i<steps;i++){
+    const p1=nameAt({x:src.x+i*rx,y:src.y+i*ry}),p2=nameAt({x:src.x+(i+1)*rx,y:src.y+(i+1)*ry});
+    if((p1===nameA&&p2===nameB)||(p1===nameB&&p2===nameA))return true;
+   }
+  }
+ }
+ return false;
+}
+function canSeeInVis(s,fromCell,toCell,observerUnit=null,targetUnit=null){
  if(!fromCell||!toCell||toCell.faceDown)return false;
  if(fromCell.y===0||toCell.y===0)return false; // 2.5 Staging Area units cannot spot/shoot or be targeted
  if(window.FOF_URBAN&&(window.FOF_URBAN.isUrban(fromCell)||window.FOF_URBAN.isUrban(toCell))){
   if(!window.FOF_URBAN.canSeeCells(s,fromCell,toCell,observerUnit))return false;
  }
- const dist=Math.max(Math.abs(fromCell.x-toCell.x),Math.abs(fromCell.y-toCell.y));
+ const dx=toCell.x-fromCell.x,dy=toCell.y-fromCell.y;
+ const dist=Math.max(Math.abs(dx),Math.abs(dy));
  if(dist===0)return true;
  if(dist>3)return false;
+ // 5.2.1 LOS can ONLY be traced along the 8 straight cardinal/diagonal lines (never knight's-move offsets!)
+ const isAircraft=u=>Boolean(u&&/^aircraft-|直升機|直昇機|航空器|砲艇機|炮艇機|\b(?:UH-?1|CH-?47|AC-?47|AH-?1|aircraft|helicopter)\b/i.test((u.art||'')+' '+(u.name||'')));
+ const airborne=isAircraft(observerUnit)||isAircraft(targetUnit);
+ if(!airborne&&dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))return false;
  const nv=nightVisionType(observerUnit);
- if(nv==='thermal')return true; // 9.3.3 Full range LOS regardless of light/weather/smoke
- if(smokeModAt(s,fromCell)>0&&dist>1)return false;
- if(totalVis(s)>=2&&dist>1){
-  // 9.1(2) & 9.2.1: Limited Visibility caps LOS to adjacent (1) unless target card is illuminated (not observer's card!) or observer has Passive IR in clear weather
-  if(isIlluminated(s,toCell))return true;
-  if(nv==='passive'&&weatherVis(s)<2)return true;
-  return false;
+ // 5.4 Non-reciprocal LOS: units inside Smoke/WP/CS/Burning Wreck/Incoming!/Air Strike! CANNOT see out (even to adjacent!), unless Thermal (9.3.3)
+ if(nv!=='thermal'&&!airborne&&hasLosBlockingMark(s,fromCell))return false;
+ if(totalVis(s)>=2&&dist>1&&nv!=='thermal'){
+  // 9.1(2) & 9.2.1: Limited Visibility caps LOS to adjacent (1) unless target card is illuminated or observer has Passive IR in clear weather
+  if(!isIlluminated(s,toCell)&&!(nv==='passive'&&weatherVis(s)<2))return false;
+ }
+ // 5.2.1 Adjacent cards ALWAYS have LOS regardless of border color
+ if(dist===1||airborne)return true;
+ // 5.2.1, 5.2.2 & 5.4 Trace across intervening cards (dist === 2 or 3)
+ const sx=Math.sign(dx),sy=Math.sign(dy),entryDir=compassDir(-sx,-sy),exitDir=compassDir(sx,sy);
+ const fromLevel=elevationOf(s,fromCell,observerUnit),toLevel=elevationOf(s,toCell,targetUnit);
+ const low=Math.min(fromLevel,toLevel),high=Math.max(fromLevel,toLevel);
+ for(let i=1;i<dist;i++){
+  const mid=at(s,{x:fromCell.x+i*sx,y:fromCell.y+i*sy});
+  if(!mid)return false;
+  if(nv!=='thermal'&&hasLosBlockingMark(s,mid))return false; // 5.4 Cannot trace LOS THROUGH Smoke/Incoming/Air Strike
+  const midLevel=elevationOf(s,mid,null);
+  if(midLevel>high||(low<high&&midLevel===high))return false; // 5.2.2 Higher or same-elevation plateau blocks LOS to lower card
+  if(midLevel<high&&midLevel<=low)continue; // 5.2.2 Higher elevation sees over strictly lower card regardless of dark borders
+  if(!clearBordersAt(mid,entryDir,exitDir))return false; // 5.2.1 & 5.2.2 Slope/equal elevation requires white entry & exit borders
  }
  return true;
 }
@@ -382,16 +516,19 @@ function refreshEnemyVofAndPdf(s){
   if(/癱瘓|擔架|觀測|paralyzed|litter|observer|\bfo\b/i.test((eu.name||'')+(eu.art||'')))continue;
   const ec=at(s,eu);
   if(!ec||ec.marks.includes('未發現'))continue;
-  if(livingUnitsAt(s,ec,'friendly').length>0)continue; // Engaged at point-blank on own card
+  const inFort=Boolean(eu.covered&&ec.marks.some(m=>/掩體|碉堡|洞穴/.test(m)));
+  // 5.3.2 & 5.3.4 Exception to 6.2.1: units inside Bunker/Pillbox/Cave cannot fire at same card and continue projecting VOF along fixed arrow!
+  if(livingUnitsAt(s,ec,'friendly').length>0&&!inFort)continue;
+  const fixedPdf=inFort?ec.marks.map(m=>/^(?:PDF|主要射向)\s*(?:→|->)?\s*([A-Z]\d+)/i.exec(m)?.[1]).find(Boolean):null;
   const maxR=/重機槍|反戰車砲|75mm|hmg|at-gun/i.test((eu.name||'')+(eu.art||''))?3:/機槍|lmg|班|gr|sq|狙擊|sniper/i.test((eu.name||'')+(eu.art||''))?2:1;
-  const fTargets=s.map.filter(tc=>tc.y>0&&livingUnitsAt(s,tc,'friendly').length>0&&Math.max(Math.abs(tc.x-ec.x),Math.abs(tc.y-ec.y))<=maxR&&canSeeInVis(s,ec,tc,eu));
+  const fTargets=s.map.filter(tc=>tc.y>0&&(!fixedPdf||nameAt(tc)===fixedPdf.toUpperCase())&&livingUnitsAt(s,tc,'friendly').length>0&&Math.max(Math.abs(tc.x-ec.x),Math.abs(tc.y-ec.y))<=maxR&&canSeeInVis(s,ec,tc,eu));
   if(!fTargets.length)continue;
   fTargets.sort((a,b)=>{
    const da=Math.max(Math.abs(a.x-ec.x),Math.abs(a.y-ec.y)),db=Math.max(Math.abs(b.x-ec.x),Math.abs(b.y-ec.y));
    if(da!==db)return da-db;
    const ea=livingUnitsAt(s,a,'friendly').some(u=>u.exposed)?1:0,eb=livingUnitsAt(s,b,'friendly').some(u=>u.exposed)?1:0;
    if(eb!==ea)return eb-ea;
-   return infantryStepsAt(s,b)-infantryStepsAt(s,a);
+   return infantryStepsAt(s,b,'friendly')-infantryStepsAt(s,a,'friendly');
   });
   const tgt=fTargets[0];
   const vof=/反戰車砲|75mm|迫擊砲|mtr/i.test((eu.name||'')+(eu.art||''))?'VOF H':/機槍|hmg|lmg|突擊|assault/i.test((eu.name||'')+(eu.art||''))?'VOF A':'VOF S';
@@ -894,5 +1031,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,hasLosBlockingMark,isUnitInUpperStory,elevationOf,hasWhiteEdge,clearBordersAt,terrainCoverFor,coverCountAt,isDiagonalBlockedByPdf,canSeeInVis,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
 })();

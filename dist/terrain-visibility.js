@@ -21,9 +21,10 @@ function turnUp(s,c){
  c.h=c.hills.length;
  c.faceDown=false;
 }
-function elevation(c){
+function elevation(c,s){
  if(c.faceDown)return c.level||1;
- return (c.level||1+c.h)+Number(G.terrain(c.t)?.type==='Embankment');
+ const upper=s&&G.livingUnitsAt?.(s,c).some(u=>G.isUnitInUpperStory?.(u));
+ return (c.level||1+c.h)+Number(G.terrain(c.t)?.type==='Embankment')+(upper?1:0);
 }
 function clearBorders(c,entry,exit){
  return [c.t,...G.hillLayers(c)].every(id=>{
@@ -32,7 +33,7 @@ function clearBorders(c,entry,exit){
  });
 }
 const smokeLabel=name=>!/信號|訊號|有色|彩色|[紅黃綠紫藍橙]色?煙|待發|待命|pending|signal|colou?red|(?:red|green|yellow|purple|orange|blue) smoke/i.test(name)
- && /煙霧|煙幕|白磷|燃燒殘骸|來襲|空襲|\b(smoke|incoming|air strike|WP)\b|burning.wreck/i.test(name);
+ && /煙霧|煙幕|白磷|CS\s*瓦斯|燃燒殘骸|來襲|空襲|\b(smoke|incoming|air strike|WP)\b|burning.wreck/i.test(name);
 function sightContext(s){
  const blocked=new Set(),lit=new Set(),lights=[];
  function mark(c,name){
@@ -60,11 +61,11 @@ function visible(s,from,to,context){
  const hasLongNV=G.unitsAt(s,from).some(u=>u.side==='friendly'&&!u.casualty&&(G.nightVisionType?.(u)==='thermal'||(!badWeather&&G.nightVisionType?.(u)==='passive')));
  if(totVis>=2&&!hasLongNV&&(badWeather||!context.lit.has(G.nameAt(to))))return false;
  const x=Math.sign(dx),y=Math.sign(dy),entry=direction(-x,-y),exit=direction(x,y);
- const fromLevel=elevation(from),toLevel=elevation(to),low=Math.min(fromLevel,toLevel),high=Math.max(fromLevel,toLevel);
+ const fromLevel=elevation(from,s),toLevel=elevation(to,s),low=Math.min(fromLevel,toLevel),high=Math.max(fromLevel,toLevel);
  for(let i=1;i<n;i++){
   const mid=G.at(s,{x:from.x+i*x,y:from.y+i*y});
   if(!mid||mid.faceDown||context.blocked.has(G.nameAt(mid)))return false;
-  const level=elevation(mid);
+  const level=elevation(mid,s);
   if(level>high||(low<high&&level===high))return false;
   if(level<high&&level<=low)continue;
   if(!clearBorders(mid,entry,exit))return false;

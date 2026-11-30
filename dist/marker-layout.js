@@ -43,7 +43,7 @@ function symbol(label,state,cell){
   [/^(待發|來襲).*?([34567])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
   [/來襲|砲火|轟擊/,'incoming-4'],
   [/^PDF\b|^主要射向/i,'pdf'],[/^雷區|^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],[/集中火力/,'conc'],[/榴彈未命中/,'grenade-miss'],[/榴彈/,'grenade'],[/爆破未命中/,'grenade-miss'],[/爆破/,'grenade'],[/火焰/,'incoming-4'],[/校射目標/,'concentration-arty-211'],
-  [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體/,'bunker'],[/堅固建築/,'strongbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],[/燃燒殘骸/,'burning-wreck'],[/^殘骸/,'wreck'],
+  [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體|洞穴/,'bunker'],[/輕型建築/,'lightbuilding'],[/堅固建築/,'strongbuilding'],[/上層掩蔽/,'lightbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],[/燃燒殘骸/,'burning-wreck'],[/^殘骸/,'wreck'],
   [/未(?:被)?發現/,'unspotted'],[/主要目標/,'obj1'],[/次要目標/,'obj2'],[/已確保/,'secure'],[/傷亡收集點/,'ccp']
  ]){
   const m=re.exec(label);if(m)return typeof art==='function'?art(m):art;
@@ -69,9 +69,9 @@ function shelters(s,c){
 }
 function occupancyError(art,units){
   const live=units.filter(u=>!u.casualty&&u.side!=='marker');
-  if(new Set(live.map(u=>u.side)).size>1)return '同一處掩蔽只能容納同一方的單位。';
-  const limit={bunker:4,pillbox:2,'deep-bunker':3,tower:1}[art];
-  return limit&&live.reduce((n,u)=>n+(u.steps||0),0)>limit?'這處掩蔽的上限是 '+limit+' 階。':'';
+  if(new Set(live.map(u=>u.side)).size>1)return '同一處掩蔽只能容納同一方的單位（5.3）。';
+  const limit={bunker:4,pillbox:2,'deep-bunker':3,cave:3,tower:1}[art];
+  return limit&&live.reduce((n,u)=>n+(u.steps||0),0)>limit?'這處掩蔽的上限是 '+limit+' 階（5.3.2–5.3.4）。':'';
 }
 function leave(s,u){
  const cell=FOF.at(s,u);
