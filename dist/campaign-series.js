@@ -3,6 +3,13 @@
 const C=window.FOF_CAMPAIGNS,G=window.FOF;
 const grades=Object.keys(C.gradeNames),skills={'一般主動行動':2,'癱瘓組轉為突擊組':2,'癱瘓組轉為火力組':1,'產生小組':1,'額外抽卡':1,'自動發現':1,'自動掩蔽':1,'自動集中射擊':1,'自動滲透':1,'自動榴彈':1};
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+function bonusXp(s){
+ const evac=(s.evacuatedSteps||0)*2;
+ const pow=(s.capturedPows||0)*2;
+ const eCas=(s.capturedCasualties||0)*1;
+ const legacyCap=!pow&&!eCas?(s.capturedEnemySteps||0):0;
+ return {evac,pow:pow+legacyCap,eCas,total:evac+pow+eCas+legacyCap};
+}
 function score(s){
  const m=G.scenario(s.id),o=m.xp||{},paid={};let clears=0;
  for(const c of s.map){if(!G.isClear(s,c))continue;
@@ -23,13 +30,18 @@ function score(s){
  return paid;
 }
 function total(s){if(G.scenario(s.id).mode==='patrol')return s.patrolHistory.reduce((a,v)=>a+v.xp,0);
- const vals={...s.xpCards};for(const [k,v] of Object.entries(score(s)))vals[k]=Math.max(vals[k]||0,v);return sum(vals);}
+ const vals={...s.xpCards};for(const [k,v] of Object.entries(score(s)))vals[k]=Math.max(vals[k]||0,v);return sum(vals)+bonusXp(s).total;}
+function isLatUnit(u){
+ return !!(u&&u.side==='friendly'&&!u.casualty&&(u.latType||(!u.rosterId&&['fire','assault','litter','paralyzed'].includes(u.art))));
+}
 function survivors(s){
  const m=G.scenario(s.id);
  return (s.company||[]).map(meta=>{
   if(m.mode==='patrol'&&meta.platoon!==s.patrol&&!s.patrolAttached?.includes(meta.id)||m.excludeFormations?.length&&(meta.platoon===4||meta.id==='81mm Sec'))return structuredClone(meta);
   const u=[...s.units,...(s.offboard||[])].find(u=>u.rosterId===meta.id);
-  return {...meta,steps:u&&!u.casualty?Math.min(meta.max,u.steps):0,experience:u?.experience||meta.experience,skills:[]};
+  // 12.2 Units reduced to Paralyzed/Litter LATs go to the Green LAT pool; 1-step weapons/FOs/HQs on Fire Team face restore to normal face with original grade!
+  const intact=u&&!u.casualty&&!u.latType;
+  return {...meta,steps:intact?Math.min(meta.max,u.steps):0,experience:intact?(u.experience||meta.experience):meta.experience,skills:[]};
  });
 }
 function stopReason(s){
@@ -69,23 +81,43 @@ function openSettlement(s){
  if(!s.series||!s.outcome||s.series.finished||s.settlement)return false;
  const m=G.scenario(s.id);
  if(s.outcome==='loss'&&m.mode!=='patrol'&&s.attempt<=m.retries&&!(s.series.rule!=='standard'&&s.series.coLost))return false;
- const list=survivors(s),lat=[...s.units,...(s.offboard||[])].filter(u=>u.side==='friendly'&&!u.casualty&&!u.rosterId&&['fire','assault','litter','paralyzed'].includes(u.art)).reduce((n,u)=>n+u.steps,0);
+ const list=survivors(s),lat=[...s.units,...(s.offboard||[])].filter(isLatUnit).reduce((n,u)=>n+(u.steps||1),0);
+ const escorts=(s.escortGrades||[]).filter(g=>grades.includes(g));
  const loss=list.reduce((n,u)=>n+u.max-u.steps,0),start=s.company.reduce((n,u)=>n+u.steps,0);
- const lost=Math.max(0,start-list.reduce((n,u)=>n+u.steps,0)-lat)+(s.patrolLosses||0);
+ // 12.2 Returning prisoner guards retain original grade and are NOT casualties; 12.4 start - alive already captures cumulative casualties across all retries!
+ const lost=Math.max(0,start-list.reduce((n,u)=>n+u.steps,0)-lat-escorts.length)+(s.patrolLosses||0);
  const rows=list.map(u=>({...u,ranks:Array.from({length:u.steps},()=>({grade:u.experience})),skills:[]}));
  const record={id:s.id,outcome:s.outcome,attempt:s.attempt,xp:total(s),patrols:structuredClone(s.patrolHistory)};
  const reason=stopReason(s);
  if(reason||!eligibleNext(s).length){
   s.series.history.push(record);s.series.finished=reason||'已完成全部任務。';s.series.won=!reason;return true;
  }
+ const preSpentBy=m.mode==='patrol'?structuredClone(s.patrolSpentBy||{}):{};
+ const preSpent=m.mode==='patrol'?sum(preSpentBy):Math.min(record.xp,s.retrySpentXp||0);
  s.settlement={phase:'report',rows,record,xp:record.xp,extra:0,lat,captured:0,lost,loss,
-   green:0,veteran:0,spent:0,perPlatoon:{},spentBy:{},returned:0,rotation:0,transfers:[]};
+   green:0,veteran:0,spent:preSpent,perPlatoon:{},spentBy:preSpentBy,returned:0,rotation:0,
+   escortsReturned:escorts.length,autoBonus:bonusXp(s),transfers:escorts.map(g=>({grade:g}))};
  if(m.mode==='patrol')s.patrolHistory.forEach((r,i)=>s.settlement.perPlatoon[i+1]=r.xp);
  return true;
 }
+function resolvePatrolPool(s,t,r,explicitP){
+ if(explicitP)return explicitP;
+ if(r?.platoon)return r.platoon;
+ // 12.3.1 Attached company weapon teams and staff may spend XP from the patrol(s) they accompanied!
+ if(r){
+  for(const k of [1,2,3]){
+   if(s.patrolAttachedBy?.[k]?.includes(r.id)&&(t.perPlatoon[k]||0)-(t.spentBy[k]||0)>0)return k;
+  }
+  for(const k of [1,2,3]){
+   if(s.patrolAttachedBy?.[k]?.includes(r.id))return k;
+  }
+  if(s.patrolAttached?.includes(r.id))return s.patrol||1;
+ }
+ return null;
+}
 function ledger(s,action,value){
  const t=s.settlement;if(!t)return false;
- const m=G.scenario(s.id),r=t.rows.find(row=>row.id===value?.id),p=value?.platoon||r?.platoon;
+ const m=G.scenario(s.id),r=t.rows.find(row=>row.id===value?.id),p=m.mode==='patrol'?resolvePatrolPool(s,t,r,value?.platoon):value?.platoon||r?.platoon;
  const reserve=(price)=>{
   if(m.mode==='patrol'){
     if(!p||(t.perPlatoon[p]||0)-(t.spentBy[p]||0)<price||t.xp+t.extra-t.spent<price)return false;
@@ -177,17 +209,22 @@ function advance(s,next){
 }
 function nextPatrol(s,skipped=false){
  const m=G.scenario(s.id);if(m.mode!=='patrol'||skipped&&(!s.series||!m.patrol?.optionalInCampaign||s.phase!=='setup')||!skipped&&s.phase!=='patrolresult')return null;
- const ok=!skipped&&G.goals(s).every(g=>g.done),xp=skipped?0:sum(score(s))+(m.book==='N'?s.visits.way:0)+(ok?5:0);
+ const ok=!skipped&&G.goals(s).every(g=>g.done),xp=skipped?0:sum(score(s))+bonusXp(s).total+(m.book==='N'?s.visits.way:0)+(ok?5:0);
  const history=[...s.patrolHistory,{ok,xp,skipped}];
+ const attachedBy={...(s.patrolAttachedBy||{}),[s.patrol]:[...(s.patrolAttached||[])]};
+ s.patrolAttachedBy=attachedBy;
  if(s.patrol===3){s.patrolHistory=history;s.outcome=history.every(r=>r.ok)?'win':'loss';G.note(s,'三個排的巡邏已結算。');return s;}
  const company=skipped?s.company:survivors(s);
- const newLoss=Math.max(0,s.company.reduce((n,u)=>n+u.steps,0)-company.reduce((n,u)=>n+u.steps,0));
+ const latLeft=skipped?0:[...s.units,...(s.offboard||[])].filter(isLatUnit).reduce((n,u)=>n+(u.steps||1),0);
+ const newLoss=Math.max(0,s.company.reduce((n,u)=>n+u.steps,0)-company.reduce((n,u)=>n+u.steps,0)-latLeft-(s.escortSteps||0));
  const fresh=C.create(s.id,{company,series:s.series,form:s.startingForm,patrol:s.patrol+1,previous:m.patrol?.freshMap?null:s});
  if(!m.patrol?.freshMap){
   for(const c of fresh.map){const old=G.at(s,c);c.marks=[...old.marks];if(old.pc){c.pc=old.pc;c.hidden=old.hidden;}}
   if(s.objectives.outpost)G.placeObjective(fresh,'outpost',s.objectives.outpost);
  }
- fresh.patrolLosses=(s.patrolLosses||0)+newLoss;fresh.patrolHistory=history;fresh.notes=s.notes;fresh.log=[...s.log,...fresh.log].slice(-499);G.note(fresh,'第 '+fresh.patrol+' 排開始巡邏設置。');return fresh;
+ fresh.patrolLosses=(s.patrolLosses||0)+newLoss;fresh.patrolHistory=history;fresh.patrolAttachedBy=structuredClone(attachedBy);
+ fresh.patrolSpentBy=structuredClone(s.patrolSpentBy||{});fresh.escortGrades=[...(s.escortGrades||[])];
+ fresh.notes=s.notes;fresh.log=[...s.log,...fresh.log].slice(-499);G.note(fresh,'第 '+fresh.patrol+' 排開始巡邏設置。');return fresh;
 }
 function valid(s){
  const f=s.series,b=C.books[f?.book];
@@ -198,5 +235,5 @@ function valid(s){
  if(s.settlement){const t=s.settlement;if(!t.record||t.record.id!==s.id||!Array.isArray(t.transfers)||!t.spentBy||!t.perPlatoon||!['xp','extra','lat','lost','spent','green','veteran','rotation'].every(k=>Number.isInteger(t[k])&&t[k]>=0)||!s.outcome||!['report','rebuild','replace','skills'].includes(t.phase)||!Array.isArray(t.rows)||t.rows.length!==s.company.length||!t.rows.every((r,i)=>r.id===s.company[i].id&&Array.isArray(r.ranks)&&r.ranks.length<=r.max&&r.ranks.every(z=>grades.includes(z.grade))&&Array.isArray(r.skills)&&r.skills.every(x=>Object.hasOwn(skills,x))))return false;}
  return true;
 }
-window.FOF_SERIES={score,total,survivors,openSettlement,ledger,canAdvance,advance,nextPatrol,eligibleNext,valid,skills,syncRotation,canTour};
+window.FOF_SERIES={score,bonusXp,total,survivors,openSettlement,ledger,canAdvance,advance,nextPatrol,eligibleNext,valid,skills,syncRotation,canTour};
 })();

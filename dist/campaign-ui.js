@@ -96,17 +96,24 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   const t=s.settlement,stages={report:'任務記錄',rebuild:'重組與提升經驗',replace:'分配補充兵',skills:'技能與下一場'};
   let html='<p class="series-steps">'+Object.entries(stages).map(([k,n])=>k===t.phase?'<strong>'+n+'</strong>':n).join('　›　')+'</p>';
   if(t.phase==='report'){
-   html+='<p>棋桌已結算 '+t.xp+' XP。依任務書登記事件、後送等額外得分，並核對傷亡及俘虜。</p><div class="series-inputs">'+
-    (m.mode==='patrol'?[1,2,3].map(p=>input('extra'+p,'第 '+p+' 排額外 XP',0)).join(''):input('extra','額外 XP',0))+
-    input('lost','本場累計損失階數（含俘虜及重試）',t.lost)+input('captured','其中被俘階數',0)+input('lat','可重組的有限行動小組階數',t.lat,t.loss)+'</div>'+
+   const ab=t.autoBonus||{evac:0,pow:0,eCas:0,total:0};
+   const mapXp=Math.max(0,t.xp-ab.total);
+   const bdParts=['地圖目標／肅清 '+mapXp+' XP'];
+   if(ab.evac)bdParts.push('後送傷患 '+ab.evac+' XP（5.1.7 / 12.1）');
+   if(ab.pow)bdParts.push('敵軍俘虜 '+ab.pow+' XP（8.15 / 12.1）');
+   if(ab.eCas)bdParts.push('俘獲敵傷亡 '+ab.eCas+' XP（8.15.1 / 12.1）');
+   html+='<p>棋桌已自動結算 <b>'+t.xp+' XP</b>（'+bdParts.join(' ＋ ')+(t.spent?'；已於重試／巡邏間花費 '+t.spent+' XP':'')+'）。'+(t.escortsReturned?'押送俘虜的 <b>'+t.escortsReturned+' 階</b>看守兵力依 (12.2) 保留原經驗等級歸隊！':'')+'若有特殊事件得分或友軍被俘可於下方核對。</p><div class="series-inputs">'+
+    (m.mode==='patrol'?[1,2,3].map(p=>input('extra'+p,'第 '+p+' 排額外 XP',0)).join(''):input('extra','額外事件 XP',0))+
+    input('lost','本場累計損失階數（含俘虜及重試・12.4）',t.lost)+input('captured','其中被俘階數',0)+input('lat','可重組的有限行動小組階數（12.2）',t.lat,t.loss)+'</div>'+
     action('Report','確認記錄，開始重組','','primary');
   }else{
-   html+='<div class="series-metrics"><b>剩餘 '+(t.xp+t.extra-t.spent)+' XP</b><span>小組 '+(t.lat+t.transfers.length)+'</span><span>新兵 '+t.green+'　歸隊老兵 '+t.veteran+(t.katusa?'　韓籍補充 '+t.katusa:'')+'</span></div>';
-   if(m.mode==='patrol')html+='<p>'+[1,2,3].map(p=>'第'+p+'排 '+((t.perPlatoon[p]||0)-(t.spentBy[p]||0))+' XP').join('　')+'</p>';
+   html+='<div class="series-metrics"><b>剩餘 '+(t.xp+t.extra-t.spent)+' XP</b><span>小組／押俘歸隊 '+(t.lat+t.transfers.length)+(t.escortsReturned?'（含押俘原級 '+t.escortsReturned+' 階）':'')+'</span><span>新兵補充 '+t.green+'　歸隊老兵 '+t.veteran+(t.katusa?'　韓籍補充 '+t.katusa:'')+'</span></div>';
+   if(s.outcome==='loss')html+='<p class="hint">生存者模式未完成任務（12.4 / 12.8）：本場無新兵補充，且不得以經驗點晉升連指揮部；每滿 4 階傷亡仍可獲得 1 階歸隊老兵。</p>';
+   if(m.mode==='patrol')html+='<p>'+[1,2,3].map(p=>'第'+p+'排 '+((t.perPlatoon[p]||0)-(t.spentBy[p]||0))+' XP').join('　')+' <small>（12.3.1 隨行連屬武器組與幕僚可共用所隨行排之 XP）</small></p>';
    if(t.rotation||t.hqRotation||t.tour)html+='<p>輪調　'+(t.rotation?'先移除 '+t.rotation+' 階老兵。':'')+(t.hqRotation?'選一個有經驗的排部換為新兵。':'')+(t.tour?'任務 4 前另有 '+t.tour+' 階須換為新兵。'+(t.tourNeedsHQ&&!t.hqRotation?'若仍有符合條件的指揮部，至少選一個。':''):'')+'</p>';
-   if(t.phase==='rebuild')html+='<p>點兵力階提升一次經驗。新兵升一般花 1 XP，一般升老兵花 3 XP。可拆出兵力階，或用剩餘小組重新編組。</p>';
-   if(t.phase==='skills')html+='<label class="formgroup">要購買的技能<select id="seriesSkill">'+Object.entries(S.skills).map(([k,c])=>opt(k,k+'　'+c+' XP')).join('')+'</select></label>';
-   html+='<table class="series-table"><thead><tr><th>連隊單位</th><th>兵力階</th><th>整補</th></tr></thead><tbody>'+t.rows.map((r,i)=>{
+   if(t.phase==='rebuild')html+='<p>依 (12.3 / 12.6) 點兵力階提升一次經驗：新兵升一般花 1 XP，一般升老兵花 3 XP（0 階重組之指揮部／幕僚起初鎖定為新兵）。可分遣兵力階，或將有限行動小組與押俘歸隊兵力編入單位。</p>';
+   if(t.phase==='skills')html+='<p class="hint">依規則 (12.7)：排指揮部購買的技能可由<b>該排任一單位</b>使用；連指揮部與連幕僚的技能僅限<b>自身</b>使用。每個指揮部／幕僚上限 3 項，下一任務結束未用即失效。</p><label class="formgroup">要購買的技能（12.7）<select id="seriesSkill">'+Object.entries(S.skills).map(([k,c])=>opt(k,k+'　'+c+' XP')).join('')+'</select></label>';
+   html+='<table class="series-table"><thead><tr><th>連隊單位</th><th>兵力階（12.6 綜合）</th><th>整補</th></tr></thead><tbody>'+t.rows.map((r,i)=>{
     const ctrl=(ac,label,idx='')=>action('Ledger',label,ac+'|'+i+'|'+idx);
     let controls='';
     if(t.phase==='rebuild'){
@@ -116,15 +123,33 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     else if(t.phase==='skills'){
      if(t.hqRotation&&r.platoon&&/排部|指揮部/.test(r.name)&&r.ranks[0]?.grade!=='green'&&r.ranks.length)controls+=ctrl('rotateHQ','排部換防');
      if(S.canTour(t,r))controls+=ctrl('tour','換為新兵');
-     if(/排部|指揮部|副官|士官長/.test(r.name)&&r.ranks.length)controls+=ctrl('skill','購買技能');
+     if(/排部|指揮部|副官|士官長/.test(r.name)&&r.ranks.length&&r.skills.length<3)controls+=ctrl('skill','購買技能');
     }
     const marks=r.ranks.map((z,j)=>t.phase==='rebuild'&&!t.rotation&&!z.locked&&z.grade!=='veteran'?ctrl('promote',C.gradeNames[z.grade]+' ↑',j):h(C.gradeNames[z.grade]));
-    return '<tr><th>'+h(r.name)+(r.skills.length?'<small>'+r.skills.map(h).join('、')+'</small>':'')+'</th><td>'+marks.join(' ')+' <small>'+r.ranks.length+'/'+r.max+'</small></td><td>'+controls+'</td></tr>';
+    const comp=r.ranks.length?C.gradeNames[C.composite(r.ranks.map(z=>z.grade))]:'無兵力';
+    return '<tr><th>'+h(r.name)+' <small>['+h(comp)+']</small>'+(r.skills.length?'<br><small>技能：'+r.skills.map(h).join('、')+'</small>':'')+'</th><td>'+marks.join(' ')+' <small>'+r.ranks.length+'/'+r.max+'</small></td><td>'+controls+'</td></tr>';
    }).join('')+'</tbody></table>';
    if(t.phase==='skills')html+=S.eligibleNext(s).map(id=>action('Next','進入 '+id+' '+G.scenario(id).title,id,'primary')).join(' ');
    else html+=action('Ledger',t.phase==='rebuild'?'完成重組，分配補充兵':'完成補充，分配技能',(t.phase==='rebuild'?'finishRebuild':'finishReplace')+'||','primary');
   }
-  dialog('campaignSettlement',m.id+' 任務間整補',html);
+  dialog('campaignSettlement',m.id+' 任務間整補（12.2–12.7）',html);
+ }
+ function fieldPromote(s){
+  const m=G.scenario(s.id);
+  const isPatrol=m.mode==='patrol';
+  const avail=isPatrol
+   ? (s.patrolHistory||[]).reduce((sum,r,i)=>sum+Math.max(0,(r.xp||0)-((s.patrolSpentBy?.[i+1])||0)),0)
+   : Math.max(0,S.total(s)-(s.retrySpentXp||0));
+  const units=s.units.filter(u=>u.side==='friendly'&&!u.casualty&&u.rosterId&&!u.katusa&&u.experience!=='veteran'&&(!isPatrol||s.patrolAttached?.includes(u.rosterId)&&Object.values(s.patrolAttachedBy||{}).some(arr=>arr.includes(u.rosterId))));
+  let html='<p>依規則 ('+(isPatrol?'12.3.1':'3.9 / 12.1')+')，可花費前次嘗試／巡邏已取得的經驗點提升單位等級（新兵→一般 1 XP、一般→老兵 3 XP；每次整補每單位限升一級）。目前可用：<b>'+avail+' XP</b>。</p>';
+  if(!units.length)html+='<p class="hint">目前場上沒有符合晉升條件的連隊單位。</p>';
+  else html+='<table class="series-table"><thead><tr><th>單位</th><th>目前等級</th><th>晉升花費</th></tr></thead><tbody>'+units.map(u=>{
+   const cost=(u.steps||1)*(u.experience==='green'?1:3);
+   const locked=!!u.retryPromoted;
+   return '<tr><th>'+h(u.name)+'（'+(u.steps||1)+' 階）</th><td>'+h(C.gradeNames[u.experience||'line'])+'</td><td>'+(locked?'<small>本次已晉升</small>':avail>=cost?action('ApplyFieldPromote','晉升（'+cost+' XP）',u.id,'tiny primary'):'<small>需 '+cost+' XP</small>')+'</td></tr>';
+  }).join('')+'</tbody></table>';
+  html+=b('close','返回棋桌','secondary');
+  dialog('fieldPromote','重試／巡邏間經驗晉升（3.9 / 12.1）',html);
  }
  function setupPanel(s){const m=G.scenario(s.id);if(!m||s.id==='Q1')return '';
   let controls=action('Ref','翻閱任務書',s.id+'|'+m.mapPage);
@@ -132,6 +157,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   if(s.phase==='setup'&&m.katusa?.standalone&&!s.series)controls+=action('Katusa','選擇韓籍班','');
   if(s.phase==='setup'&&m.book==='V'&&!s.deploymentConfirmed&&s.attempt===1&&s.id!=='VN8')controls+=action('Form','連隊編制','');
   if(m.mode==='patrol'&&s.phase==='setup'&&!s.deploymentConfirmed&&s.company?.length)controls+=action('Attach','巡邏配屬','');
+  if(s.phase==='setup'&&(s.attempt>1||m.mode==='patrol'&&s.patrol>1))controls+=action('FieldPromote','經驗晉升（12.1）','');
   if(s.planes?.length&&s.phase!=='setup')controls+=action('Flight','飛行管制卡','');
   if(s.phase==='setup'&&m.book==='V')controls+=action('Deploy','編組與登場','');
   if(s.series&&m.patrol?.optionalInCampaign&&s.phase==='setup')controls+=action('Skip','略過本排巡邏','');
@@ -227,8 +253,32 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    case 'camApplyAttach':{
     const choices=[...s.company.filter(u=>!u.platoon&&u.art!=='co-hq'&&u.id!=='81mm Sec'&&u.steps>0),...C.attachments(m).filter(u=>!u.vehicle)];
     const selected=[...document.querySelectorAll('.patrol-extra:checked')].map(el=>choices[Number(el.value)]);
-    edit(()=>{s.patrolAttached=selected.map(u=>u.id);s.units=s.units.filter(u=>!choices.some(z=>u.id==='company-'+z.id));
-     const pos=s.units.find(u=>u.side==='friendly')||s.map[0];for(const u of selected)s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,pos.x,pos.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience,skills:[]});});close();break;
+    edit(()=>{s.patrolAttached=selected.map(u=>u.id);(s.patrolAttachedBy??={})[s.patrol]=selected.map(u=>u.id);s.units=s.units.filter(u=>!choices.some(z=>u.id==='company-'+z.id));
+     const pos=s.units.find(u=>u.side==='friendly')||s.map[0];for(const u of selected)s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,pos.x,pos.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience,ammo:u.ammo,skills:structuredClone(u.skills||[])});});close();break;
+   }
+   case 'camFieldPromote':fieldPromote(s);break;
+   case 'camApplyFieldPromote':{
+    const u=s.units.find(x=>x.id===v);
+    if(!u||u.retryPromoted||u.experience==='veteran'||u.katusa)break;
+    const cost=(u.steps||1)*(u.experience==='green'?1:3);
+    const ok=edit(()=>{
+     if(m.mode==='patrol'){
+      const p=[1,2,3].find(k=>s.patrolAttachedBy?.[k]?.includes(u.rosterId)&&((s.patrolHistory?.[k-1]?.xp||0)-((s.patrolSpentBy?.[k])||0))>=cost);
+      if(!p)return false;
+      (s.patrolSpentBy??={})[p]=((s.patrolSpentBy?.[p])||0)+cost;
+     }else{
+      if(S.total(s)-(s.retrySpentXp||0)<cost)return false;
+      s.retrySpentXp=(s.retrySpentXp||0)+cost;
+     }
+     const nextGrade=u.experience==='green'?'line':'veteran';
+     u.experience=nextGrade;u.retryPromoted=true;
+     const meta=s.company?.find(c=>c.id===u.rosterId);
+     if(meta)meta.experience=nextGrade;
+     G.note(s,'依規則 ('+(m.mode==='patrol'?'12.3.1':'3.9 / 12.1')+') 花費 '+cost+' XP 將 '+u.name+' 提升為'+C.gradeNames[nextGrade]+'！');
+     return true;
+    });
+    if(ok)fieldPromote(s);else tell('可用經驗點不足或不符合晉升條件。');
+    break;
    }
    case 'camSettle':settle();break;
    case 'camDeploy':deployment(s);break;

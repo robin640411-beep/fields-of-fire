@@ -465,10 +465,29 @@ const EXACT = {
   '返回接載區': 'Return to PZ',
   '盤旋格': 'Loiter Box',
   '返航格': 'Outbound Box',
-  '接載區（已返航）': 'Pickup Zone (Returned)'
+  '接載區（已返航）': 'Pickup Zone (Returned)',
+  '保留棋桌重試（3.9）': 'Keep Map & Retry Mission (3.9)',
+  '戰役結算與整補（12.2）': 'Campaign Settlement & Reorganization (12.2)',
+  '經驗晉升（12.1）': 'XP Promotions (12.1)',
+  '重試／巡邏間經驗晉升（3.9 / 12.1）': 'Between-Attempt / Patrol XP Promotions (3.9 / 12.1)',
+  '選擇自動滲透目的牌（12.7）': 'Select Auto-Infiltration Destination (12.7)',
+  '要購買的技能（12.7）': 'Select Skill to Purchase (12.7)',
+  '一般主動行動': 'General Initiative',
+  '癱瘓組轉為突擊組': 'Paralyzed → Assault Team',
+  '癱瘓組轉為火力組': 'Paralyzed → Fire Team',
+  '產生小組': 'Create Team',
+  '額外抽卡': 'Extra Card Draw',
+  '自動發現': 'Automatic Spot',
+  '自動掩蔽': 'Automatic Cover',
+  '自動集中射擊': 'Automatic Concentrate Fire',
+  '自動滲透': 'Automatic Infiltration',
+  '自動榴彈': 'Automatic Grenade'
 };
 
 const PATTERNS = [
+  [/^技能：(.+?)（(?:(.+?)・)?(免費|1 點)・12\.7）$/, (_, sk, src, cost) => `Skill: ${EXACT[sk] || sk} (${src ? (translateText(src) + ' · ') : ''}${cost === '免費' ? 'Free' : '1 pt'} · 12.7)`],
+  [/^([A-Z0-9]+)\s+任務間整補（12\.2–12\.7）$/, '$1 Reorganization & Skills (12.2–12.7)'],
+  [/^晉升（(\d+) XP）$/, 'Promote ($1 XP)'],
   [/^剩 (\d+) 張$/, 'Left: $1'],
   [/^第 (\d+) 回合$/, 'Turn $1'],
   [/^第 (\d+) 回合・(.+)$/, (_, n, p) => 'Turn ' + n + ' · ' + translateText(p)],

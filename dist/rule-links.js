@@ -339,8 +339,44 @@ const RULES = {
     body: '兩棲運輸載具（如 LVT）按波次登灘並一律卸下全部乘員（若暫超 16 階須於首次機會移出恢復合法堆疊），亦可後送傷亡；LVT 不可用目視／口頭通信，乘員失去通信且與外界互無視線、不受火力量影響。'
   },
   '12': {
-    title: '12 戰役與任務結算',
-    body: '說明連續戰役的回合時限、勝利條件判定、經驗值（XP）累計、部隊損耗繼承與任務間的連隊重新編組流程。'
+    title: '12.0 戰役遊戲與任務間整補（Campaign Game）',
+    body: '連續戰役串聯任務書全部劇本，追蹤經驗點（12.1）、任務間重組與押俘看守原級歸隊（12.2）、兵力階晉升（12.3，新兵→一般 1 XP、一般→老兵 3 XP）、新兵補充與每滿 4 階傷亡 1 階歸隊老兵（12.4）、花名冊（12.5）、多階經驗綜合表（12.6）、十項購買技能（12.7）與標準／生存者／硬派三種模式（12.8）。'
+  },
+  '12.0': {
+    title: '12.0 戰役遊戲概述',
+    body: '連續戰役將同一本任務書的各場任務串聯，友軍連隊的兵力階損耗、經驗等級、重組與購買技能均會延續至下一場任務。'
+  },
+  '12.1': {
+    title: '12.1 經驗點（Experience Points, XP）',
+    body: '依肅清／確保地形牌、達成主要／次要目標、後送己方傷患（+2 XP／階）與俘獲敵軍（活俘 +2 XP、敵傷亡 +1 XP）取得經驗點。重試任務時同牌不重複計分，但每次嘗試取得的 XP 可於重試設置時花費（3.9）。'
+  },
+  '12.2': {
+    title: '12.2 任務間重組連隊（Reorganization）',
+    body: '火力組面的武器組、觀測員與指揮部恢復回正常面；其餘有限行動小組全部降為新兵（但押送俘虜離場的看守兵力保留原經驗等級歸隊！）。玩家可分遣或編入各階重組連隊，重設所有彈藥與火力任務，惟配屬單位不可用連隊兵力重組。'
+  },
+  '12.3': {
+    title: '12.3 提升經驗與巡邏限制（12.3.1）',
+    body: '任務間或重試間每兵力階最多提升一次：新兵→一般花 1 XP，一般→老兵花 3 XP；由 0 階新重組之指揮部與幕僚鎖定為新兵不得立即晉升。巡邏任務（12.3.1）中，僅執行該次巡邏的排、配屬該排的連屬武器組與隨行幕僚可動用該次巡邏取得的 XP。'
+  },
+  '12.4': {
+    title: '12.4 補充兵與歸隊老兵（Replacements）',
+    body: '僅成功完成任務（或完成三排巡邏）可獲新兵補充；此外剛完成的任務（含所有重試嘗試累計傷亡，不含被俘者與跨任務累計）每滿 4 階傷亡即獲得 1 階傷癒歸隊老兵（餘數捨去）。0 階重組之指揮部與幕僚即使補入老兵亦視為新兵。'
+  },
+  '12.5': {
+    title: '12.5 連隊花名冊（Company Roster）',
+    body: '記錄全連各排、連部幕僚與連屬武器組在每場任務前後的兵力階數、經驗等級、補充與獲得技能。'
+  },
+  '12.6': {
+    title: '12.6 多兵力階單位經驗等級綜合表',
+    body: '混合經驗合併規則：2 階（老+老=老；老+般/新或般+般=般；餘為新）；3 階（3 老或 2 老+1 般=老；2 老+1 新、2 般+任一或 2 新+1 老=般；餘為新）；4 階（≥3 老=老；2 老+任二、≥3 般或 2 般+1 老+1 新=般；≥3 新+任一=新）。'
+  },
+  '12.7': {
+    title: '12.7 購買技能（Skills，每指揮部／幕僚上限 3 項）',
+    body: '排指揮部技能可供該排任一單位使用；連指揮部與連幕僚技能僅限自身使用（任務結束未用即失效）。免費（0 點命令）：一般主動行動（2 XP，+1 主動點）、產生小組（1 XP，3–4 階班拆出 1 階小組）、額外抽卡（1 XP，下次判定 +1 張）；耗 1 點命令：癱瘓組轉突擊組（2 XP）／火力組（1 XP）、自動發現／掩蔽／滲透（各 1 XP）、自動集中射擊＊／自動榴彈＊（各 1 XP，仍抽牌判定致命一擊、卡彈與榴彈反擊）。'
+  },
+  '12.8': {
+    title: '12.8 戰役勝負模式（標準／生存者／硬派）',
+    body: '(1) 標準模式：須在允許重試次數內完成每場非巡邏任務；(2) 生存者模式：追蹤連指揮部是否生還，即使重試耗盡未達成目標仍繼續下一任務（但失敗場次無新兵補充且不得晉升連指揮部）；(3) 硬派模式：同時要求完成每場任務且連指揮部生還（陣亡即戰役結束）。'
   },
   'PC': {
     title: '術語：潛在接敵（PC）',
@@ -434,6 +470,16 @@ const RULES_EN = {
   '11.1.5': { title: '11.1.5 Landing & Departing Under Fire (Hot LZ)', body: 'Upon landing, resolve LZ VOF (10.5.3) then Enemy Reaction AT Fire (10.5.4) BEFORE unloading troops/cargo. Resolve LZ VOF again when departing.' },
   '11.2': { title: '11.2 Pre-Planned Helicopter Assaults (11.2.1–11.2.2)', body: 'Pre-planned waves require no Command Points or colored smoke. Squads may detach 1-step sticks to fit UH-1 (3) / CH-47 (12) bays and set wave departure turns. Departing LZ craft take off first; passengers exceeding 16 ground steps must stay aboard.' },
   '11.3': { title: '11.3 Amphibious Assaults', body: 'Amphibious transports (LVTs) land in planned waves and always unload all passengers (excess over 16 steps must move off at first opportunity); passengers have no LOS, are out of comms, and ignore VOF.' },
+  '12': { title: '12.0 Campaign Game & Reorganization', body: 'Links all missions in a Campaign Book, tracking Experience Points (12.1), inter-mission reorganization & returning POW guards (12.2), step promotions (12.3: Green→Line 1 XP, Line→Veteran 3 XP), replacements & returning Veterans (12.4: 1 Vet per 4 mission casualties), Company Roster (12.5), Multi-Step Experience Table (12.6), 10 purchasable Skills (12.7), and Standard / Survivor / Hardcore modes (12.8).' },
+  '12.0': { title: '12.0 Campaign Game Overview', body: 'Links missions in sequence so unit step losses, experience grades, reorganizations, and purchased skills carry forward across the campaign.' },
+  '12.1': { title: '12.1 Experience Points (XP)', body: 'Earned by clearing/securing cards, completing objectives, evacuating friendly casualties (+2 XP/step), and capturing enemies (+2 XP POW, +1 XP enemy casualty). Cards are never double-scored on retries, and XP earned on failed attempts may be spent during Retry setup (3.9).' },
+  '12.2': { title: '12.2 Reorganizing the Company', body: 'Weapon teams, FOs, and HQs on their Fire Team face flip back to normal; all other Limited Action Teams revert to Green EXCEPT returning Prisoner Guards, which retain their original grade! Reset all ammo and fire missions; non-organic attachments cannot be rebuilt from company steps.' },
+  '12.3': { title: '12.3 Improving Experience & Patrols (12.3.1)', body: 'Each step may promote at most once between missions/retries: Green→Line costs 1 XP, Line→Veteran costs 3 XP. Newly rebuilt 0-step HQs/Staff start Green and cannot promote immediately. In Patrol missions (12.3.1), only the patrolling platoon and attached company weapons/staff that accompanied it may spend its XP.' },
+  '12.4': { title: '12.4 Replacements & Returning Veterans', body: 'Green replacements arrive only after winning a mission (or completing a patrol mission). Every 4 friendly casualties suffered in the just-completed mission (including retries, excluding captured POWs) yields 1 returning Veteran step (rounded down).' },
+  '12.5': { title: '12.5 Company Roster', body: 'Tracks each organic unit\'s steps, experience grade, replacements, and skills across all missions.' },
+  '12.6': { title: '12.6 Experience Levels of Multi-Step Units', body: '2-step: VV=Vet, V+L/G or LL=Line, else Green. 3-step: VVV or VVL=Vet; VVG, LL*, or GGV=Line; else Green. 4-step: ≥3V=Vet; 2V**, ≥3L, or LLVG=Line; ≥3G*=Green.' },
+  '12.7': { title: '12.7 Purchasing Skills (Max 3 per HQ/Staff)', body: 'Platoon HQ skills may be used by any unit in that platoon; CO HQ & Staff skills may only be used by themselves (unused skills expire at mission end). Free (0 cmd pt): General Initiative (2 XP, +1 GI pt), Create Team (1 XP, detach 1-step team from 3–4 step squad), Extra Card Draw (1 XP, +1 card on next check). 1 cmd pt: Paralyzed→Assault (2 XP) / Fire Team (1 XP), Auto Spot / Cover / Infiltrate (1 XP each), Auto Concentrate Fire* / Auto Grenade* (1 XP each; still draw cards for Critical Hit, Jam, and Counterattack).' },
+  '12.8': { title: '12.8 Campaign Victory Modes (Standard / Survivor / Hardcore)', body: '(1) Standard: complete every non-patrol mission within allowed retries; (2) Survivor: campaign continues even after failing all retries as long as CO HQ survives (failed mission grants 0 Green replacements and bars CO HQ promotion); (3) Hardcore: requires both completing every mission and CO HQ survival.' },
   'PC': { title: 'Glossary: Potential Contact (PC)', body: 'Indicates possible hidden enemies on a terrain card. Checked during Mutual Combat by drawing Action Cards.' },
   'NCM': { title: 'Glossary: Net Combat Modifier (NCM)', body: 'Total modifier applied to incoming fire (Terrain Cover + Cover Marker - Exposed -2). Higher values protect the target.' },
   'VOF': { title: 'Glossary: Volume of Fire (VOF)', body: 'Firepower affecting a card: S (Small Arms), A (Automatic), H (Heavy), P (Pinned).' },
