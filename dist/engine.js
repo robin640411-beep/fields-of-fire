@@ -331,8 +331,8 @@ function smokeModAt(s,cell){
  let mod=0;
  for(const m of cell.marks||[]){
   if(/信號|[紅綠黃紫藍橙]色?煙|待發|pending/i.test(m))continue;
-  if(/HC\s*煙/i.test(m))mod=Math.max(mod,2);
-  else if(/煙霧|煙幕|白磷|WP|燃燒殘骸/i.test(m))mod=Math.max(mod,1);
+  if(/HC\s*煙|\+2/.test(m))mod=Math.max(mod,2);
+  else if(/煙霧|煙幕|白磷|WP|CS\s*瓦斯|燃燒殘骸/i.test(m))mod=Math.max(mod,1);
  }
  return mod;
 }
@@ -454,6 +454,32 @@ function pinRecoveryStep(s){
  if(unpinned.length)note(s,'依規則 (3.7.3 壓制恢復步驟) 未受任何火力量或地雷標記影響，自動移除壓制標記：'+unpinned.join('、')+'。');
  return unpinned;
 }
+function processRunnersForOrders(s){
+ // 4.3.2 Runners dispatched in a previous turn deliver activation orders and return to CO HQ box if normal!
+ const remaining=[];
+ const delivered=[],returned=[];
+ for(const u of s.units){
+  const isRun=u.side==='friendly'&&(u.isRunner||/^runner\d*$/i.test(u.id||''));
+  if(!isRun){remaining.push(u);continue;}
+  if(u.casualty){continue;}
+  if(u.pinned||u.namedFireTeam||u.latType){
+   // 4.3.2 Pinned or Fire-Team-face Runner cannot deliver or return yet; stays on map until normal!
+   remaining.push(u);continue;
+  }
+  const target=u.runnerTargetHqId?s.units.find(h=>h.id===u.runnerTargetHqId):s.units.find(h=>h.side==='friendly'&&!h.casualty&&h.id!==u.id&&h.x===u.x&&h.y===u.y&&/HQ|排部|指揮部|副官|士官長/.test((h.name||'')+' '+(h.abbr||'')));
+  if(target&&!target.casualty&&!target.namedFireTeam&&!target.latType&&target.x===u.x&&target.y===u.y){
+   (s.hqActivatedByCo??={})[target.id]=true;
+   delivered.push(target.name+'（'+nameAt(target)+'）');
+  }else{
+   returned.push(u.name);
+  }
+  s.coRunners=Math.min(2,(s.coRunners||0)+1);
+ }
+ s.units=remaining;
+ if(delivered.length||returned.length){
+  note(s,'依規則 (4.3.2 傳令兵啟動)：'+(delivered.length?'傳令兵成功送達命令並啟動 '+delivered.join('、')+'，自動返回連指揮部裝備格':'')+(delivered.length&&returned.length?'；':'')+(returned.length?returned.join('、')+' 因目標不在原處／非指揮面而返回連指揮部裝備格':'')+'（目前連部可用傳令兵：'+(s.coRunners||0)+'）。');
+ }
+}
 function advanceTable(s){
  const m=scenario(s.id);
  if(s.outcome)return false;
@@ -465,7 +491,7 @@ function advanceTable(s){
    refreshEnemyVofAndPdf(s);
    updateActivityLevel(s);
   }
-  s.phase='orders';note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
+  s.phase='orders';processRunnersForOrders(s);note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
  }
  if(s.phase==='cleanup'){
   window.FOF_MARKERS?.cleanup(s);
@@ -518,13 +544,13 @@ function advanceTable(s){
   window.FOF_AT?.resetPhaseFlags?.(s);
   updateActivityLevel(s);
   const prevVis=s.vis;
-  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.pinRecoveredTurn;
+  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.pinRecoveredTurn;delete s.canUrge;
   if(window.FOF_CAMPAIGNS&&!window.FOF_CAMPAIGNS.moon(s)&&!m?.weather)s.vis=window.FOF_CAMPAIGNS.light(s);
   const visNote=s.vis!==prevVis?'；新回合能見度更新為 +'+s.vis+(totalVis(s)>=2?'（受限能見度 9.1）':''):'';
   note(s,'依規則 (3.8 / 8.1 / 8.6.4 / 9.0) 清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」'+visNote+'，進入第 '+s.turn+' 回合。');return true;
  }
  if(s.phase==='orders'){
-  // 9.1(1) & 3.3.1 Enforce Command Point Save Caps when ending Friendly Command Phase
+  // 4.1.3 & 9.1(1) Enforce Command Point Save Caps when ending Friendly Command Phase
   const lim=totalVis(s)>=2;
   const trimmed=[];
   for(const u of s.units.filter(x=>x.side==='friendly'&&!x.casualty)){
@@ -535,7 +561,7 @@ function advanceTable(s){
      s.tracks[u.id]=0;(s.commandAreas??={})[u.id]='done';continue;
     }
     const exp=u.experience==='veteran'?'veteran':u.experience==='green'?'green':'line';
-    const cap=lim?(exp==='veteran'?6:exp==='green'?2:4):(exp==='veteran'?9:exp==='green'?3:5);
+    const cap=lim?(exp==='veteran'?6:exp==='green'?2:4):(exp==='veteran'?9:exp==='green'?3:6);
     if(cur>cap){
      trimmed.push(u.name+' 超額捨棄 '+(cur-cap)+' 點（上限 '+cap+'）');
      s.tracks[u.id]=cap;
@@ -545,7 +571,8 @@ function advanceTable(s){
   }
   s.generalPoints=0;
   s.hqSpentTurn={};
-  if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'3.3.1 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
+  delete s.canUrge;
+  if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'4.1.3 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
  }
  if(s.phase==='vehicles'){
   // 11.1.1 Fuel limit: airborne helicopters in Inbound/LZ/Outbound/Loiter must advance each turn if not already moved!
@@ -559,6 +586,7 @@ function advanceTable(s){
  do{
   idx++;
   s.phase=phases[idx];
+  if(s.phase==='orders')processRunnersForOrders(s);
   if(s.phase==='vehicles'&&window.FOF_AT){
    // 10.4 & 10.5.1 Activate enemy vehicles & unpinned enemy AT units; Attacker goes first!
    for(const eu of s.units.filter(u=>u.side==='enemy'&&!u.casualty)){
@@ -866,5 +894,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
 })();

@@ -195,32 +195,128 @@ const RULES = {
     body: '(1) 結算前次 XP（同牌不重複計分）；(2) 具名火力組翻回正面；(3–4) 以場上小組（皆視同新兵，不含押俘離場者）重組班／指揮部／連屬武器（0 階重組指揮部／幕僚鎖定新兵），剩餘小組轉火力組；(5) 友軍重部署至已控制牌既有掩蔽下；(6–10) 移除傷亡與敵癱瘓／擔架組，保留已發現掩蔽与地雷，敵軍入最佳掩蔽，燃燒殘骸翻一般殘骸，移除壓制／PDF／VOF；(11–14) 清保留命令、補滿彈藥與火力任務（可調整階段線）、回第 1 回合重新開始（不加新 PC，保留未發現狀態）。'
   },
   '4': {
-    title: '§4 指揮、命令點與行動',
-    body: '各級指揮部於友軍命令階段抽取行動牌，讀取鋼盔內數字作為可用命令點，用來下達移動、尋找掩蔽、重整、轉移射擊、施放煙霧等行動；未用完的排部／連部命令點可依經驗等級上限保留至下一回合。'
+    title: '4.0–4.4 指揮與管制總覽（Command & Control）',
+    body: '本遊戲核心機制為各級指揮部取得命令點並花費於四類行動（4.2）：指揮與管制（4.2.1）、移動與滲透（4.2.2）、重整（4.2.3）及戰鬥行動（4.2.4）。發起者須與受令者保持通信（4.3：目視／口令、傳令兵、野戰電話或無線電），並受指揮參考表層級與受壓制／有限行動小組限制（4.2.5）約束。'
+  },
+  '4.0': {
+    title: '4.0 指揮與管制與配屬原則',
+    body: '任務開始時可將單位配屬給特定排指揮部（2.3）；未配屬排指揮部的連隊單位由連指揮部或幕僚下令；有限行動小組不隸屬任何排，可接受任意指揮部或幕僚的命令。'
+  },
+  '4.1': {
+    title: '4.1 命令點與指揮參考表',
+    body: '營指揮部可啟動連指揮部並命令任何單位；連指揮部可啟動連幕僚與所有下屬指揮部，並命令除上級指揮部外任何單位；副官（XO）可命令除上級與連部外任何單位；1st Sgt 可命令除上級、連部與 XO 外任何單位；GySgt 另不可命令 1st Sgt；排／武器／戰車指揮部只能命令自身、本排所屬單位及任何有限行動小組。'
+  },
+  '4.1.1': {
+    title: '4.1.1 己方指揮階段流程',
+    body: '先執行啟動步驟（營部→連部→已啟動排部／幕僚，鋼盔大數字修正後保底 1 點），再執行主動行動步驟（未啟動連部→未啟動排部抽星形小數字最低 0 點→未啟動連幕僚固定 1 點不抽牌→一般主動星形點單排減半捨去且不保留）。'
+  },
+  '4.1.2': {
+    title: '4.1.2 命令抽牌修正（Command Draw Modifiers）',
+    body: '(A) 狀態：受壓制 −1、新兵 −1、老兵 +1、位於掩蔽標記或城鎮建築下 +1；(B) 最強單一火力量：輕兵器 −1、自動武器 −2、重武器／狙擊手（不論目標）／榴彈／來襲砲火／空襲 −3；(C) 目前活動等級為未接敵 +1。連幕僚主動（3.3.2c）與一般主動（3.3.2d）絕不套用修正。'
+  },
+  '4.1.3': {
+    title: '4.1.3 命令花費上限、保留上限與指揮發起限制',
+    body: '單一時段花費上限：日間 6 點、受限能見度 4 點。保留上限：新兵日間 3／受限 2；一般日間 6／受限 4；老兵日間 9／受限 6（營部不保留）。督促（4.2.1b）、重組排／連部（4.2.1d–e）、編成／派遣／解散傳令兵（4.2.1f–h）、指定新戰術管制點（4.2.1l）、嘗試重組班（4.2.3i）及執行 FPF／FPL（4.2.4m），即使在一般主動時段仍須由合格指揮部／幕僚發起。'
+  },
+  '4.1.4': {
+    title: '4.1.4 戰鬥命中對指揮部與幕僚的影響',
+    body: '指揮部或幕僚若轉為擔架組、癱瘓組或傷亡人員，立即失去全部保留命令點；若翻至具名火力組面，保留命令點但在重整翻回正面之前只能命令自己，且不能被上級啟動（僅能走主動行動時段）。傷亡或轉小組的指揮部可在任務中重組，幕僚則不能（6.5.2）。'
+  },
+  '4.2': {
+    title: '4.2 行動選單與 0 張抽牌澄清',
+    body: '除牌內移動（4.2.2f）外，同一單位每時段每種行動最多執行一次。移動與戰鬥嘗試依受令者經驗修正抽牌數，重整嘗試依發起者經驗修正（老兵 +1、新兵 −1）；除發現敵軍（保底 1 張）外，其他嘗試無最低抽牌數，若修正後降至 0 張即不可嘗試該行動！排級行動中各單位依自身經驗分別抽牌。'
+  },
+  '4.2.1': {
+    title: '4.2.1 指揮與管制行動（皆為自動執行）',
+    body: '包含：(a) 啟動下屬指揮部／幕僚；(b) 督促（嘗試失敗後限一次花 1 點再抽 1 張）；(c) 施放信號煙火；(d–e) 重組排／連指揮部；(f–h) 編成／派遣／解散傳令兵（上限 2 枚）；(i) 啟動反戰車與車輛；(j) 切換無線電／電話通信網；(k) 修復同牌切斷電話線；(l) 指定新戰術管制點（CCP／LZ／TRP）。'
+  },
+  '4.2.1b': {
+    title: '4.2.1b 督促（Urge，成本 1 點・自動）',
+    body: '任意指揮部或幕僚可對剛剛嘗試行動失敗且保持通信的單位花費 1 點命令（即使在一般主動時段仍須由指揮部／幕僚發起），每次嘗試失敗後最多宣告一次，額外再抽 1 張行動牌判定是否成功。'
+  },
+  '4.2.2': {
+    title: '4.2.2 移動行動（依受令者經驗修正）',
+    body: '包含：(a) 移至相鄰牌（1 點）；(b) 全排移至相鄰牌（2 點，排指揮部發起）；(c) 嘗試滲透至相鄰牌（1 點，起終點至少一牌有火力量，無三腳架／非 H，成功不暴露，失敗改一般移動暴露）；(d) 嘗試全排滲透（2 點）；(e) 嘗試尋找掩蔽；(f) 牌內移動（進出掩蔽，可多次執行並標暴露）；(g) 嘗試牌內滲透（非城鎮牌）；(h) 拾取、裝卸與登車。'
   },
   '4.2.2a': {
-    title: '§4.2.2a 移至相鄰牌（Move to Adjacent Card）',
-    body: '花費 1 點命令可令單一未受壓制單位移至相鄰（含斜角，視集結區與規則而定）的地形卡。抵達新牌後該單位標記為「暴露（Exposed）」，並失去原本的掩蔽狀態；排部亦可花費 2 點執行全排同步移動。'
+    title: '4.2.2a 移至相鄰牌（成本 1 點）',
+    body: '花費 1 點命令將未暴露單位移至相鄰地形牌並標記暴露；若目的牌有既有掩蔽可置於其下。若從戰壕、掩體或碉堡移入相鄰牌的戰壕、掩體或碉堡（5.1.2），或經城鎮相連建築移動（13.7），或於主要集結區牌間移動（2.5A），皆不標記暴露。'
   },
   '4.2.2e': {
-    title: '§4.2.2e 嘗試尋找掩蔽（成本 1 點）',
-    body: '消耗 1 點命令。由未受壓制且不在掩蔽下的正常狀態單位執行，依所在地形卡的掩蔽抽卡數（老兵 +1、新兵 −1）抽行動卡找「Cover」圖示；成功則放置掩蔽標記並標為暴露，失敗無事發生。'
+    title: '4.2.2e 嘗試尋找掩蔽（成本 1 點）',
+    body: '花費 1 點命令，依地形牌印製的掩蔽抽牌數（受令者老兵 +1、新兵 −1；降至 0 張則不可嘗試）抽行動牌找 Cover 圖示；抽到即置於新掩蔽標記下並標為暴露，失敗無事發生。'
+  },
+  '4.2.3': {
+    title: '4.2.3 重整行動（依發起者經驗修正）',
+    body: '包含：(a) 嘗試移除壓制；(b–d) 癱瘓→擔架→火力→突擊組重整（無火力量時自動成功，有火力量時抽 2±發起者經驗找 Rally）；(e) 突擊組自動轉火力組；(f) 具名火力組翻回正面（無火力量自動）；(g) 3–4 階班或 2 階武器組分離小組；(h) 合併同牌小組補充班兵力；(i) 2–4 個小組嘗試重組班；(j) 翻至具名火力組面。'
   },
   '4.2.3a': {
-    title: '§4.2.3a 嘗試移除受壓制標記（成本 1 點）',
-    body: '消耗 1 點命令。若單位所在卡牌無火力量標記則自動成功移除受壓制；若有火力量標記，則抽 2（± 經驗修正）張行動卡找「Rally」圖示，抽到即成功移除受壓制，否則無事發生。'
+    title: '4.2.3a 嘗試移除壓制標記（成本 1 點）',
+    body: '消耗 1 點命令。受令者所在牌無火力量標記時自動成功移除壓制；若有火力量標記，則抽 2（± 發起者經驗修正）張行動牌找 Rally 圖示。依 4.3.1 例外，未壓制同區域指揮部可用目視／口令向受壓制單位下達此命令及後續督促。'
+  },
+  '4.2.4': {
+    title: '4.2.4 戰鬥行動（依受令者經驗修正）',
+    body: '包含：(a) 嘗試發現敵軍（保底 1 張）；(b–c) 單一／全排集中火力（2 點）；(d, h) 單一／全排榴彈攻擊（2 點）；(e–f) 投擲／安放爆破裝藥；(g) 火焰噴射器攻擊；(i) 呼叫地圖外火力／空襲；(j) 2 階以上迫擊砲地圖內間接火力；(k) 停火（不受指揮鏈限制，傳達同牌全體友軍）；(l) 轉移火力（可對無人牌，不可對未發現敵軍牌）；(m) 連指揮部執行 FPF／FPL。'
+  },
+  '4.2.5': {
+    title: '4.2.5 受壓制與有限行動小組的限制',
+    body: '受壓制狀態優先於小組限制：基本火力量降為受壓制 +2、防禦 NCM +1、不能用目視／口令通信（除移除壓制外），僅能移往集結區或無火力己方佔據牌（須先丟下攜帶物）、尋找掩蔽、牌內移動與嘗試移除壓制，不可執行戰鬥行動。癱瘓組、擔架組與火力組移往鄰牌亦僅限集結區或無火力己方佔據牌；突擊組（一般級）則可自由移往鄰牌與作戰。'
+  },
+  '4.3': {
+    title: '4.3 通信系統總覽（Communications）',
+    body: '發起命令者必須能透過目視／口令（4.3.1）、傳令兵（4.3.2）、野戰電話（4.3.4）或無線電（4.3.5）與受令者通信。各通信器材僅在指定通信網（4.3.3）運作。'
   },
   '4.3.1': {
-    title: '§4.3.1 目視與口令指揮（Visual / Voice Command）',
-    body: '沒有無線電或電話的單位須仰賴目視／口令受令。一般情況下，發令的指揮部與受令單位必須雙方都未受壓制，且位於同一張地形卡的同一區域（同在掩蔽內或同在掩蔽外），方可傳達命令。'
+    title: '4.3.1 目視／口令通信（Visual / Verbal）',
+    body: '雙方都必須未受壓制，且位於同一張牌的同一區域（同在掩蔽標記下、同在掩蔽外，或同城鎮建築區域）才能以目視／口令通信。例外：可用目視／口令向受壓制單位下達「嘗試移除壓制標記」及隨後的「督促」。下達停火或轉移火力後自動傳達同牌全體單位（含受壓制者）。'
+  },
+  '4.3.2': {
+    title: '4.3.2 傳令兵（Runners，上限 2 枚）',
+    body: '連指揮部可花 1 點編成一般級傳令兵置入連部裝備格（4.2.1f），再花 1 點派遣至目標排部／幕僚同牌並標記暴露（4.2.1g）。若傳令兵於戰鬥階段未被命中或壓制，下回合連部時段自動啟動仍在原處且處於指揮面的該下屬，並自動返回連部格。連指揮部傷亡時，裝備格內傳令兵保留給重組後的連指揮部。'
+  },
+  '4.3.3': {
+    title: '4.3.3 五大通信網（Communication Nets）',
+    body: '(1) 連戰術網 CO TAC：以連指揮部為樞紐連接幕僚與各排長（前進觀測員與團幕僚不可使用，電話線不必連集結區）；(2) 營戰術網 BN TAC：連接連部與營部（電話須連集結區，斷訊則連部不被啟動）；(3–5) 砲兵 ARTY FD、迫擊砲 MTR FD、空管 AIR CTL 專用網（電話均須連集結區）。可花 1 點切換同型器材通信網（4.2.1j）。'
   },
   '4.3.4': {
-    title: '§4.3.4 電話線與通訊檢查',
-    body: '集結區牌之間預設具電話連線，並可延伸至第 1 列已架設電話線的地形卡。若因事件或砲火導致線路中斷，受影響的指揮部無法透過電話傳令，須重新檢查無線電、傳令兵或目視通訊鏈。'
+    title: '4.3.4 野戰電話與電話線損害',
+    body: '可跨牌、跨掩蔽區域或對受壓制單位通信；連戰術網須連通連部電話，其他網須連通集結區（集結區內建線路，電話算子本身亦延伸線路）。配有電話線單位離開牌時可免費自動留下電話線。戰鬥階段受來襲砲火／空襲有 1/2（R2=1）機率斷線；牌上有正常敵軍而無正常友軍有 2/3（R3≤2）機率被切斷（可依 4.2.1k 修復）。持有者陣亡時有 1/2 機率摧毀電話，否則遺落原地可拾取。'
+  },
+  '4.3.5': {
+    title: '4.3.5 無線電分級（早期手持／背負車載／先進班用）',
+    body: '(A) 早期手持無線電（如 SCR536）：僅限視線內（視同日間並忽略煙霧），且在掩蔽標記下完全不能運作；(B) 車載／背負 VHF-FM（如 SCR300、PRC25、PRC77）：全地圖內外同網互通；(C) 先進手持班用無線電（ICOM、PRR）：同牌或鄰牌各班可與排指揮部通信；(D) 戰鬥損毀檢定（1/2 摧毀，否則遺落）。'
+  },
+  '4.3.5A': {
+    title: '4.3.5A 早期手持無線電（SCR536）',
+    body: '二戰與韓戰連戰術網使用之早期手持無線電：雙方之間必須具備日間視線（忽略煙霧與夜間修正），且任何一方處於掩蔽標記下時完全無法透過 SCR536 通信（除非另有野戰電話線連通）。'
+  },
+  '4.3.5B': {
+    title: '4.3.5B 車載與背負式無線電（SCR300／PRC25／PRC77）',
+    body: '高功率 VHF-FM 背負式與車載無線電可在全地圖內外（含掩蔽標記下與跨地形阻隔）與同一通信網內的所有同型無線電互通。'
+  },
+  '4.3.5C': {
+    title: '4.3.5C 先進手持班用無線電（ICOM／PRR）',
+    body: '現代任務配發班用個人無線電時，同一排的步兵班位於排指揮部同牌或相鄰牌時（含不同掩蔽區域），可直接透過班用無線電接受該排指揮部命令。'
+  },
+  '4.3.5D': {
+    title: '4.3.5D 無線電戰鬥損毀與遺落拾取',
+    body: '攜帶無線電的單位失去最後一階兵力成為傷亡時，抽 1 張牌看 R2：1 為無線電損毀移除；2 為遺落於該牌（放置「遺落通信機」），同牌未壓制友軍可花 1 點依 4.2.2h 拾取並標記暴露。'
+  },
+  '4.4': {
+    title: '4.4 信號煙火（Pyrotechnics：信號、照明、遮蔽）',
+    body: '煙火皆為一次性裝備（4.2.1c 施放）：空中裝置可置於施放者所在牌或任一相鄰牌；非空中裝置僅能置於施放者所在牌（城鎮戰依 13.9 例外）。'
+  },
+  '4.4.1': {
+    title: '4.4.1 信號裝置與任務信號表',
+    body: '有色信號彈（空中：RSP/GSP/RSC/GSC）全場無視線限制皆可見；有色煙霧（非空中：紅／綠／黃／紫）不影響戰鬥視線，須對該高度具一般視線且月光 +2 夜間不可作信號。可觸發任務紀錄表預設信號行動：停火 CF、跨越階段線 XPL#、移入／滲透主次目標 M2PO/InfAP2PO/M2SO、移向信號 M2S、防禦連部 FPF/FPL、巡邏移入路線點 M2RP#。'
+  },
+  '4.4.2': {
+    title: '4.4.2 照明裝置（手持、迫砲、砲兵與空投）',
+    body: '包含手持照明彈（空中，置於本牌或鄰牌）、砲兵／迫擊砲照明火力任務（7.16.2E）與砲艇機照明（10.8.7），用於夜間任務抵銷黑暗能見度修正（詳見 9.2）。'
   },
   '4.4.3': {
-    title: '§4.4.3 白磷煙霧（WP Smoke）與遮蔽效果',
-    body: '白磷煙霧同時具備殺傷與煙幕雙重效果：先依 §7.17 對承受特殊火力的目標結算 −4 攻擊修正，隨後於該牌留下煙霧標記，對穿過或位於該牌的視線與射擊套用 +1 煙霧保護修正。'
+    title: '4.4.3 遮蔽裝置：HC 煙霧、白磷（WP）與 CS 催淚瓦斯',
+    body: 'HC 與白磷煙霧阻擋全高度跨牌視線，煙霧牌內單位不能向牌外射擊但仍可牌內射擊（5.4）。白磷亦可用榴彈攻擊（4.2.4d）投擲兼具殺傷與遮蔽（成功目標不享煙霧掩蔽）。CS 瓦斯提供 +1 防禦修正並阻擋視線：撤退步驟（3.5.2）中，牌上無防毒面具的正常步兵立即轉為火力組並以 2/3（R3≤2）機率撤往敵視線外／最高掩蔽鄰牌標暴露（未撤退或已暴露者受壓制）；無面具車輛自動受壓制。配 40mm 榴彈發射器之班可免抽牌向鄰牌施放 CS。'
   },
   '5': {
     title: '§5 潛在接敵（PC）與敵軍配置',
@@ -613,10 +709,37 @@ const RULES_EN = {
   '3.7.4': { title: '3.7.4 Combat Effects Step', body: 'All combat effects are simultaneous (do not update PDF/VOF until Cleanup): resolve Flamethrowers (7.14), compute NCM (6.4), draw for HIT/PIN/MISS, draw Experience Hit Effect on HIT (6.4.3), and spend ammo (7.18).' },
   '3.8': { title: '3.8 Cleanup Phase', body: 'Remove Pyrotechnics, Smoke, Illumination, Exposed, Moved/Fired, Concentrate Fire, Booby Traps, Grenade & Grenade Miss (Incoming! stays until 3.7.1); evacuate casualties on evacuation cards (5.1.7); re-aim enemy VOF; remove unresolved Defense PCs; flip Mines to Draw face & remove non-vehicle Sniper VOF; update VOF/PDF & Activity Level and advance Turn.' },
   '3.9': { title: '3.9 Mission Retry (14-Step Procedure)', body: '(1) Tally XP (no double-scoring cards); (2) Flip Named Fire Teams to normal face; (3–4) Rebuild organic units with on-map LATs as Green (0-step rebuilt HQ/Staff locked Green), remaining LATs become Fire Teams; (5) Redeploy friendlies to Secured cards under existing cover; (6–10) Remove casualties & enemy Paralyzed/Litter, keep cover/mines, place enemies under best cover, flip burning wrecks to wrecks, clear Pin/PDF/VOF; (11–14) Clear saved commands, resupply all ammo/fire missions (may adjust Phase Lines), reset Turn to 1 and restart (no new PCs; Unspotted status unchanged).' },
-  '4': { title: '4 Command Points & Orders', body: 'HQs draw an Action Card and read the Helmet number for Command Points to order Movement, Seek Cover, Rally, Shift Fire, and Combat actions.' },
-  '4.2.2a': { title: '4.2.2a Move to Adjacent Card (Cost: 1)', body: 'Spend 1 Command Point to move an unexposed, unpinned unit to an adjacent terrain card. Upon arrival, mark the unit Exposed and remove prior Cover.' },
-  '4.2.2e': { title: '4.2.2e Attempt to Seek Cover (Cost: 1)', body: 'Spend 1 Command Point. Draw Action Cards equal to the card\'s Cover Draw value (+1 Veteran, -1 Green) looking for a Cover icon. On success, place under Cover and mark Exposed.' },
-  '4.2.3a': { title: '4.2.3a Attempt to Remove Pinned (Cost: 1)', body: 'Spend 1 Command Point. Automatic if no VOF marker is on the card; otherwise draw 2 (± Experience) Action Cards looking for a Rally icon.' },
+  '4': { title: '4.0–4.4 Command & Control Overview', body: 'HQs obtain Command Points and spend them on C2 (4.2.1), Movement (4.2.2), Rally (4.2.3), and Combat (4.2.4) actions for units in communications (4.3) within the Command Reference Table hierarchy and Pinned/LAT limits (4.2.5).' },
+  '4.0': { title: '4.0 Command & Control & Task Assignment', body: 'Units may be assigned to Platoon HQs at setup (2.3); unassigned company units are ordered by CO HQ or Staff; Limited Action Teams belong to no platoon and may be ordered by any HQ or Staff.' },
+  '4.1': { title: '4.1 Command Points & Command Reference Table', body: 'Bn HQ activates CO HQ & orders any unit; CO HQ activates Staff & subordinate HQs & orders any unit except Superior HQ; XO orders any unit except Superior/CO HQ; 1st Sgt excludes XO; GySgt excludes 1st Sgt; Plt/Section/Tank HQs order themselves, their own platoon, and any LAT.' },
+  '4.1.1': { title: '4.1.1 Friendly Command Phase Procedure', body: 'Run Activation Step (Bn HQ → CO HQ → Activated Plt HQs/Staff, Helmet number min 1) then Initiative Step (Unactivated CO HQ → Unactivated Plt HQs Star min 0 → Unactivated Staff fixed 1 pt no draw → General Initiative Star halved rounded down in single-platoon, never saved).' },
+  '4.1.2': { title: '4.1.2 Command Draw Modifiers', body: '(A) Status: Pinned −1, Green −1, Veteran +1, under Cover/Building +1; (B) Single strongest VOF: Small Arms −1, Automatic −2, Heavy/Sniper/Grenade/Incoming/Air Strike −3; (C) Activity Level No Contact +1. Never applied to Staff Initiative (3.3.2c) or General Initiative (3.3.2d).' },
+  '4.1.3': { title: '4.1.3 Spend Caps, Save Caps & HQ-Initiated Actions', body: 'Spend cap per impulse: 6 Daylight / 4 Limited Vis. Save caps: Green 3 (2 LimVis), Line 6 (4 LimVis), Veteran 9 (6 LimVis); Bn HQ never saves. Urge (4.2.1b), Reconstitute Plt/CO HQ (4.2.1d–e), Create/Dispatch/Disband Runner (4.2.1f–h), Designate TCM (4.2.1l), Reconstitute Squad (4.2.3i), and FPF/FPL (4.2.4m) always require an HQ/Staff initiator even in General Initiative.' },
+  '4.1.4': { title: '4.1.4 Combat Hit Effects on HQs & Staff', body: 'HQs/Staff converted to Litter, Paralyzed, or Casualties lose all saved Command Points. If flipped to Named Fire Team face, they keep saved points, can only order themselves until rallied, and cannot be activated (Initiative only). Lost HQs may be reconstituted; Staff may not (6.5.2).' },
+  '4.2': { title: '4.2 Action Menu & Zero-Draw Clarification', body: 'Except Intra-Card Move (4.2.2f), a unit performs each action at most once per impulse. Move/Combat attempts use receiver experience; Rally attempts use initiator experience (+1 Vet, −1 Green). Except Spotting (min 1), attempts have no minimum draw—if reduced to 0 cards, the attempt cannot be made!' },
+  '4.2.1': { title: '4.2.1 Command & Control Actions (Automatic)', body: 'Includes (a) Activate Subordinate HQ/Staff, (b) Urge (1 pt after failed attempt for +1 card, max once), (c) Discharge Pyrotechnics, (d–e) Reconstitute Plt/CO HQ, (f–h) Create/Dispatch/Disband Runner (max 2), (i) Activate AT/Vehicle, (j) Switch Comms Net, (k) Repair Cut Phone Wire, and (l) Designate New TCM (CCP/LZ/TRP).' },
+  '4.2.1b': { title: '4.2.1b Urge (Cost: 1, Automatic)', body: 'Immediately after a failed attempt, any HQ/Staff in comms may spend 1 Command Point (at most once per failed attempt) to draw 1 additional Action Card.' },
+  '4.2.2': { title: '4.2.2 Movement Actions (Receiver Experience)', body: 'Includes (a) Move (1 pt), (b) Platoon Move (2 pts), (c) Infiltrate (1 pt, non-tripod/non-H, start or dest under VOF, unexposed on success or normal Exposed move on failure), (d) Platoon Infiltrate (2 pts), (e) Seek Cover, (f) Intra-Card Move (repeatable, marks Exposed), (g) Intra-Card Infiltrate (non-urban), and (h) Pick Up / Load / Embark.' },
+  '4.2.2a': { title: '4.2.2a Move to Adjacent Card (Cost: 1)', body: 'Move an unexposed unit to an adjacent card and mark Exposed (may enter existing Cover). Moving between Trenches/Bunkers/Pillboxes (5.1.2), Connected Buildings (13.7), or Primary Staging cards (2.5A) does not mark Exposed.' },
+  '4.2.2e': { title: '4.2.2e Attempt to Seek Cover (Cost: 1)', body: 'Draw Action Cards equal to Cover Draw value (+1 Vet, −1 Green; 0 cannot attempt) for a Cover icon. Success places unit under Cover and marks Exposed.' },
+  '4.2.3': { title: '4.2.3 Rally Actions (Initiator Experience)', body: 'Includes (a) Remove Pin, (b–d) Paralyzed→Litter→Fire→Assault Team (auto if no VOF, else 2±Initiator Exp for Rally), (e) Assault→Fire Team (auto), (f) Flip Named Fire Team to normal face, (g) Detach Team, (h) Absorb Team into Squad, (i) Reconstitute Squad (2–4 teams), and (j) Flip to Named Fire Team face.' },
+  '4.2.3a': { title: '4.2.3a Attempt to Remove Pin (Cost: 1)', body: 'Automatic if no VOF on card; otherwise draw 2 (± Initiator Exp) cards for Rally. Unpinned HQs in the same location may use Visual/Verbal comms to issue Remove Pin and Urge to a Pinned unit (4.3.1).' },
+  '4.2.4': { title: '4.2.4 Combat Actions (Receiver Experience)', body: 'Includes (a) Spot (min 1 card), (b–c) Unit/Platoon Concentrate Fire, (d, h) Unit/Platoon Grenade, (e–f) Throw/Place Demo Charge, (g) Flamethrower, (i) Call Off-Map Fire/Air, (j) On-Map 2+ Step Mortar Indirect Fire, (k) Cease Fire (ignores chain, relayed to card), (l) Shift Fire (not vs Unspotted), and (m) CO HQ FPF/FPL.' },
+  '4.2.5': { title: '4.2.5 Pinned & Limited Action Team Restrictions', body: 'Pinned overrides LAT rules: basic VOF drops to Pinned (+2), +1 defense NCM, no Visual/Verbal comms (except Remove Pin), no combat actions, and Move only to Staging or VOF-free friendly card (dropping carried items), plus Seek Cover & Intra-Card Move. Paralyzed, Litter, and Fire Teams likewise move only to Staging or VOF-free friendly cards.' },
+  '4.3': { title: '4.3 Communications Overview', body: 'Commanders require Visual/Verbal (4.3.1), Runners (4.3.2), Field Telephones (4.3.4), or Radios (4.3.5) on matching nets (4.3.3) to order receivers.' },
+  '4.3.1': { title: '4.3.1 Visual / Verbal Communication', body: 'Both units must be unpinned and in the same location on the same card (both under Cover, both outside Cover, or same urban building sector). Exception: Remove Pin (4.2.3a) & Urge. Cease/Shift Fire relays to all same-card friendly units including Pinned.' },
+  '4.3.2': { title: '4.3.2 Runners (Max 2 in Play)', body: 'CO HQ spends 1 pt to create a Line Runner in CO HQ box (4.2.1f) and 1 pt to dispatch it Exposed to a subordinate HQ/Staff card (4.2.1g). If unhit/unpinned in Combat, it activates that subordinate next turn and returns to CO HQ box.' },
+  '4.3.3': { title: '4.3.3 Communication Nets', body: '(1) CO TAC (hub at CO HQ; FOs & Regt Staff excluded; phone wire need not reach Staging); (2) BN TAC (CO HQ ↔ Bn HQ; wire must reach Staging); (3–5) ARTY FD, MTR FD, AIR CTL (wire must reach Staging). Spend 1 pt to switch nets with same-model gear (4.2.1j).' },
+  '4.3.4': { title: '4.3.4 Field Telephones & Wire Damage', body: 'Connects across cards, cover locations, or Pinned units via unbroken wire/phones/Staging; wire carriers auto-drop wire on exit. Incoming/Air Strike cuts wire on 1/2 (R2=1); uncontested normal enemy cuts wire on 2/3 (R3≤2); repair costs 1 pt (4.2.1k).' },
+  '4.3.5': { title: '4.3.5 Radios (SCR536, VHF-FM Backpack, Squad Radios)', body: '(A) Early hand-held (SCR536): daylight LOS ignoring smoke, inoperable under Cover; (B) Vehicle/Backpack VHF-FM (SCR300, PRC25/77): map-wide on net; (C) Modern squad radios (ICOM/PRR): same/adjacent card to Plt HQ; (D) Combat loss check (1/2 destroyed, else dropped).' },
+  '4.3.5A': { title: '4.3.5A Early Hand-Held Radios (SCR536)', body: 'Requires daylight Line of Sight (ignoring smoke and darkness) between sender and receiver, and cannot operate at all while either unit is under a Cover marker.' },
+  '4.3.5B': { title: '4.3.5B Vehicle & Backpack Radios (SCR300 / PRC25 / PRC77)', body: 'Communicates across the entire map and off-map (including under Cover) with any other radio tuned to the same communication net.' },
+  '4.3.5C': { title: '4.3.5C Advanced Hand-Held Squad Radios (ICOM / PRR)', body: 'Allows squads on the same or an adjacent card (regardless of Cover location) to communicate directly with their Platoon HQ.' },
+  '4.3.5D': { title: '4.3.5D Radio Combat Damage & Recovery', body: 'When a radio-carrying unit loses its last step, draw R2: on 1 the radio is destroyed; on 2 it drops on the card and can be picked up for 1 Command Point (4.2.2h, marking Exposed).' },
+  '4.4': { title: '4.4 Pyrotechnics (Signaling, Illumination, Screening)', body: 'One-use devices discharged for 1 pt (4.2.1c): aerial devices on firer\'s card or adjacent card; non-aerial on firer\'s card only (urban exceptions in 13.9).' },
+  '4.4.1': { title: '4.4.1 Signaling Devices & Signal Tables', body: 'Aerial star clusters/parachutes are visible map-wide; non-aerial colored smoke requires LOS to its elevation and cannot signal at Night (Moon +2). Triggers pre-set mission directives: CF, XPL#, M2PO/InfAP2PO, M2SO, M2S, CO-only FPF/FPL, or Patrol M2RP#.' },
+  '4.4.2': { title: '4.4.2 Illumination Devices', body: 'Hand-held flares (aerial, same/adjacent card), Artillery/Mortar Illumination missions (7.16.2E), and Gunship flares (10.8.7) offset Night visibility modifiers (9.2).' },
+  '4.4.3': { title: '4.4.3 Screening: HC Smoke, WP & CS Tear Gas', body: 'HC & WP smoke block LOS at all elevations; units inside cannot fire out of the card but may fire within it (5.4). CS Gas (+1 defense, blocks LOS): in Retreat Step (3.5.2), unprotected normal infantry convert to Fire Teams and retreat on 2/3 (R3≤2) Exposed (else Pinned); unprotected vehicles auto-Pin. 40mm GL squads project CS to adjacent cards.' },
   '5': { title: '5 Potential Contacts (PC)', body: 'When friendly units occupy a card with a PC marker (A/B/C), draw Action Cards during Mutual Combat based on Activity Level to check for enemy contact.' },
   '6': { title: '6 Fire & Combat', body: 'Units with LOS to spotted enemies establish PDF and VOF (S/A/H) and resolve fire simultaneously using NCM (6.4). MISS unpins pinned targets (6.4.2A); HIT draws a second card for Experience Hit Effect (6.4.3).' },
   '7': { title: '7.0 Weapons & Fire Support', body: 'Covers Small Arms (7.1), Tripod MGs (7.2), Mortar Direct/Indirect Fire (7.3), Rockets/RCLs (7.4), Mines (7.9), Grenades & Free Counterattack (7.10), Concentrate Fire (7.11), Jams (7.12), Demo Charges (7.13), Flamethrowers (7.14), Snipers (7.15), Indirect Fire Missions & Short Rounds (7.16), and Ammunition (7.18).' },
@@ -733,13 +856,13 @@ function showRule(ref) {
 }
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION']);
-const RULE_RE = /§\d+(?:\.\d+)*[a-zA-Z]?(?:[–-]\d+(?:\.\d+)*)?/g;
+const RULE_RE = /§\d+(?:\.\d+)*[a-zA-Z]?(?:[–-]\d+(?:\.\d+)*)?|(?<=[(\uff08])\d+\.\d+(?:\.\d+)*[a-zA-Z]?(?=[)\uff09])/g;
 
 function linkifyNode(root) {
   if (!root || (root.nodeType === 1 && (SKIP_TAGS.has(root.tagName) || root.id === 'ruleDialog'))) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
-      if (!node.nodeValue || !node.nodeValue.includes('§')) return NodeFilter.FILTER_REJECT;
+      if (!node.nodeValue || (!node.nodeValue.includes('§') && !/[(\uff08]\d+\.\d+/.test(node.nodeValue))) return NodeFilter.FILTER_REJECT;
       const p = node.parentElement;
       if (!p || SKIP_TAGS.has(p.tagName) || p.closest('#ruleDialog,.rule-ref')) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
@@ -810,4 +933,5 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   fullObserver.observe(document.body, { childList: true, subtree: true });
 });
+window.FOF_RULE_LINKS = { lookupRule, showRule };
 })();

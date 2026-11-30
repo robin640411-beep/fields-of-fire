@@ -549,7 +549,24 @@ const EXACT = {
   '抽取一般主動點（單排任務將自動折半無條件捨去・3.3.2d）（3.3.2d）': 'Draw General Initiative (Halved in Single-Platoon · 3.3.2d)',
   '詳細回合流程表（3.0–3.9）': 'Detailed Sequence of Play (3.0–3.9)',
   '查看行動牌組五區指南（2.8）': 'View 5-Zone Action Card Guide (2.8)',
-  '確認調整階段線（3.9）': 'Confirm Phase Line Update (3.9)'
+  '確認調整階段線（3.9）': 'Confirm Phase Line Update (3.9)',
+  '全排移至鄰牌（2 點・4.2.2b）': 'Platoon Move to Adjacent Card (2 pts · 4.2.2b)',
+  '嘗試全排滲透鄰牌（2 點・4.2.2d）': 'Attempt Platoon Infiltrate (2 pts · 4.2.2d)',
+  '進入既有掩蔽（牌內移動・1 點・4.2.2f）': 'Enter Cover (Intra-Card Move · 1 pt · 4.2.2f)',
+  '離開掩蔽（牌內移動・1 點・4.2.2f）': 'Exit Cover (Intra-Card Move · 1 pt · 4.2.2f)',
+  '拾取遺落通信機（1 點・4.2.2h）': 'Pick Up Dropped Radio/Phone (1 pt · 4.2.2h)',
+  '編成傳令兵（減 1 階入連部格・1 點・4.2.1f）': 'Create Runner (−1 Step to CO Box · 1 pt · 4.2.1f)',
+  '修復切斷的電話線（1 點・4.2.1k）': 'Repair Cut Phone Wire (1 pt · 4.2.1k)',
+  '切換備用通信網恢復通訊（1 點・4.2.1j）': 'Switch Spare Comms Net (1 pt · 4.2.1j)',
+  '指定傷亡收集點 CCP（1 點・4.2.1l）': 'Designate Casualty Collection Point CCP (1 pt · 4.2.1l)',
+  '指定登錄目標 TRP（1 點・4.2.1l）': 'Designate Target Reference Point TRP (1 pt · 4.2.1l)',
+  '執行最後防護射擊／射線 FPF/FPL（1 點・4.2.4m）': 'Execute FPF / FPL (1 pt · 4.2.4m)',
+  '轉移火力方向（1 點・4.2.4l）': 'Shift Fire (1 pt · 4.2.4l)',
+  '停火重接戰（1 點・4.2.4k）': 'Cease Fire & Re-Engage (1 pt · 4.2.4k)',
+  '嘗試全排集中火力（2 點・4.2.4c）': 'Attempt Platoon Concentrate Fire (2 pts · 4.2.4c)',
+  '嘗試全排榴彈攻擊（2 點・4.2.4h）': 'Attempt Platoon Grenade Attack (2 pts · 4.2.4h)',
+  '施放煙霧／白磷／CS 遮蔽（1 點・4.4.3）': 'Deploy Smoke / WP / CS Screen (1 pt · 4.4.3)',
+  '戰地重組陣亡指揮部（1 點・自動・4.2.1d–e / 6.5.2）': 'Reconstitute Lost HQ (1 pt · Auto · 4.2.1d–e / 6.5.2)'
 };
 
 const PATTERNS = [
