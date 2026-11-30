@@ -253,7 +253,7 @@
     const chain=strength[face];
     if(chain&&n>0&&chain[n])face=chain[n];
     const emptyFlips=/^(at[23]?|usmtr[123]|kr-baz-[123]|kr-rcl(?:57|75)-[123]|us-vn-(60tm|81tm-[12]))$/;
-    if(u.ammo===0&&emptyFlips.test(face))face=namedFire[face];
+    if((u.namedFireTeam||u.ammo===0&&emptyFlips.test(face))&&namedFire[face])face=namedFire[face];
     return sources[face]?face:undefined;
   }
   function options(s,u,normal) {

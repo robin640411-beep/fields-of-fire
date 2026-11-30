@@ -499,7 +499,32 @@ const EXACT = {
   '火焰噴射器攻堅建築（1 點・13.1 / 7.14）': 'Flamethrower vs Building (1 pt · 13.1 / 7.14)',
   '車輛繞行相鄰街道（13.2.2）': 'Vehicle Move to Adjacent Street (13.2.2)',
   '車輛牌內街道移動（13.2.2）': 'Vehicle Intra-Card Street Move (13.2.2)',
-  '啟用城鎮街廓區域（13.1）': 'Enable Urban Block Sectors (13.1)'
+  '啟用城鎮街廓區域（13.1）': 'Enable Urban Block Sectors (13.1)',
+  '翻至具名火力組面（1 點・自動・1.2.3 / 4.2.3j）': 'Flip to Named Fire Team Face (1 pt · Auto · 1.2.3 / 4.2.3j)',
+  '重整翻回正常面（1 點・1.2.3 / 4.2.3f）': 'Rally Back to Normal Face (1 pt · 1.2.3 / 4.2.3f)',
+  '重整轉為擔架組（1 點・1.2.6 / 4.2.3b）': 'Rally: Paralyzed → Litter Team (1 pt · 1.2.6 / 4.2.3b)',
+  '重整轉為火力組（1 點・1.2.6 / 4.2.3c）': 'Rally: Litter → Fire Team (1 pt · 1.2.6 / 4.2.3c)',
+  '重整轉為突擊組（1 點・1.2.6 / 4.2.3d）': 'Rally: Fire → Assault Team (1 pt · 1.2.6 / 4.2.3d)',
+  '轉換為火力組（1 點・自動・1.2.6 / 4.2.3e）': 'Convert: Assault → Fire Team (1 pt · Auto · 1.2.6 / 4.2.3e)',
+  '分離 1 階小組（1 點・自動・1.2.6 / 4.2.3g）': 'Detach 1-Step Team (1 pt · Auto · 1.2.6 / 4.2.3g)',
+  '補充班兵力（合併同牌小組・1 點・1.2.6 / 4.2.3h）': 'Absorb Team into Squad (1 pt · Auto · 1.2.6 / 4.2.3h)',
+  '嘗試重組班（合併同牌小組・1 點・1.2.6 / 4.2.3i）': 'Attempt Reconstitute Squad (1 pt · 1.2.6 / 4.2.3i)',
+  '戰地重組陣亡指揮部（1 點・自動・1.2.6 / 6.5.2）': 'Field-Reconstitute Lost HQ (1 pt · Auto · 1.2.6 / 6.5.2)',
+  '隨機數字產生器 R#（1.2.7）': 'Random Number Generator R# (1.2.7)',
+  '抽取隨機數字 R#（讀 R2–R12・1.2.7）': 'Draw Random Number R# (Read R2–R12 · 1.2.7)',
+  '再抽一張 R#（1.2.7）': 'Draw Another R# (1.2.7)',
+  '指揮展示板置放格（1.2.5C）': 'Command Display Holding Boxes (1.2.5C)',
+  '俘虜格（1.2.5C）': 'POW Box (1.2.5C)',
+  '傷亡格（1.2.5C）': 'Casualties Box (1.2.5C)',
+  '牌面狀態': 'Card Status',
+  '無人牌（1.2.6）': 'Unoccupied (1.2.6)',
+  '已肅清牌（無人・1.2.6）': 'Cleared (Unoccupied · 1.2.6)',
+  '已控制牌（己方佔據＋已肅清・1.2.6）': 'Secured (Friendly Occupied + Cleared · 1.2.6)',
+  '有人牌：己方佔據（1.2.6）': 'Occupied: Friendly (1.2.6)',
+  '有人牌：敵方佔據（1.2.6）': 'Occupied: Enemy (1.2.6)',
+  '有人牌：雙方共同佔據（1.2.6）': 'Occupied: Contested (1.2.6)',
+  '集結區（無堆疊上限・1.2.6）': 'Staging Area (Unlimited Stacking · 1.2.6)',
+  '正面為指揮／觀測／傳令正常面，無火力量與射程（1.2.3B/C/I）；須先「翻至具名火力組面（4.2.3j）」才可投射基本火力或集中火力。': 'Normal HQ / FO / Runner face has no printed VOF or Range (1.2.3B/C/I) — flip to Named Fire Team face (4.2.3j) first to project basic VOF or Concentrate Fire.'
 };
 
 const PATTERNS = [

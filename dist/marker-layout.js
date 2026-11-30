@@ -68,9 +68,10 @@ function shelters(s,c){
  return result;
 }
 function occupancyError(art,units){
-  if(new Set(units.map(u=>u.side)).size>1)return '同一處掩蔽只能容納同一方的單位。';
+  const live=units.filter(u=>!u.casualty&&u.side!=='marker');
+  if(new Set(live.map(u=>u.side)).size>1)return '同一處掩蔽只能容納同一方的單位。';
   const limit={bunker:4,pillbox:2,'deep-bunker':3,tower:1}[art];
-  return limit&&units.reduce((n,u)=>n+(u.casualty?0:u.steps||0),0)>limit?'這處掩蔽的上限是 '+limit+' 階。':'';
+  return limit&&live.reduce((n,u)=>n+(u.steps||0),0)>limit?'這處掩蔽的上限是 '+limit+' 階。':'';
 }
 function leave(s,u){
  const cell=FOF.at(s,u);

@@ -2,6 +2,54 @@
 'use strict';
 
 const RULES = {
+  '1': {
+    title: '1.0–1.2.7 簡介、基本概念、配件、術語與隨機數',
+    body: '定義連級戰術單人兵棋核心架構（1.0–1.1）、地形牌 16 階步兵容量（1.2.1）、51 張行動牌組（1.2.2）、單位算子正反面與具名火力組／有限行動小組／傷亡豁免（1.2.3）、各類標記（1.2.4）、指揮展示板置放格（1.2.5）、轉換／重組與無人／有人／已肅清／已控制牌定義（1.2.6），以及行動牌底部 R# 隨機數字產生器（1.2.7）。'
+  },
+  '1.0': {
+    title: '1.0 簡介與規模',
+    body: '單人連級戰術遊戲：玩家指揮一個步兵連在二戰、韓戰或越戰執行歷史戰役或獨立任務；每張地形牌約 50–100 公尺，每回合數分鐘。'
+  },
+  '1.1': {
+    title: '1.1 遊戲概念與基本設計（1.1.1）',
+    body: '核心聚焦指揮與管制（C2）、射擊壓制與機動，以及行動牌取代骰子的不確定性：敵軍位置以潛在接敵（PC）標記呈現，直至接觸結算才揭曉真實兵力。'
+  },
+  '1.2.1': {
+    title: '1.2.1 地形牌與 16 階步兵容量',
+    body: '地形牌構成任務地圖，標示掩蔽與隱蔽修正、來襲修正、掩蔽潛力與八向視線（LOS）邊界；每張地形牌最多容納 16 個非傷亡步兵兵力階（集結區無上限）。'
+  },
+  '1.2.2': {
+    title: '1.2.2 行動牌組（50 張行動牌＋1 張重洗牌）',
+    body: '用於產生指揮點數、行動嘗試圖示（掩蔽、重整、接敵、準星、滲透、榴彈、爆炸、HQ）、戰鬥判定、命中效果與底部 R2–R12 隨機數字；抽到重洗牌時完成當次抽牌後重洗全副牌。'
+  },
+  '1.2.3': {
+    title: '1.2.3 單位算子、具名火力組與兵力階',
+    body: '指揮部（1.2.3B）、前進觀測員（1.2.3C）與傳令兵（1.2.3I）正面無火力量與射程，須翻至反面「具名火力組（Named Fire Team）」才可投射基本火力或集中火力（4.2.3j），並可重整翻回正面（4.2.3f）。'
+  },
+  '1.2.3F': {
+    title: '1.2.3F 有限行動小組（LAT）',
+    body: '含癱瘓組、擔架組、通用／具名火力組（均為新兵）與突擊組（一般）；除突擊組外，移至鄰牌僅能前往集結區或己方佔據且無火力量之牌（4.2.5），且可接受任意排指揮部下令（4.1）。'
+  },
+  '1.2.3G': {
+    title: '1.2.3G 傷亡人員不計入堆疊與牌狀態',
+    body: '傷亡人員代表 1–3 階陣亡或重傷士兵，等待後送或被俘；傷亡人員不屬於單位，不計入地形牌 16 階或掩蔽容量上限，判定無人牌與已肅清牌時亦完全忽略。'
+  },
+  '1.2.4': {
+    title: '1.2.4 遊戲標記',
+    body: '包含潛在接敵（PC A/B/C）、主要射向（PDF）、火力量（VOF S/A/H/P 及來襲）、掩蔽與野戰工事、狀態（受壓制、暴露、未發現）、彈藥與直升機／車輛狀態標記。'
+  },
+  '1.2.5': {
+    title: '1.2.5 指揮展示板與置放格（1.2.5C）',
+    body: '記錄回合、階段與各指揮部可用／保留命令點，並設有裝備格、俘虜格（含看守兵力）與傷亡／後送置放格。'
+  },
+  '1.2.6': {
+    title: '1.2.6 術語表：轉換、重組與卡牌狀態',
+    body: '「轉換」將算子換為有限行動小組（4.2.3b–e）；「重組」將小組或單位重新組合成已移出遊戲之班或指揮部（4.2.3i / 6.5.2）。卡牌狀態分為：無人牌（無存活單位且無 PC）、有人牌、已肅清牌（曾有 PC，現無 PC 且無存活敵軍，忽略傷亡與 VOF）與已控制牌（已肅清且有存活友軍佔據）。'
+  },
+  '1.2.7': {
+    title: '1.2.7 隨機數字產生器（R#）',
+    body: '需要 1 至 N 的隨機數或於同等優先選項間抉擇時，抽 1 張行動牌查看底部隨機數字列對應欄位（R2–R12）讀取結果。'
+  },
   '2': {
     title: '§2 遊戲配件與地形卡',
     body: '說明地形卡、行動牌組、單位算子與各類標記的基本讀法。地形卡標示基本掩蔽與隱蔽修正、來襲修正、掩蔽潛力、尋找掩蔽張數以及八個方向的視線（LOS）邊界。'
@@ -441,6 +489,18 @@ const RULES = {
 };
 
 const RULES_EN = {
+  '1': { title: '1.0–1.2.7 Introduction, Concepts, Components, Glossary & R#', body: 'Defines company-level solitaire C2 design (1.0–1.1), 16-step terrain stacking cap (1.2.1), 51-card Action Deck (1.2.2), unit counter faces & Named Fire Teams / LATs / Casualty exemption (1.2.3), markers (1.2.4), Command Display holding boxes (1.2.5), Convert / Reconstitute & Unoccupied / Occupied / Cleared / Secured card states (1.2.6), and the R# random number bar (1.2.7).' },
+  '1.0': { title: '1.0 Introduction & Scale', body: 'Solitaire company-level tactical game across WWII, Korea, and Vietnam; each terrain card spans roughly 50–100m and each turn represents a few minutes.' },
+  '1.1': { title: '1.1 Game Concepts & Design (1.1.1)', body: 'Centers on Command & Control (C2), fire and maneuver, and card-driven fog of war where enemy positions remain Potential Contact (PC) markers until resolved.' },
+  '1.2.1': { title: '1.2.1 Terrain Cards & 16-Step Cap', body: 'Terrain cards form the map with cover/concealment, incoming modifiers, cover potential, and 8-direction LOS borders; each terrain card holds at most 16 non-casualty infantry steps (Staging Area is unlimited).' },
+  '1.2.2': { title: '1.2.2 Action Deck (50 Cards + 1 Reshuffle)', body: 'Generates Command Points, action icons, combat results, hit effects, and R2–R12 random numbers; drawing the Reshuffle card reshuffles the full deck after completing the current draw.' },
+  '1.2.3': { title: '1.2.3 Unit Counters & Named Fire Team Reverse Face', body: 'HQs (1.2.3B), Forward Observers (1.2.3C), and Runners (1.2.3I) have no printed VOF or Range on their normal front face—they must flip to their Named Fire Team reverse face (4.2.3j) to project basic VOF or Concentrate Fire, and can rally back to normal face (4.2.3f).' },
+  '1.2.3F': { title: '1.2.3F Limited Action Teams (LATs)', body: 'Includes Paralyzed, Litter, Generic/Named Fire Teams (Green) and Assault Teams (Line). Except Assault Teams, inter-card moves are restricted to the Staging Area or friendly-occupied cards free of VOF (4.2.5); any Platoon HQ may command LATs (4.1).' },
+  '1.2.3G': { title: '1.2.3G Casualties Exempt from Stacking & Card Status', body: 'Casualty counters represent 1–3 incapacitated steps awaiting evacuation or capture; they are not units, do not count against the 16-step card cap or cover capacity, and are ignored when determining Unoccupied or Cleared status.' },
+  '1.2.4': { title: '1.2.4 Game Markers', body: 'Covers Potential Contacts (PC A/B/C), Primary Direction of Fire (PDF), Volume of Fire (VOF S/A/H/P & Incoming), Cover/Fortifications, Status (Pinned, Exposed, Unspotted), Ammo, and Vehicle/Helicopter markers.' },
+  '1.2.5': { title: '1.2.5 Command Display & Holding Boxes (1.2.5C)', body: 'Tracks turns, phases, and HQ Available/Saved Command Points, with holding boxes for equipment, Prisoners of War (and guards), and Casualties/Evacuation.' },
+  '1.2.6': { title: '1.2.6 Glossary: Convert, Reconstitute & Card States', body: 'Convert swaps a unit to a LAT (4.2.3b–e); Reconstitute merges LATs or steps back into an eliminated squad or HQ (4.2.3i / 6.5.2). Card states: Unoccupied (no living units and no PC), Occupied, Cleared (started with PC, now no PC and no living enemies, ignoring casualties & VOF), and Secured (Cleared + occupied by friendly unit).' },
+  '1.2.7': { title: '1.2.7 Random Number Generator (R#)', body: 'To pick a random number from 1 to N or break equal-priority ties, draw 1 Action Card and read column N (R2–R12) along the bottom Random Number bar.' },
   '2': { title: '2 Components & Terrain Cards', body: 'Terrain cards display base Cover/Concealment modifiers, Incoming modifiers, Cover Potential, Cover Draw count, and 8-direction Line of Sight (LOS) borders.' },
   '2–6': { title: '2–6 Core Rules Overview', body: 'Covers Fields of Fire Deluxe 3rd Edition core flow: (2) Components & Terrain, (3) Sequence of Play, (4) Command & Orders, (5) Potential Contacts, and (6) Fire & Combat.' },
   '3': { title: '3 Sequence of Play', body: 'Each turn proceeds in order: 3.1 Friendly HQ Events → 3.3 Friendly Command (Activations then Initiative) → 3.4 Enemy Activity → 3.5 Mutual Captures & Retreats → 3.6 AT Combat & Vehicle Movement → 3.7 Mutual Combat → 3.8 Cleanup.' },

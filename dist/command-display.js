@@ -169,7 +169,11 @@ function create({state,esc,button,edit}){
    const face=m.id==='general'||m.id==='shared'?'':m.face==='commands'?'可用命令面':'啟動完成面';
    return '<li><strong>'+esc(m.label)+'</strong><span>'+esc(points)+'</span>'+(face?'<small>'+face+'</small>':'')+'</li>';
   }).join('');
-  info.innerHTML=(editable?editor(current):'')+'<ul class="sheet-ledger">'+rows+'</ul>'+(data.note?'<p>'+esc(data.note)+'</p>':'')+
+  const mapCas=manual(s)?(s.units||[]).filter(u=>u.side==='friendly'&&u.casualty&&!u.vehicleLoss).reduce((n,u)=>n+Math.max(1,u.steps||1),0):0;
+  const holdHtml=manual(s)?'<ul class="sheet-ledger" style="margin-top:6px;border-top:1px dashed var(--line);padding-top:6px">'+
+   '<li><strong>俘虜格（1.2.5C）</strong><span>'+Number(s.capturedEnemySteps||0)+' 階</span><small>看守 '+Number(s.escortSteps||0)+' 階</small></li>'+
+   '<li><strong>傷亡格（1.2.5C）</strong><span>後送 '+Number(s.evacuatedSteps||0)+' 階</span><small>場上 '+mapCas+' 階</small></li></ul>':'';
+  info.innerHTML=(editable?editor(current):'')+'<ul class="sheet-ledger">'+rows+'</ul>'+holdHtml+(data.note?'<p>'+esc(data.note)+'</p>':'')+
     (cmds.some(m=>m.points>10)?'<p>超過 10 點的標記放在最右格，角標顯示實際點數。</p>':'');
  }
  function handle(action,value){

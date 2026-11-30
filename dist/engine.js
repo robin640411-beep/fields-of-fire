@@ -74,8 +74,32 @@ function training(guided=true){
 function isTable(s){return s.id!=='T1';}
 function at(s,p){return s.map.find(c=>same(c,p));}
 function unitsAt(s,p){return s.units.filter(u=>same(u,p));}
-function isClear(s,c){return !!c?.hadPC && !c.pc && !c.pending && !unitsAt(s,c).some(u=>u.side==='enemy'&&!u.casualty);}
-function secured(s,c){return isClear(s,c)&&unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty);}
+function livingUnitsAt(s,p,side){
+ return unitsAt(s,p).filter(u=>!u.casualty&&u.side!=='marker'&&(!side||u.side===side));
+}
+function infantryStepsAt(s,p){
+ return livingUnitsAt(s,p).reduce((sum,u)=>{
+  const isVeh=window.FOF_COUNTERS?.isVehicle?.(s,u)||window.FOF_AT?.isVehicleOrAircraft?.(s,u);
+  return sum+(isVeh?0:(u.steps||1));
+ },0);
+}
+// 1.2.6 Unoccupied / Occupied / Cleared / Secured (ignoring casualties & VOF markers per 1.2.6 Note!)
+function isUnoccupied(s,c){return !!c && !c.pc && !c.pending && livingUnitsAt(s,c).length===0;}
+function isOccupied(s,c,side){return !!c && livingUnitsAt(s,c,side).length>0;}
+function isClear(s,c){return !!c?.hadPC && !c.pc && !c.pending && !isOccupied(s,c,'enemy');}
+function secured(s,c){return isClear(s,c)&&isOccupied(s,c,'friendly');}
+function cardStatusLabel(s,c){
+ if(!c)return '';
+ if(c.y===0)return '集結區（無堆疊上限・1.2.6）';
+ const f=isOccupied(s,c,'friendly'),e=isOccupied(s,c,'enemy');
+ if(secured(s,c))return '已控制牌（己方佔據＋已肅清・1.2.6）';
+ if(isClear(s,c))return '已肅清牌（無人・1.2.6）';
+ if(f&&e)return '有人牌：雙方共同佔據（1.2.6）';
+ if(f)return '有人牌：己方佔據'+(c.pc||c.pending?'（尚有 PC 待結算）':'')+'（1.2.6）';
+ if(e)return '有人牌：敵方佔據（1.2.6）';
+ if(c.pc||c.pending)return '潛在接敵牌（無單位但有 PC，非無人牌・1.2.6）';
+ return '無人牌（1.2.6）';
+}
 function atThird(s){return s.units.filter(u=>u.y===3).length;}
 function validPos(s,p){return p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.x<s.cols&&p.y>=0&&p.y<=s.rows&&!!at(s,p);}
 function trainingStatus(s,u){
@@ -98,7 +122,7 @@ function allowedMove(s,uid,p,group=false){
  const u=s.units.find(q=>q.id===uid);
  if(!u||!near(u,p))return false;
  const moving=movers(s,uid,group);
- return moving.length>0&&(p.y===0||unitsAt(s,p).concat(moving).reduce((sum,v)=>sum+v.steps,0)<=16);
+ return moving.length>0&&(p.y===0||unitsAt(s,p).filter(v=>!v.casualty&&v.side!=='marker').concat(moving).reduce((sum,v)=>sum+(v.steps||1),0)<=16);
 }
 function moveTraining(s,uid,p,group=false){
  if(!allowedMove(s,uid,p,group))return false;
@@ -722,5 +746,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis});
 })();

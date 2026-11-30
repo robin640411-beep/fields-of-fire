@@ -117,7 +117,11 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
   const row=({glyph,title,meaning})=>'<div class="legend-row">'+(glyph?'<span class="legend-glyph glyph-'+glyph+'" aria-hidden="true"></span>':'')+
    '<dt>'+esc(title)+'</dt><dd>'+esc(meaning)+'</dd></div>';
   const summary=description.summary+(layer!==null&&id==null?'　此層牌號未記錄':'');
-  return '<p class="legend-summary">'+esc(summary)+'</p><dl>'+description.rows.map(row).join('')+'</dl>'+
+  const stLabel=layer===null&&G.cardStatusLabel?G.cardStatusLabel(s,cell):'';
+  const infSteps=layer===null&&cell.y>0&&G.infantryStepsAt?G.infantryStepsAt(s,cell):null;
+  return '<p class="legend-summary">'+esc(summary)+'</p>'+
+   (stLabel?'<p class="legend-pieces"><b>牌面狀態</b>　'+esc(stLabel)+(infSteps!==null?'　｜　步兵容量 '+infSteps+'/16 階（傷亡不計・1.2.3G）':'')+'</p>':'')+
+   '<dl>'+description.rows.map(row).join('')+'</dl>'+
    notes.map(label=>'<p class="legend-pieces"><b>'+esc(label)+'</b>　'+esc(FOF_MARKER_GUIDE.explain('',label,'',s.id))+'</p>').join('')+
    (units.length?'<p class="legend-pieces"><b>本牌算子</b>　'+names(units)+'</p>':'')+
    (markers.length?'<p class="legend-pieces"><b>本牌標記</b>　'+names(markers)+'</p>':'')+
