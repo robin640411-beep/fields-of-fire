@@ -337,6 +337,7 @@ const EXACT = {
   '目前無可用命令點，請先完成指揮抽牌（3.3）。': 'No Command points available — complete HQ Command Draws first (3.3).',
   '與敵軍同牌交戰中（4.2.2）：不可向前推進，僅能就地交戰或向後方撤離。': 'Engaged with enemy on same card (4.2.2): cannot advance forward; fight in place or withdraw rearward.',
   '挖掘散兵坑（1 點・4.2.2c）': 'Dig In / Foxhole (1 pt · 4.2.2c)',
+  '嘗試發現敵軍（1 點・8.5）': 'Spot Enemy (1 pt · 8.5)',
   '建立火力網 VOF（1 點・4.2.4a）': 'Place Friendly VOF (1 pt · 4.2.4a)',
   '投擲煙霧彈（1 點・4.2.4b）': 'Throw Smoke (1 pt · 4.2.4b)',
   '同牌榴彈攻擊（1 點・4.2.4c）': 'Grenade Attack (1 pt · 4.2.4c)',

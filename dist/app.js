@@ -392,6 +392,27 @@ function unitPlatoon(u){
  if(id==='hq'||/^s[1-3]$/.test(id))return '1';
  return null;
 }
+function isUnspottedCell(c){
+ return !!(c&&c.marks.includes('未發現')&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
+}
+function spotDrawCount(u,tc,enemy){
+ let n=2+expDrawMod(u);
+ const uc=G.at(s,u);
+ if((uc?.h||0)>(tc?.h||0))n+=1;
+ const tt=tc&&!tc.faceDown?G.terrain(tc.t):null;
+ const cov=Number(tt?.cover||0);
+ if(cov>=3)n-=1;
+ else if(cov===0)n+=1;
+ if(tc.marks.some(m=>/掩蔽|掩體|碉堡|戰壕|散兵坑/.test(m)))n-=1;
+ if(/狙擊|觀測|sniper|fo/i.test((enemy?.name||'')+(enemy?.art||'')))n-=1;
+ if(enemy?.experience==='veteran')n-=1;
+ else if(enemy?.experience==='green')n+=1;
+ if(uc&&tc&&G.same(uc,tc))n+=1;
+ if(enemy?.exposed)n+=2;
+ if(tc.marks.some(m=>/VOF\s+A/i.test(m)))n+=1;
+ if(tc.marks.some(m=>/VOF\s+H/i.test(m)))n+=2;
+ return Math.max(1,n);
+}
 function hasRadio(u){
  if(!u)return false;
  if(u.radio)return true;
@@ -567,10 +588,12 @@ function tablePanel(){
   if(canCover)uActs+=button('tableCover','尋找掩蔽（1 點・抽 '+coverN+' 張・4.2.2e）','tiny secondary',u.id,!hasPts);
   if(canRally)uActs+=button('tableRally','嘗試移除壓制（1 點・4.2.3a）','tiny primary',u.id,!hasPts);
   if(inOrders&&!blockCover&&u.y>0){
+   const unspottedTarget=s.map.find(c=>isUnspottedCell(c));
+   if(unspottedTarget)uActs+=button('tableSpot','嘗試發現敵軍（1 點・8.5）','tiny primary',u.id,!hasPts);
    if(!u.covered)uActs+=button('tableDigIn','挖掘散兵坑（1 點・4.2.2c）','tiny secondary',u.id,!hasPts);
    uActs+=button('tableVof','建立火力網 VOF（1 點・4.2.4a）','tiny secondary',u.id,!hasPts);
    uActs+=button('tableSmoke','投擲煙霧彈（1 點・4.2.4b）','tiny secondary',u.id,!hasPts);
-   if(engaged)uActs+=button('tableGrenade','同牌榴彈攻擊（1 點・4.2.4c）','tiny primary',u.id,!hasPts);
+   if(engaged&&!isUnspottedCell(uc))uActs+=button('tableGrenade','同牌榴彈攻擊（1 點・4.2.4c）','tiny primary',u.id,!hasPts);
    if(hasRadio(u))uActs+=button('tableFireMission','呼叫砲兵／迫砲火力（1 點・4.2.1）','tiny secondary',u.id,!hasPts);
   }
   h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+
@@ -1375,6 +1398,29 @@ document.addEventListener('click',ev=>{
   });
   break;
  }
+ case 'tableSpot':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
+  if(u.y===0)return tell('依規則 (2.5 / 8.5)，單位不能從集結區發現敵軍。');
+  const tc=s.map.find(c=>isUnspottedCell(c));
+  if(!tc)return tell('地圖上目前沒有「未發現」狀態的敵軍（8.5）。');
+  const enemy=G.unitsAt(s,tc).find(e=>e.side==='enemy'&&!e.casualty);
+  const n=spotDrawCount(u,tc,enemy);
+  runWithCommandCost(u,'嘗試發現 '+G.nameAt(tc)+' 敵軍（8.5）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const cards=G.draw(s,n,'嘗試發現敵軍 '+G.nameAt(tc)+'（8.5）');
+    const ok=cards.some(x=>x.spot||x.sight||(x.rand?.[10]||10)<=3);
+    if(ok){
+     tc.marks=tc.marks.filter(m=>m!=='未發現');
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (8.5) 抽 '+n+' 張牌出現準星圖示，成功發現 '+G.nameAt(tc)+' 的敵軍（移除未發現標記）！');
+    }else{
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (8.5) 抽 '+n+' 張牌未出現準星圖示，未能發現 '+G.nameAt(tc)+' 的敵軍。');
+    }
+   });
+   render();
+  });
+  break;
+ }
  case 'tableDigIn':{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
   runWithCommandCost(u,'挖掘散兵坑（4.2.2c）',pool=>{
@@ -1399,7 +1445,7 @@ document.addEventListener('click',ev=>{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
   runWithCommandCost(u,'建立火力網（4.2.4a）',pool=>{
    const cur=G.at(s,u);
-   const target=s.map.find(c=>G.near(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||cur;
+   const target=s.map.find(c=>G.near(u,c)&&!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||cur;
    const vof=/迫砲|戰車|無後座|AT|mortar|tank|rcl/i.test((u.name||'')+(u.id||''))?'VOF H':/機槍|HMG|LMG|mg/i.test((u.name||'')+(u.id||''))?'VOF A':'VOF S';
    edit(()=>{
     deductPool(pool.id,1);
@@ -1427,6 +1473,7 @@ document.addEventListener('click',ev=>{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
   const c=G.at(s,u), enemy=c&&G.unitsAt(s,c).find(e=>e.side==='enemy'&&!e.casualty);
   if(!enemy)return tell('目前地形牌上沒有可攻擊的敵軍單位（4.2.4c）。');
+  if(isUnspottedCell(c))return tell('依規則 (8.5)，不能對「未發現」的敵軍發動榴彈攻擊，請先嘗試發現敵軍！');
   runWithCommandCost(u,'同牌榴彈攻擊（4.2.4c）',pool=>{
    edit(()=>{
     deductPool(pool.id,1);
@@ -1450,7 +1497,7 @@ document.addEventListener('click',ev=>{
  case 'tableFireMission':{
   const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
   runWithCommandCost(u,'呼叫場外火力支援（4.2.1）',pool=>{
-   const target=s.map.find(c=>G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||G.at(s,u);
+   const target=s.map.find(c=>!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||G.at(s,u);
    edit(()=>{
     deductPool(pool.id,1);
     const card=G.draw(s,1,'火力任務 '+u.name+'（4.2.1）')[0];
