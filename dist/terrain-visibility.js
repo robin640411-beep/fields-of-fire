@@ -40,7 +40,7 @@ function sightContext(s){
   if(smokeLabel(name))blocked.add(key);
   if(/照明|illumination|parachute flare/i.test(name)&&!/待發|待命|pending/i.test(name)){
    lit.add(key);
-   if(/鄰牌|相鄰|adjacent/i.test(name))lights.push(c);
+   if(/鄰牌|相鄰|adjacent|迫擊砲照明|迫砲照明|砲兵照明|空投照明|mortar.*illum|artillery.*illum|air.*illum/i.test(name)&&!/手持|hand/i.test(name))lights.push(c);
   }
  }
  for(const c of s.map)for(const name of c.marks)mark(c,name);
@@ -54,9 +54,11 @@ function visible(s,from,to,context){
  const dx=to.x-from.x,dy=to.y-from.y,n=distance(from,to);
  if(n===1)return true;
  if(n>3||(dx&&dy&&Math.abs(dx)!==Math.abs(dy)))return false;
- // K1 attempt 3 has daylight rain +2 for the entire attempt.
- const badWeather=s.raining||(s.id==='K1'&&s.attempt===3);
- if(s.vis>=2&&(badWeather||!context.lit.has(G.nameAt(to))))return false;
+ // 9.1(2), 9.2.1 & 9.3: Limited Visibility (>=2) caps LOS to adjacent unless target is illuminated (weather < 2) or observer has Passive IR / Thermal.
+ const badWeather=(G.weatherVis?G.weatherVis(s):(s.raining||(s.id==='K1'&&s.attempt===3)?2:0))>=2;
+ const totVis=G.totalVis?G.totalVis(s):Number(s.vis||0);
+ const hasLongNV=G.unitsAt(s,from).some(u=>u.side==='friendly'&&!u.casualty&&(G.nightVisionType?.(u)==='thermal'||(!badWeather&&G.nightVisionType?.(u)==='passive')));
+ if(totVis>=2&&!hasLongNV&&(badWeather||!context.lit.has(G.nameAt(to))))return false;
  const x=Math.sign(dx),y=Math.sign(dy),entry=direction(-x,-y),exit=direction(x,y);
  const fromLevel=elevation(from),toLevel=elevation(to),low=Math.min(fromLevel,toLevel),high=Math.max(fromLevel,toLevel);
  for(let i=1;i<n;i++){

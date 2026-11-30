@@ -415,7 +415,26 @@ const EXACT = {
   '登記指揮部': 'Command HQ',
   '選擇消耗的命令點數': 'Choose Command Pool to Spend',
   '一次翻完剩餘抽牌': 'Flip Remaining Cards',
-  '檢視已翻的牌': 'View Flipped Cards'
+  '檢視已翻的牌': 'View Flipped Cards',
+  '發射照明彈（1 點・9.2）': 'Fire Illumination (1 pt · 9.2)',
+  '呼叫照明任務（1 點・9.2）': 'Call Illumination Mission (1 pt · 9.2)',
+  '選擇照明目標牌（9.2）': 'Select Target Card to Illuminate (9.2)',
+  '嘗試發現敵軍（1 點・8.5）': 'Attempt to Spot Enemy (1 pt · 8.5)',
+  '挖掘散兵坑（1 點・4.2.2c）': 'Dig Foxholes (1 pt · 4.2.2c)',
+  '建立火力網 VOF（1 點・4.2.4a）': 'Establish VOF (1 pt · 4.2.4a)',
+  '集中火力攻擊（1 點・7.11）': 'Concentrate Fire (1 pt · 7.11)',
+  '迫砲間接瞄準（1 點・7.3.2）': 'Mortar Indirect Lay (1 pt · 7.3.2)',
+  '投擲煙霧彈（1 點・4.2.4b）': 'Throw Smoke Grenade (1 pt · 4.2.4b)',
+  '同牌榴彈攻擊（1 點・7.10）': 'Grenade Attack (1 pt · 7.10)',
+  '遠距榴彈攻擊（1 點・7.10）': 'Ranged Grenade Attack (1 pt · 7.10)',
+  '爆破包攻擊（1 點・7.13）': 'Demolition Attack (1 pt · 7.13)',
+  '火焰噴射器攻擊（1 點・7.14）': 'Flamethrower Attack (1 pt · 7.14)',
+  '呼叫間接火力任務（1 點・7.16）': 'Call Fire Mission (1 pt · 7.16)',
+  '彈藥補給（1 點・7.18.3）': 'Resupply Ammo (1 pt · 7.18.3)',
+  '自動執行雙方俘虜與撤退（3.5 / 8.15）': 'Auto-Resolve Captures & Retreats (3.5 / 8.15)',
+  '每回支出上限 4 點（9.1）': 'Max 4 pts/turn per HQ (9.1)',
+  '每回支出上限 6 點（3.3）': 'Max 6 pts/turn per HQ (3.3)',
+  '日間 +0': 'Daylight +0'
 };
 
 const PATTERNS = [
@@ -431,6 +450,10 @@ const PATTERNS = [
   [/^可用命令 (\d+)$/, 'Commands: $1'],
   [/^保留 (\d+)$/, 'Saved: $1'],
   [/^每項行動消耗 1 點（4\.2）$/, '1 Command pt per action (4.2)'],
+  [/^受限能見度 \+(\d+)（(雨霧|夜間)）$/, (_, v, k) => `Limited Vis +${v} (${k === '雨霧' ? 'Weather' : 'Night'})`],
+  [/^能見度 \+(\d+)（晨昏）$/, 'Vis +$1 (Twilight)'],
+  [/^（已用 (\d+)\/(\d+)・留存上限 (\d+)）$/, '(Spent $1/$2 · Save cap $3)'],
+  [/^(.+?)（本回可用 (\d+) 點）$/, (_, n, p) => `${translateText(n)} (${p} pts usable this turn)`],
   [/^開啟指揮抽牌視窗（(.+)）$/, (_, t) => 'Open Command Draw (' + translateText(t) + ')'],
   [/^第 1 層：連指揮部（3\.3\.1b）$/, 'Tier 1: Company HQ (3.3.1b)'],
   [/^第 2 層：排指揮部與連幕僚（3\.3\.1c）$/, 'Tier 2: Platoon HQs & Staff (3.3.1c)'],

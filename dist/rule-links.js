@@ -246,13 +246,29 @@ const RULES = {
     title: '8.15 俘虜與俘獲敵軍傷亡（8.15.1）',
     body: '孤立的癱瘓組或擔架組與正常敵對步兵同牌時被俘（派 1 階兵力押送離場，任務間歸隊；不收俘虜則轉傷亡）。無其他敵軍保護或由友軍占據之敵軍傷亡人員於俘虜步驟自動被俘（8.15.1，無須看守兵力）。'
   },
+  '9': {
+    title: '9.0 能見度總論（Visibility）',
+    body: '光線（日間 +0／晨昏 +1／夜間 +2～+5）與天候（雨／霧／雪）修正累加為總能見度，直接加在戰鬥效果檢定上（愈高愈難命中）。榴彈、地圖外火力支援、間接迫砲、地雷、闊刀與詭雷忽略所有能見度修正；同牌比較最低火力量時，須先各自計入適用的能見度修正再取最低值。'
+  },
+  '9.0': {
+    title: '9.0 能見度總論（Visibility）',
+    body: '光線與天候修正累加為總能見度並直接計入戰鬥 NCM。榴彈、地圖外火力支援、地雷、闊刀與詭雷忽略能見度修正；選取最佳（最低）火力量前須先依武器來源加上各自適用的能見度修正。'
+  },
   '9.1': {
-    title: '§9.1 天候與雨天能見度修正',
-    body: '下雨時放置雨天標記，全場能見度修正增加 +2，縮短視線距離並影響遠距離射擊與觀測；除非任務另有規定，雨天標記於回合結束的整理階段移除。'
+    title: '9.1 受限能見度（Limited Visibility，總能見度 ≥ +2）',
+    body: '當光線與天候總修正達 +2 以上時：(1) 每指揮部／幕僚本回合最多只能支出 4 點命令（正常為 6 點），且結束友軍指揮階段時保留命令點上限降為新兵 2／一般 4／老兵 6（超額立即捨棄）；(2) 最大視線縮短至相鄰牌（1 格），除非目標牌受照亮（9.2.1）或觀測者配備被動紅外線／熱像儀（9.3）。'
   },
   '9.2': {
-    title: '§9.2 照明彈（Illumination）',
-    body: '夜間作戰中，迫擊砲、砲兵、手持或空投照明彈放置於目標牌後，依標記所印的照明範圍與數值降低夜間能見度懲罰，使雙方更容易發現並射擊受照亮區域的單位。'
+    title: '9.2 照明（Illumination）',
+    body: '手持照明（本牌 −1）、迫擊砲照明（本牌 −2／鄰牌 −1）、砲兵與空投照明（本牌 −3／鄰牌 −1）不需視線即可施放且無須待發立即生效，於整理階段移除。照明僅能抵銷光線修正（不可抵銷雨霧或煙霧），最多改善至日間（0），且多個照明來源不疊加（取最強值）。'
+  },
+  '9.2.1': {
+    title: '9.2.1 受照亮卡牌的視線不對稱效果',
+    body: '位於照亮牌外的單位可從正常視線距離（最遠 3 格）看見並射擊照亮牌上的單位；但位於照亮牌上的單位向外觀察仍受限於相鄰牌（除非看向另一張照亮牌）！例外：若天候修正 ≥ +2，任何卡牌皆不視為受照亮。'
+  },
+  '9.3': {
+    title: '9.3 夜視裝置（Night Vision Devices）',
+    body: '(9.3.1) 被動紅外線（星光夜視鏡／NVG）：無視光線全射程視線且光線修正為 0，但無法抵銷天候／煙霧，且對照亮牌無效；(9.3.2) 主動紅外線：步兵於零距離（同牌）、車輛於近距離（1 格內）忽略光線修正；(9.3.3) 熱像儀：全射程視線並忽略一切光線、天候與煙霧能見度修正。'
   },
   '12': {
     title: '12 戰役與任務結算',
@@ -327,6 +343,12 @@ const RULES_EN = {
   '8': { title: '8 Cover, Casualties & Rally', body: 'Covers seeking cover, rallying pinned units, and recording/evacuating casualties.' },
   '8.6': { title: '8.6 Enemy Activity Priority', body: 'Check Pinned/Limited Action Teams first, then Normal units, then Leaders. Execute the first matching condition on the priority table.' },
   '8.6.2': { title: '8.6.2 Enemy Activity Execution', body: 'Resolve each enemy unit\'s action (No Action, Move/Seek Cover, Rally, Grenade Attack, or Retreat) per the Enemy Activity Table.' },
+  '9': { title: '9.0 Visibility Overview', body: 'Light (Daylight +0, Twilight +1, Night +2..+5) and Weather (Rain/Fog/Snow) modifiers combine into Total Visibility, added directly to Combat NCM. Grenades, off-map fire support, mines, Claymores, and booby traps ignore visibility; compare (VOF + applicable visibility) per source before choosing the lowest VOF.' },
+  '9.0': { title: '9.0 Visibility Overview', body: 'Light and Weather modifiers combine into Total Visibility (+NCM). Grenades, off-map fire missions, mines, Claymores, and booby traps ignore visibility modifiers.' },
+  '9.1': { title: '9.1 Limited Visibility (Total Visibility ≥ +2)', body: 'When combined light + weather ≥ +2: (1) Each HQ/staff may spend at most 4 Command Points per turn (vs. 6 normally) and save at most Green 2 / Line 4 / Veteran 6 at the end of Friendly Command; (2) Max LOS is capped to adjacent cards (1 card) unless the target card is Illuminated (9.2.1) or the observer uses Passive IR / Thermal (9.3).' },
+  '9.2': { title: '9.2 Illumination', body: 'Hand-Held (−1 own card), Mortar (−2 own / −1 adjacent), Artillery & Air-Dropped (−3 own / −1 adjacent) require no LOS, take effect immediately (no Pending step), and are removed in Cleanup. Offsets Light only (never Weather or Smoke), never better than Daylight (0), and does not stack (use strongest).' },
+  '9.2.1': { title: '9.2.1 Illuminated Card LOS Asymmetry', body: 'Units outside an illuminated card can observe and fire into it at normal LOS range (up to 3 cards), while units ON an illuminated card are still restricted to adjacent cards unless looking at another illuminated card! Exception: If Weather modifier ≥ +2, no card counts as illuminated.' },
+  '9.3': { title: '9.3 Night Vision Devices', body: '(9.3.1) Passive IR (Starlight/NVG): full-range LOS & 0 light modifier in clear weather, ineffective on illuminated cards or weather/smoke; (9.3.2) Active IR: ignores light at Point-Blank (infantry) or Close ≤1 (vehicles); (9.3.3) Thermal: full-range LOS and ignores all light, weather, and smoke modifiers.' },
   'PC': { title: 'Glossary: Potential Contact (PC)', body: 'Indicates possible hidden enemies on a terrain card. Checked during Mutual Combat by drawing Action Cards.' },
   'NCM': { title: 'Glossary: Net Combat Modifier (NCM)', body: 'Total modifier applied to incoming fire (Terrain Cover + Cover Marker - Exposed -2). Higher values protect the target.' },
   'VOF': { title: 'Glossary: Volume of Fire (VOF)', body: 'Firepower affecting a card: S (Small Arms), A (Automatic), H (Heavy), P (Pinned).' },

@@ -253,6 +253,95 @@ function skipReason(s,p){
  if(p==='combat')return '自動略過雙方戰鬥（3.7）：目前沒有待判定 PC 或交火中敵軍。';
  return '';
 }
+function weatherVis(s){
+ const m=scenario(s.id);
+ if(m?.weather)return Number(s.vis||0);
+ if(m?.visibilityName==='霧'||(s.id==='K1'&&s.attempt===3))return Number(s.vis||0);
+ return s.raining?2:0;
+}
+function lightVis(s){
+ return Math.max(0,Number(s.vis||0)-weatherVis(s));
+}
+function totalVis(s){
+ return Number(s.vis||0);
+}
+function illumOffset(s,cell){
+ if(!cell)return 0;
+ let best=0;
+ const check=(c,sameCard)=>{
+  for(const m of c.marks||[]){
+   if(/待發|pending/i.test(m))continue;
+   if(/砲兵照明|空投照明|artillery.*illum|air.*illum/i.test(m))best=Math.min(best,sameCard?-3:-1);
+   else if(/迫擊砲照明|迫砲照明|mortar.*illum/i.test(m))best=Math.min(best,sameCard?-2:-1);
+   else if(/手持照明|照明彈|照明|hand.*illum|illumination/i.test(m)){
+    if(sameCard)best=Math.min(best,-1);
+    else if(/鄰牌/.test(m))best=Math.min(best,-1);
+   }
+  }
+  for(const u of unitsAt(s,c)){
+   if(u.side!=='marker')continue;
+   if(u.art==='illum-artillery'||u.art==='illum-air')best=Math.min(best,sameCard?-3:-1);
+   else if(u.art==='illum-mortar')best=Math.min(best,sameCard?-2:-1);
+   else if(u.art==='illum-handheld'&&sameCard)best=Math.min(best,-1);
+  }
+ };
+ check(cell,true);
+ for(const adj of s.map||[])if(!same(adj,cell)&&near(adj,cell))check(adj,false);
+ return best;
+}
+function isIlluminated(s,cell){
+ // 9.2.1 Exception: If weather modifier is >= +2, no card is ever considered illuminated.
+ return weatherVis(s)<2&&illumOffset(s,cell)<0;
+}
+function nightVisionType(u){
+ if(!u)return '';
+ const txt=[u.name,u.notes,u.condition,u.art,...(u.skills||[])].filter(Boolean).join(' ');
+ if(/熱像|熱顯像|thermal/i.test(txt))return 'thermal';
+ if(/星光|被動紅外|夜視鏡|starlight|passive\s*ir|an\/pvs|nvg/i.test(txt))return 'passive';
+ if(/主動紅外|紅外線探照|active\s*ir/i.test(txt))return 'active';
+ return '';
+}
+function smokeModAt(s,cell){
+ if(!cell)return 0;
+ let mod=0;
+ for(const m of cell.marks||[]){
+  if(/信號|[紅綠黃紫藍橙]色?煙|待發|pending/i.test(m))continue;
+  if(/HC\s*煙/i.test(m))mod=Math.max(mod,2);
+  else if(/煙霧|煙幕|白磷|WP|燃燒殘骸/i.test(m))mod=Math.max(mod,1);
+ }
+ return mod;
+}
+function effectiveVisFor(s,targetCell,shooter=null,dist=0,fromCell=null){
+ const nv=nightVisionType(shooter);
+ if(nv==='thermal')return 0; // 9.3.3 Thermal ignores all visibility modifiers (light, weather, smoke) at any range
+ const w=weatherVis(s);
+ const lit=isIlluminated(s,targetCell);
+ // 9.2 Illumination offsets light only and can never make light better than Daylight (0)
+ let l=Math.max(0,lightVis(s)+illumOffset(s,targetCell));
+ if(nv==='passive'&&!lit)l=0; // 9.3.1 Passive IR gives 0 light modifier unless target card is illuminated
+ else if(nv==='active'){
+  const isVeh=/sherman|m10|m26|m48|m4|quad|tank|戰車|半履帶/i.test((shooter?.art||'')+(shooter?.name||''));
+  if(dist===0||(isVeh&&dist<=1))l=0; // 9.3.2 Active IR: infantry at point-blank (0), vehicles up to close range (<=1)
+ }
+ const smk=Math.max(smokeModAt(s,targetCell),fromCell?smokeModAt(s,fromCell):0);
+ return l+w+smk;
+}
+function canSeeInVis(s,fromCell,toCell,observerUnit=null){
+ if(!fromCell||!toCell||toCell.faceDown)return false;
+ const dist=Math.max(Math.abs(fromCell.x-toCell.x),Math.abs(fromCell.y-toCell.y));
+ if(dist===0)return true;
+ if(dist>3)return false;
+ const nv=nightVisionType(observerUnit);
+ if(nv==='thermal')return true; // 9.3.3 Full range LOS regardless of light/weather/smoke
+ if(smokeModAt(s,fromCell)>0&&dist>1)return false;
+ if(totalVis(s)>=2&&dist>1){
+  // 9.1(2) & 9.2.1: Limited Visibility caps LOS to adjacent (1) unless target card is illuminated (not observer's card!) or observer has Passive IR in clear weather
+  if(isIlluminated(s,toCell))return true;
+  if(nv==='passive'&&weatherVis(s)<2)return true;
+  return false;
+ }
+ return true;
+}
 function updatePendingFireMissions(s){
  const flipped=[];
  for(const c of s.map){
@@ -302,7 +391,31 @@ function advanceTable(s){
   }
   for(const u of s.units){u.exposed=false;u.moved='';u.minePinned=false;}
   updateActivityLevel(s);
-  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.generalPoints=0;s.activeCmd=null;note(s,'依規則 (3.8 / 8.1 / 8.6.4) 清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」，進入第 '+s.turn+' 回合。');return true;
+  const prevVis=s.vis;
+  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;
+  if(window.FOF_CAMPAIGNS&&!window.FOF_CAMPAIGNS.moon(s)&&!m?.weather)s.vis=window.FOF_CAMPAIGNS.light(s);
+  const visNote=s.vis!==prevVis?'；新回合能見度更新為 +'+s.vis+(totalVis(s)>=2?'（受限能見度 9.1）':''):'';
+  note(s,'依規則 (3.8 / 8.1 / 8.6.4 / 9.0) 清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」'+visNote+'，進入第 '+s.turn+' 回合。');return true;
+ }
+ if(s.phase==='orders'){
+  // 9.1(1) & 3.3.1 Enforce Command Point Save Caps when ending Friendly Command Phase
+  const lim=totalVis(s)>=2;
+  const trimmed=[];
+  for(const u of s.units.filter(x=>x.side==='friendly'&&!x.casualty)){
+   const cur=Number(s.tracks?.[u.id]||0);
+   if(cur>0){
+    const exp=u.experience==='veteran'?'veteran':u.experience==='green'?'green':'line';
+    const cap=lim?(exp==='veteran'?6:exp==='green'?2:4):(exp==='veteran'?9:exp==='green'?3:5);
+    if(cur>cap){
+     trimmed.push(u.name+' 超額捨棄 '+(cur-cap)+' 點（上限 '+cap+'）');
+     s.tracks[u.id]=cap;
+    }
+    (s.commandAreas??={})[u.id]=s.tracks[u.id]>0?'saved':'done';
+   }
+  }
+  s.generalPoints=0;
+  s.hqSpentTurn={};
+  if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'3.3.1 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
  }
  let idx=phases.indexOf(s.phase);if(idx<0||idx>=phases.length-1)return false;
  const skipped=[];
@@ -356,6 +469,8 @@ function choosePC(s){
  s.pcOrder=nameAt(list[index]);note(s,'同級候選依序為 '+list.map(nameAt).join('、')+'。下一枚 PC 為 '+s.pcOrder+'。');return true;
 }
 function resolveContactPlacement(s,c,maxRange,allowSame){
+ // 9.1(2) & 9.2.1 Limited Visibility caps LOS to adjacent (1) unless friendly trigger card c is illuminated
+ const rangeCap=(totalVis(s)>=2&&!isIlluminated(s,c))?Math.min(maxRange,1):maxRange;
  const dirs=[
   {dx:0,dy:1,label:'前方'},
   {dx:-1,dy:1,label:'左前方'},
@@ -376,7 +491,7 @@ function resolveContactPlacement(s,c,maxRange,allowSame){
  };
  for(const dir of order){
   let best=null,bestDist=0;
-  for(let d=1;d<=maxRange;d++){
+  for(let d=1;d<=rangeCap;d++){
    const cell=at(s,{x:c.x+dir.dx*d,y:c.y+dir.dy*d});
    if(!cell)break;
    // Cannot fire through other friendly units on intermediate cards (8.4.3)
@@ -442,7 +557,7 @@ function autoDeployContact(s,c,item,rollNote){
  }
  if(/詭雷/.test(t)){addTargetMark('詭雷 −4');}
  if(/來襲砲火|砲擊|迫擊砲火力/.test(t)){addTargetMark('來襲砲火');addTargetMark('VOF H');}
- if(/照明/.test(t)){addTargetMark('照明彈');}
+ if(/照明/.test(t)){addTargetMark('手持照明');window.FOF_TERRAIN_VISIBILITY?.refresh(s);}
  if(/狙擊手/.test(t)){addEnemy('德軍狙擊手','Sniper','de-sniper',1);addEnemyMark('未發現');addTargetMark('VOF S');addTargetMark('VOF S!');}
  if(/重機槍/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2,{ammo:6});addEnemyMark('未發現');addTargetMark('VOF A');}
  else if(/輕機槍|機槍巢/.test(t)){addEnemy('德軍輕機槍組','1/LMG','de-lmg',2,{ammo:6});addTargetMark('VOF A');}
@@ -575,5 +690,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1')window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1')window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis});
 })();
