@@ -566,6 +566,13 @@ function tablePanel(){
   let uActs='';
   if(canCover)uActs+=button('tableCover','尋找掩蔽（1 點・抽 '+coverN+' 張・4.2.2e）','tiny secondary',u.id,!hasPts);
   if(canRally)uActs+=button('tableRally','嘗試移除壓制（1 點・4.2.3a）','tiny primary',u.id,!hasPts);
+  if(inOrders&&!blockCover&&u.y>0){
+   if(!u.covered)uActs+=button('tableDigIn','挖掘散兵坑（1 點・4.2.2c）','tiny secondary',u.id,!hasPts);
+   uActs+=button('tableVof','建立火力網 VOF（1 點・4.2.4a）','tiny secondary',u.id,!hasPts);
+   uActs+=button('tableSmoke','投擲煙霧彈（1 點・4.2.4b）','tiny secondary',u.id,!hasPts);
+   if(engaged)uActs+=button('tableGrenade','同牌榴彈攻擊（1 點・4.2.4c）','tiny primary',u.id,!hasPts);
+   if(hasRadio(u))uActs+=button('tableFireMission','呼叫砲兵／迫砲火力（1 點・4.2.1）','tiny secondary',u.id,!hasPts);
+  }
   h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+
    (blockMove?'<p class="rule-block-note">'+esc(blockMove)+'</p>':'')+
    (engaged&&!blockMove?'<p class="rule-block-note">與敵軍同牌交戰中（4.2.2）：不可向前推進，僅能就地交戰或向後方撤離。</p>':'')+
@@ -1365,6 +1372,96 @@ document.addEventListener('click',ev=>{
    }else{
     G.note(s,u.name+' 消耗 1 點命令，依 §4.2.2e 抽 '+n+' 張牌未出現 Cover 圖示，未能找到掩蔽。');
    }
+  });
+  break;
+ }
+ case 'tableDigIn':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
+  runWithCommandCost(u,'挖掘散兵坑（4.2.2c）',pool=>{
+   const c=G.at(s,u);
+   edit(()=>{
+    deductPool(pool.id,1);
+    const card=G.draw(s,1,'挖掘散兵坑 '+u.name+'（4.2.2c）')[0];
+    const ok=!!card.cover||(card.rand?.[10]||10)<=5+expDrawMod(u);
+    if(ok){
+     u.covered=true;
+     if(!c.marks.includes('散兵坑 +1'))c.marks.push('散兵坑 +1');
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.2c) 挖掘散兵坑成功，獲得散兵坑 +1 掩蔽！');
+    }else{
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.2c) 嘗試挖掘散兵坑未完成。');
+    }
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableVof':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
+  runWithCommandCost(u,'建立火力網（4.2.4a）',pool=>{
+   const cur=G.at(s,u);
+   const target=s.map.find(c=>G.near(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||cur;
+   const vof=/迫砲|戰車|無後座|AT|mortar|tank|rcl/i.test((u.name||'')+(u.id||''))?'VOF H':/機槍|HMG|LMG|mg/i.test((u.name||'')+(u.id||''))?'VOF A':'VOF S';
+   edit(()=>{
+    deductPool(pool.id,1);
+    if(target&&!target.marks.includes(vof))target.marks.push(vof);
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4a) 於 '+G.nameAt(target)+' 建立友軍火力網（'+vof+'）。');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableSmoke':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
+  runWithCommandCost(u,'投擲煙霧彈（4.2.4b）',pool=>{
+   const c=G.at(s,u);
+   edit(()=>{
+    deductPool(pool.id,1);
+    if(c&&!c.marks.includes('煙霧'))c.marks.push('煙霧');
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4b) 於 '+G.nameAt(c)+' 投擲煙霧彈，提供視線遮蔽。');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableGrenade':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
+  const c=G.at(s,u), enemy=c&&G.unitsAt(s,c).find(e=>e.side==='enemy'&&!e.casualty);
+  if(!enemy)return tell('目前地形牌上沒有可攻擊的敵軍單位（4.2.4c）。');
+  runWithCommandCost(u,'同牌榴彈攻擊（4.2.4c）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const card=G.draw(s,1,'榴彈攻擊 '+u.name+'（4.2.4c）')[0];
+    const r=card.results?.['0']||card.results?.['-1']||'MISS';
+    if(/HIT|KILL/i.test(r)){
+     enemy.steps=Math.max(0,(enemy.steps||1)-1);
+     if(enemy.steps===0)enemy.casualty=true;
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4c) 投擲榴彈命中 '+enemy.name+'（'+r+'），敵軍損失 1 階！');
+    }else if(/PIN/i.test(r)){
+     enemy.pinned=true;
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4c) 投擲榴彈壓制 '+enemy.name+'（PIN）！');
+    }else{
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4c) 投擲榴彈未命中（MISS）。');
+    }
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableFireMission':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')return;
+  runWithCommandCost(u,'呼叫場外火力支援（4.2.1）',pool=>{
+   const target=s.map.find(c=>G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||G.at(s,u);
+   edit(()=>{
+    deductPool(pool.id,1);
+    const card=G.draw(s,1,'火力任務 '+u.name+'（4.2.1）')[0];
+    if(card.hq||(card.rand?.[10]||10)<=6){
+     if(target&&!target.marks.includes('來襲 −4'))target.marks.push('來襲 −4');
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.1) 成功呼叫場外砲兵／迫砲支援，於 '+G.nameAt(target)+' 放置「來襲 −4」！');
+    }else{
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.1) 呼叫火力支援，本次無砲兵可用或通訊延遲。');
+    }
+   });
+   render();
   });
   break;
  }
