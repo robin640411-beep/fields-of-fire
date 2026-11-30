@@ -2,8 +2,8 @@
 (() => {
 'use strict';
 const covers=new Set(['cover','foxhole','trench','bunker','deep-bunker','pillbox','lightbuilding','strongbuilding','tower','wreck']);
-const gear=new Set(['scr610','rifle-grenade','ger-rifle-grenade-2','panzerfaust-1','panzerfaust-2']);
-const personal=new Set(['exposed','pinned','unspotted','conc','grenade','mine-blast','vof-sniper','green','vet','activated','moved-fired','rifle-grenade','scr610','kr-fpl-l','kr-fpl-r']);
+const gear=new Set(['scr610','scr536','prc25','extra-bazooka','rifle-grenade','ger-rifle-grenade-2','panzerfaust-1','panzerfaust-2']);
+const personal=new Set(['exposed','pinned','unspotted','conc','crit-conc','grenade','crit-grenade','demo-attack','mine-blast','vof-sniper','green','vet','activated','moved-fired','out-of-ammo','rifle-grenade','scr610','scr536','prc25','kr-fpl-l','kr-fpl-r']);
 const strength={'vof-p':2,'vof-s':0,'vof-a':-1,'vof-h':-3,'incoming-3':-3,'incoming-4':-4,'incoming-5':-5};
 for(const key of ['incoming-6','incoming-7','incoming-wp-3','incoming-wp-4','incoming-air-7','incoming-air-8'])strength[key]=-Number(key.at(-1));
 function role(art){
@@ -18,8 +18,12 @@ function role(art){
 }
 let printedNames;
 function symbol(label,state,cell){
- if(label==='著陸區 LZ')return FOF_MISSION_MARKERS.landingFace(state,cell);
+ if(label==='著陸區 LZ')return FOF_MISSION_MARKERS.landingFace(state,cell)||'vn-lz';
  if(label==='鐵絲網'&&state?.id==='VN8')return 'wire-perimeter';
+ if(label==='遺落通信機'||label==='遺落無線電'||label==='遺落')return FOF.scenario(state?.id)?.book==='V'?'prc25':'scr536';
+ if(label==='電話線')return 'phone-line';
+ if(label==='電話線（斷線）')return 'phone-line-cut';
+ if(/^間接迫砲|^間接/.test(label))return 'vof-h';
  if(Object.hasOwn(window.FOF_COURSE_MARKS||{},label))return FOF_COURSE_MARKS[label];
  const mission=FOF_MISSION_MARKERS.lookup(label);
  if(mission)return mission;
@@ -42,9 +46,14 @@ function symbol(label,state,cell){
   [/VOF\s+S!/i,'vof-sniper'],[/VOF\s+([PSAH])\b|^([PSAH]) 火力量/i,m=>'vof-'+(m[1]||m[2]).toLowerCase()],
   [/^(待發|來襲).*?([34567])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
   [/來襲|砲火|轟擊/,'incoming-4'],
-  [/^PDF\b|^主要射向/i,'pdf'],[/^雷區|^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],[/集中火力/,'conc'],[/榴彈未命中/,'grenade-miss'],[/榴彈/,'grenade'],[/爆破未命中/,'grenade-miss'],[/爆破/,'grenade'],[/火焰/,'incoming-4'],[/校射目標/,'concentration-arty-211'],
-  [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體|洞穴/,'bunker'],[/輕型建築/,'lightbuilding'],[/堅固建築/,'strongbuilding'],[/上層掩蔽/,'lightbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],[/燃燒殘骸/,'burning-wreck'],[/^殘骸/,'wreck'],
-  [/未(?:被)?發現/,'unspotted'],[/主要目標/,'obj1'],[/次要目標/,'obj2'],[/已確保/,'secure'],[/傷亡收集點/,'ccp']
+  [/^PDF\b|^主要射向/i,'pdf'],[/^雷區|^地雷命中/,'mine-blast'],[/^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],
+  [/致命集中/,'crit-conc'],[/集中火力/,'conc'],[/致命榴彈/,'crit-grenade'],[/榴彈未命中/,'grenade-miss'],[/榴彈/,'grenade'],
+  [/爆破未命中/,'demo-miss'],[/爆破/,'demo-attack'],[/火焰/,'incoming-4'],[/校射目標/,'concentration-arty-211'],
+  [/綠色星簇/,'flare-green-cluster'],[/紅色星簇/,'flare-red-cluster'],[/手持信號彈|白色星簇/,'illum-handheld'],
+  [/燃燒殘骸/,'burning-wreck'],[/^殘骸/,'wreck'],
+  [/煙霧|CS\s*瓦斯|催淚瓦斯/,'smoke-gen'],[/彈藥耗盡/,'out-of-ammo'],[/彈藥補給|攜帶彈藥/,'ammo-mg-4'],[/遺落/,'extra-bazooka'],
+  [/散兵坑|簡易工事/,'foxhole'],[/戰壕/,'trench'],[/^掩體|洞穴/,'bunker'],[/輕型建築/,'lightbuilding'],[/堅固建築/,'strongbuilding'],[/上層掩蔽/,'lightbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],
+  [/未(?:被)?發現/,'unspotted'],[/主要目標/,'obj1'],[/次要目標/,'obj2'],[/已確保/,'secure'],[/傷亡收集點/,'ccp'],[/集結點/,'attack-position'],[/^散兵/,'green']
  ]){
   const m=re.exec(label);if(m)return typeof art==='function'?art(m):art;
  }
@@ -87,7 +96,7 @@ function leave(s,u){
 }
 function cleanup(s){
  // 3.8 Cleanup removes Pyrotechnics, Smoke, Illumination, Exposed, Moved/Fired, Concentrate Fire, Booby Traps, Grenade & Grenade Miss (Incoming! persists until 3.7.1!)
- const temporary=new Set(['conc','grenade','grenade-miss','exposed','mine-blast','booby-trap','moved-fired','activated']);
+ const temporary=new Set(['conc','crit-conc','grenade','crit-grenade','grenade-miss','demo-attack','demo-miss','exposed','mine-blast','booby-trap','moved-fired','activated']);
  for(const m of s.units){
   if(m.side!=='marker'||m.art!=='mine-blast')continue;
   const c=FOF.at(s,m);
@@ -96,7 +105,7 @@ function cleanup(s){
  for(const c of s.map){
   const hadMineBlast=c.marks.some(m=>/地雷命中/.test(m));
   c.marks=c.marks.filter(m=>{
-   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|CS\s*瓦斯|照明|信號彈|詭雷|地雷命中/.test(m)&&!/燃燒殘骸/.test(m))return false;
+   if(/間接迫砲|榴彈|集中火力|致命集中|爆破|火焰|煙霧|煙幕|CS\s*瓦斯|催淚瓦斯|照明|信號彈|星簇|詭雷|地雷命中/.test(m)&&!/燃燒殘骸/.test(m))return false;
    return !temporary.has(symbol(m));
   });
   // 3.8 Flip triggered mine marker back to Draw ('地雷') face
@@ -165,13 +174,13 @@ function layout(s,c,units,raw){
      if(group){(group.conditions||=[]).push(entry);continue;}
     }
     ids.forEach(id=>addUnit(id,m));
-   }else{const entry={...m,info:'尚未指定所屬算子'};center.push(entry);locations.push(entry);}
+   }else{const entry={...m,info:/遺落/.test(m.label)||['scr536','prc25','extra-bazooka'].includes(m.art)?'遺落於本牌，友軍可依 4.2.2h 拾取':'作用於本牌目標'};center.push(entry);locations.push(entry);}
   }else if(placement==='vof'){
    (vofs[m.scope]||vofs.top).push(m);
   }else{
    const entry={...m,short:m.short||m.label.slice(0,2)};
-   if(['crossfire','grenade-miss'].includes(m.art)&&top.some(v=>v.art===m.art))continue;
-   (['crossfire','grenade-miss'].includes(m.art)?top:center).push(entry);locations.push(entry);
+   if(['crossfire','grenade-miss','demo-miss'].includes(m.art)&&top.some(v=>v.art===m.art))continue;
+   (['crossfire','grenade-miss','demo-miss'].includes(m.art)?top:center).push(entry);locations.push(entry);
   }
  }
  const best=items=>items.sort((a,b)=>strength[a.art]-strength[b.art]||Number(b.art.startsWith('incoming'))-Number(a.art.startsWith('incoming')))[0];

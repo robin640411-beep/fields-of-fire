@@ -18,12 +18,25 @@ let slots={},s,storageOK=true;
 try{const b=JSON.parse(localStorage.getItem(key)||'null');if(b?.slots){for(const [id,st] of Object.entries(b.slots)){if(id===campaigns.key(st)&&G.validSave(st))slots[id]=C.has(id)?C.restore(st):campaigns.restore(st);}s=slots[b.active];}}catch{storageOK=false;}
 s=s||C.start('P1');slots[campaigns.key(s)]=s;
 let selected=null,focus=null,mode='',group=false,sideTab='play',modal='',modalData=null,toastTimer,origin=null;
+let nextSpotlightId=null,mobileBriefUnitId=null,pendingMotionEvents=null,pendingCombatMeta=null,lastCombatReplay=null;
+const unitMenuMemo=new Map();
 const history=[];
 const selectedUnit=()=>s.units.find(u=>u.id===selected);
 const motion=window.FOF_TABLE_MOTION.create(catalog);
 let gesture={},holdLessonPanel=false;
 function animateAction(scene,before,context={}){
  const beats=window.FOF_MOTION_EVENTS.plan(before,s,{selected,at:focus&&G.nameAt(focus),...gesture,...context});
+ if(context.combatRecords?.length||context.events?.some(e=>e.kind==='fire')){
+  lastCombatReplay={
+   scene,
+   beats,
+   records:context.combatRecords||context.events.filter(e=>e.kind==='fire').map(e=>e.label),
+   roles:context.combatRoles||new Map(),
+   turn:s.turn,
+   phase:s.phase
+  };
+  renderBoard();renderSide();
+ }
  motion.play(scene,beats,()=>{if(holdLessonPanel){holdLessonPanel=false;renderSide();renderRoster();}});
 }
 const conf=()=>G.scenario(s.id);
@@ -134,19 +147,23 @@ function tell(v){lastNotice=v;const box=$('liveNotice');if(box){box.textContent=
 function persist(){slots[campaigns.key(s)]=s;try{localStorage.setItem(key,JSON.stringify({version:1,active:campaigns.key(s),slots}));storageOK=true;}catch{storageOK=false;} $('savedStatus').textContent=storageOK?'✓ 本機自動存檔':'目前僅保留在此頁　請匯出存檔';}
 function edit(fn){
  const last=JSON.stringify(s),cursor=s.cursor,scene=motion.capture();
+ pendingMotionEvents=null;pendingCombatMeta=null;
  const wasHidden=new Set((s.map||[]).filter(c=>c.faceDown).map(c=>G.nameAt(c)));
- const ok=fn();if(ok===false)return false;
+ const ok=fn();if(ok===false){pendingMotionEvents=null;pendingCombatMeta=null;return false;}
+ const evs=pendingMotionEvents,cMeta=pendingCombatMeta;
+ pendingMotionEvents=null;pendingCombatMeta=null;
+ nextSpotlightId=null;mobileBriefUnitId=null;
  window.FOF_TERRAIN_VISIBILITY.refresh(s);
  const revealed=(s.map||[]).filter(c=>!c.faceDown&&wasHidden.has(G.nameAt(c)));
  if(revealed.length){
   const list=revealed.map(c=>G.nameAt(c)+'（'+(G.terrain(c.t)?.name||'地形')+'）').join('、');
-  const msg='因友軍視野（LOS）可看見該處（§2），系統自動翻開未知地形：'+list+'。';
+  const msg='因友軍視野（LOS）可看見該處（2.4），系統自動翻開未知地形：'+list+'。';
   G.note(s,msg);
   lastNotice=(lastNotice?lastNotice+' ':'')+msg;
  }
  history.push(last);if(history.length>35)history.shift();
  holdLessonPanel=course()&&cursor!==s.cursor;
- persist();render();animateAction(scene,JSON.parse(last));return true;
+ persist();render();animateAction(scene,JSON.parse(last),{...(evs?{events:evs}:{}),...(cMeta||{})});return true;
 }
 function campaignAddress(book){
  const url=new URL(location.href);
@@ -159,7 +176,7 @@ function dialog(type,heading,html,data=null){
  if(type==='campaignIntro'||modal==='campaignIntro')campaignAddress(type==='campaignIntro'?data:null);
  tabletop.dismiss();modal=type;modalData=data;$modal.dataset.kind=type;$('modalBody').innerHTML='<div class="modalhead"><h2>'+esc(heading)+'</h2>'+button('close','×','','')+'</div><div class="modalcontent">'+html+'</div>';if(!$modal.open)$modal.showModal();$modal.scrollTop=0;}
 function resetView(startLabel){
- motion.stop();lessons.reset();selected=null;focus=null;mode='';group=false;sideTab='play';history.length=0;origin=null;close();persist();render();
+ motion.stop();lessons.reset();selected=null;focus=null;mode='';group=false;sideTab='play';nextSpotlightId=null;mobileBriefUnitId=null;lastCombatReplay=null;history.length=0;origin=null;close();persist();render();
  if(startLabel)motion.play(motion.capture(),[[{kind:'map',region:'board',label:startLabel}]]);
 }
 function activeProgress(){if(!isTable())return {v:G.atThird(s),n:7,label:'抵達第 3 列'};const gs=G.goals(s);return {v:gs.filter(g=>g.done).length,n:gs.length,label:'達成任務條件'};}
@@ -192,7 +209,12 @@ function cardBack(staging){
 }
 const backFace=staging=>cardBack(staging).face;
 const backName=staging=>cardBack(staging).name;
-const tabletop=window.FOF_TERRAIN_TABLE({state:()=>s,catalog,esc,pic,terrain:G.terrain,backFace,backName,objectiveName});
+const tabletop=window.FOF_TERRAIN_TABLE({
+ state:()=>s,catalog,esc,pic,terrain:G.terrain,backFace,backName,objectiveName,
+ unitVisualState:item=>unitVisualState(item),
+ combatRole:item=>lastCombatReplay&&lastCombatReplay.turn===s.turn?lastCombatReplay.roles?.get(item.id)||null:null,
+ spotlightId:()=>nextSpotlightId
+});
 function destination(c){
  if(course())return lessons.target(c);
  if(isTable()&&!quick()&&mode==='move'&&selectedUnit())return canMoveToCell(selectedUnit(),c);
@@ -254,6 +276,16 @@ function renderBoard(){
  document.querySelector('.command-record').hidden=sheet;
  $('roster').hidden=course()&&!s.units.length;
  $('terrainTools').hidden=sheet;$('mapKey').hidden=sheet;
+ const nextBtn=$('nextUnitBtn');
+ if(nextBtn){
+  nextBtn.hidden=sheet||course()||!!s.outcome;
+  if(!nextBtn.hidden){
+   const actCount=getActionableUnits().length;
+   const needTier=isTable()&&!quick()&&s.phase==='orders'&&!!nextDrawTier();
+   nextBtn.textContent=actCount>0?'下一個 ('+actCount+')':'下一個';
+   nextBtn.disabled=!needTier&&actCount===0;
+  }
+ }
  $('board').closest('.board-pane').classList.toggle('worksheet-pane',sheet);
  if(sheet){$('mapSize').textContent='任務間';$('terrainGrid').innerHTML=lessons.worksheet();return;}
  $('mapSize').textContent=s.cols+' × '+s.rows;
@@ -308,9 +340,11 @@ function revealCell(c){
 }
 const rosterGroupOpen={};
 function rosterButton(u){
- const face=faceOf(u),t=catalog.get(face), st=u.casualty?'傷亡':u.pinned?'壓制':u.exposed?'暴露':G.nameAt(u);
+ const face=faceOf(u),t=catalog.get(face);
+ const vis=unitVisualState(u);
+ const st=[u.casualty?'傷亡':u.pinned?'壓制':u.exposed?'暴露':G.nameAt(u),vis?.pill&&!u.casualty?vis.pill:''].filter(Boolean).join('・');
  const badge=u.casualty?'<i class="ubtn-badge casualty" title="傷亡">✕</i>':u.pinned?'<i class="ubtn-badge pinned" title="壓制">P</i>':u.exposed?'<i class="ubtn-badge exposed" title="暴露">E</i>':u.covered?'<i class="ubtn-badge covered" title="掩蔽">C</i>':'';
- return '<button class="ubtn '+(selected===u.id?'selected':'')+'" data-action="unit" data-value="'+esc(u.id)+'" data-unit-key="'+esc(u.id)+'" data-piece-name="'+esc(u.name)+'" data-piece-art="'+esc(face||'')+'" data-piece-info="'+esc(st)+'">'+(t?FOF_COUNTERS.picture(s,u,pic,esc,u.exposed?'faded':''):'<span class="piece-icon">◇</span>')+'<span><b>'+esc(u.name)+'</b><small>'+esc(st)+'</small></span>'+badge+'</button>';
+ return '<button class="ubtn '+(selected===u.id?'selected ':'')+(vis?.state?'unit-'+vis.state:'')+'" data-action="unit" data-value="'+esc(u.id)+'" data-unit-key="'+esc(u.id)+'" data-piece-name="'+esc(u.name)+'" data-piece-art="'+esc(face||'')+'" data-piece-info="'+esc(st)+'">'+(t?FOF_COUNTERS.picture(s,u,pic,esc,u.exposed?'faded':''):'<span class="piece-icon">◇</span>')+'<span><b>'+esc(u.name)+'</b><small>'+esc(st)+'</small></span>'+badge+'</button>';
 }
 function rosterGroupKey(u){
  if(u.platoon)return 'p'+u.platoon;
@@ -352,8 +386,10 @@ function lastRow(){const last=drawGroups().at(-1)?.ids.at(-1);
 function trainingPanel(){
  const stateInfo={ready:['抽取啟動命令牌','抽一張行動牌，讀取鋼盔裡的大數字。'],command:['結束排部命令','選擇一枚與排部同牌的單位，再點選有虛線框的相鄰地形。'],initiative:['結束回合','一般主動點可讓任一未暴露單位移動。結束回合時移除暴露標記。']};
  const [lab,hint]=stateInfo[s.phase];const u=selectedUnit(), remain=s.phase==='command'?Math.min(s.points,6-s.spent):s.points;
+ const actUnits=getActionableUnits();
  let a='<div class="command-strip"><span>可用命令 <b>'+Math.max(0,remain)+'</b></span><small>保留 '+(s.phase==='command'?Math.min(6,s.points):s.saved)+'</small></div><p class="hint">'+hint+'</p>';
- if(u&&s.phase!=='ready')a+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+esc(G.nameAt(u))+'<br>'+esc(G.trainingStatus(s,u)||(group?'全排移動，花費 2 點':'單位移動，花費 1 點'))+'</div>';
+ if(u&&s.phase!=='ready')a+=buildUnitChineseBrief(u)+'<div class="selected-info"><b>'+esc(u.name)+'</b>　'+esc(G.nameAt(u))+'<br>'+esc(G.trainingStatus(s,u)||(group?'全排移動，花費 2 點':'單位移動，花費 1 點'))+'</div>';
+ else if(actUnits.length)a+='<div class="buttonrow">'+button('nextUnit','下一個可行動算子（共 '+actUnits.length+' 枚） ▸','next-unit-btn wide')+'</div>';
  if(s.phase==='command'&&u?.id==='hq')a+=button('group',group?'✓ 全排移動（2 點）':'改用全排移動（2 點）','tiny '+(group?'highlight':''),'',!group&&(remain<2||!!G.trainingStatus(s,u)))+' ';
  a+=button('advance',lab,'primary wide')+'<div class="row"><small class="tagline">'+(s.guided?'手冊示範牌序':'隨機牌序')+'</small>'+button('undo','復原上一步','flat tiny','',!history.length)+'</div>';return a;
 }
@@ -989,6 +1025,592 @@ function consumeSkillBonusDraws(){
  if(b>0){s.skillBonusDraws=0;return b;}
  return 0;
 }
+function isUnitInHqCommandRange(u){
+ if(!u||u.side!=='friendly'||u.casualty)return false;
+ if(quick())return true;
+ if(!isTable())return s.phase==='initiative'||!/不在排部/.test(G.trainingStatus(s,u)||'');
+ if(isCoHq(u)||isBnHq(u))return true;
+ return friendlyHqs().some(hq=>!hq.casualty&&canHqOrderReceiver(hq,u)&&inComms(hq,u));
+}
+function getCachedActionMenu(u){
+ if(!u)return '';
+ if(unitMenuMemo.has(u.id))return unitMenuMemo.get(u.id);
+ const html=buildUnitActionMenu(u,false);
+ unitMenuMemo.set(u.id,html);
+ return html;
+}
+const ENABLED_UNIT_ACT_RE=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay)\b)[A-Za-z0-9_]+"(?![^>]*\bdisabled\b)/;
+function hasExecutableAction(u){
+ if(!u||u.side!=='friendly'||u.casualty||s.outcome||s.tableRun||s.drawOrder)return false;
+ if(course())return C.current(s)?.unit===u.id;
+ if(quick())return ['command','initiative'].includes(s.phase)&&(Q.canAct(s,u,'cover')||Q.canAct(s,u,'rally')||s.map.some(c=>Q.canMove(s,u,c)));
+ if(!isTable())return ['command','initiative'].includes(s.phase)&&!G.trainingStatus(s,u)&&s.map.some(c=>G.allowedMove(s,u.id,c,group));
+ if(s.phase==='setup')return !u.embarkedOn&&s.map.some(c=>canMoveToCell(u,c)&&campaigns.canMove(s,u,c));
+ if(s.phase==='vehicles'){
+  const AT=window.FOF_AT;
+  return Boolean(u.atActivated&&!u.atDone&&!u.embarkedOn&&(s.map.some(c=>canMoveToCell(u,c))||AT?.validTargetsFor(s,u)?.length||AT?.passengers(s,u)?.length||ENABLED_UNIT_ACT_RE.test(getCachedActionMenu(u))));
+ }
+ if(s.phase==='orders'){
+  if(nextDrawTier())return false;
+  return ENABLED_UNIT_ACT_RE.test(getCachedActionMenu(u));
+ }
+ return false;
+}
+function getActionableUnits(){
+ return (s.units||[]).filter(u=>u.side==='friendly'&&!u.casualty&&hasExecutableAction(u));
+}
+function unitVisualState(u){
+ if(!u||u.side!=='friendly'||course()||s.outcome)return null;
+ const live=s.units.find(x=>x.id===u.id)||u;
+ if(live.casualty)return {state:'cannot-act',pill:'無法行動',corner:'傷',label:'已成為傷亡，無法執行行動'};
+ if(!['orders','vehicles','command','initiative','setup'].includes(s.phase))return null;
+ if(isTable()&&!quick()&&s.phase==='orders'&&nextDrawTier()){
+  if(!isUnitInHqCommandRange(live))return {state:'out-of-cmd',pill:'不在指揮範圍',corner:'失聯',label:'不在合格指揮部的指揮鏈／通訊範圍內（4.1 / 4.3）'};
+  return null;
+ }
+ const inCmd=(s.phase==='vehicles'||s.phase==='setup')?true:isUnitInHqCommandRange(live);
+ const canAct=hasExecutableAction(live);
+ if(!inCmd&&!canAct)return {state:'out-of-cmd',pill:'不在指揮範圍',corner:'失聯',label:'不在指揮部通訊範圍內，且目前無可用一般主動點（4.1 / 4.3）'};
+ if(!inCmd&&canAct)return {state:'out-of-cmd-init',pill:'不在指揮範圍（可用主動點）',corner:'失聯',label:'不在指揮部通訊範圍內，僅能使用一般主動點行動（3.3.2d）'};
+ if(!canAct)return {state:'cannot-act',pill:'無法行動',corner:'禁',label:unitBlockReason(live,'move')||'目前沒有可合法執行的行動'};
+ return {state:'actionable',pill:'可行動',corner:'',label:'目前可合法執行行動'};
+}
+function describeUnitRoleZh(u){
+ const tag=(u.name||'')+' '+(u.abbr||'')+' '+(u.id||'')+' '+(u.art||'');
+ const lk=latKind(u);
+ if(lk==='paralyzed')return '受創產生的 1 階「癱瘓組」：無火力量與射程，不可主動接敵或尋找掩蔽，僅能撤往安全牌，須由指揮部重整恢復作戰能力。';
+ if(lk==='litter')return '負責傷患後送的 1 階「擔架組」：無火力量與射程，專責搬運傷亡算子撤往傷亡收集點（CCP）或集結區。';
+ if(lk==='assault')return '機動靈活的 1 階「突擊組」：配備近戰自動／步槍火力，可向前推進、偵察、投擲手榴彈或與其他小組重新合併。';
+ if(lk==='fire'||isNamedFireTeamFace(u))return '防禦為主的「火力組」：可投射基本火力支援同牌與鄰牌，但移動受限（僅能移往集結區或己方無敵火之安全牌）。';
+ if(isBnHq(u))return '「營級指揮官」：上級督導指揮單位，當回合提供額外啟動命令點（回合結束不保留點數）。';
+ if(isCoHq(u))return '「連指揮部（CO HQ）」：全連最高指揮與無線電／電話網核心，可指揮全連各單位、派遣傳令兵、指定戰術管制標記及呼叫支援火力。';
+ if(/副官|co-xo|\bxo\b/i.test(tag))return '「連副官（XO）」：連部副指揮官，可協助指揮通訊範圍內單位、重組散兵與協調支援任務。';
+ if(/士官長|first-sgt|1sgt/i.test(tag))return '「連士官長（1SG）」：連部資深士官幕僚，負責彈藥補給、傷患後送管制與散兵收編重整。';
+ if(/排部|排指揮部|^hq\d*$|^vn-hq4$/i.test(tag))return '「排指揮部（PLT HQ）」：步兵排／重兵器排指揮核心，負責指揮本排所屬班組與有限行動小組，可發動整排移動與排級榴彈齊投。';
+ if(/傳令兵|runner/i.test(tag))return '「傳令兵（Runner）」：徒步通信聯絡兵，可在無線電或電話中斷時往返連部與各排部傳遞命令。';
+ if(/空管|fac\b/i.test(tag))return '「前進空中管制員（FAC）」：空地協同管制專員，可發射白磷標定火箭並引導密接空中支援（CAS）與空投照明。';
+ if(/砲兵前進觀測|arty-fo/i.test(tag))return '「砲兵前進觀測員（Arty FO）」：透過砲兵無線電／電話網觀察敵蹤，呼叫地圖外榴彈砲營執行轟擊、白磷煙幕或照明任務。';
+ if(/迫擊砲前進觀測|迫砲前進觀測|^fo\b|mfo/i.test(tag))return '「迫擊砲前進觀測員（Mtr FO）」：透過迫砲射擊指揮網觀察目標，引導地圖外或陣地內迫擊砲實施間接火力支援。';
+ if(/工兵|eng\b/i.test(tag))return '「戰鬥工兵班（Engineers）」：專業攻堅與工程步兵，可使用爆破包摧毀敵方碉堡掩體、清除障礙及構築防禦工事。';
+ if(/\.50|hmg50|quad/i.test(tag))return '「.50 重機槍單位」：具備重武器火力量（H / −3）與遠射程壓制力，可執行集中火力與輕裝甲反制（暴露時三腳架機槍不可射擊）。';
+ if(/重機槍|hmg/i.test(tag))return '「三腳架重機槍組（HMG）」：提供持續自動武器火力量（A / −1）與交叉火力，集中火力額外多抽 1 張牌（暴露狀態時不可射擊）。';
+ if(/輕機槍|lmg|mg-/i.test(tag))return '「輕機槍組（LMG）」：排級機動自動火力支援組（火力量 A / −1），可隨步兵推進建立主要射向（PDF）與集中火力。';
+ if(/無後座力|rcl/i.test(tag))return '「無後座力砲組（RCL）」：直射反裝甲與攻堅火砲，可啟動執行反戰車射擊或遠距榴彈攻堅（不可於建築或掩體內射擊）。';
+ if(/反戰車|巴祖卡|baz|at\d*$/i.test(tag))return '「反戰車火箭組（Bazooka / AT）」：攜帶反戰車火箭筒，可於指揮階段啟動後對敵裝甲車輛實施反戰車射擊，或發動遠距榴彈攻擊。';
+ if(/迫擊砲|迫砲|mtr|usmtr/i.test(tag))return '「迫擊砲單位（Mortar）」：曲射支援火器；2 階以上分隊可由觀測員引導執行「間接瞄準（−3）」或施放煙霧／照明彈（暴露、樹林叢林或建築掩體內不可射擊）。';
+ if(/戰車|雪曼|潘興|巴頓|sherman|m10|m4|m26|m48|tank/i.test(tag))return '「裝甲戰鬥車輛」：具備裝甲防護、主砲與同軸機槍；須於指揮階段啟動，並在車輛階段（3.6）逐牌機動與執行反戰車／步兵火力壓制。';
+ if(/卡車|吉普|truck|jeep/i.test(tag))return '「無裝甲運輸車輛」：可快速載運步兵班組、傷患與彈藥補給品，但乘員與車體易受敵方輕兵器火力威脅。';
+ if(/uh-1|ch-47|aircraft/i.test(tag))return '「軍用航空器／直升機」：執行空中突擊運輸、傷患醫療後送（MEDEVAC）或空中火箭機槍支援。';
+ return '「主力步兵班（Rifle Squad）」：標準 3 階戰鬥步兵單位（基本火力量 S / 0，射程 1 格），可推進接敵、尋找掩蔽、挖掘散兵坑、投擲手榴彈、近距突擊或拆分為小組。';
+}
+function summarizeLegalActionsZh(u){
+ if(!isTable()||quick()){
+  const acts=[];
+  if(quick()){
+   if(s.map.some(c=>Q.canMove(s,u,c)))acts.push('移至相鄰地形牌');
+   if(Q.canAct(s,u,'cover'))acts.push('尋找掩蔽');
+   if(Q.canAct(s,u,'rally'))acts.push('重整');
+  }else if(!G.trainingStatus(s,u)&&s.map.some(c=>G.allowedMove(s,u.id,c,group))){
+   acts.push('移至金色虛線目的牌');
+  }
+  return acts;
+ }
+ if(s.phase==='setup')return ['調整初始部署位置'];
+ const html=getCachedActionMenu(u);
+ const labels=[];
+ const re=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay)\b)([A-Za-z0-9_]+)"(?![^>]*\bdisabled\b)[^>]*>([\s\S]*?)<\/button>/g;
+ let m;
+ while((m=re.exec(html))&&labels.length<5){
+  const clean=m[2].replace(/<[^>]+>/g,'').replace(/（[^）]*）/g,'').trim();
+  if(clean&&!labels.includes(clean))labels.push(clean);
+ }
+ return labels;
+}
+function buildUnitChineseBrief(u,idxText=''){
+ if(!u||u.side!=='friendly')return '';
+ const c=G.at(s,u),t=c&&!c.faceDown?G.terrain(c.t):null;
+ const loc=G.nameAt(u)+'（'+(u.y===0?'集結區':c?.faceDown?'未揭開地形':(t?.name||'地形'))+'）';
+ const exp=u.experience&&campaigns.gradeNames?.[u.experience]?campaigns.gradeNames[u.experience]:'一般';
+ const conds=[u.steps+' 階（'+exp+'）',u.covered&&(u.upperStory==='tower'?'教堂塔樓 +3':u.upperStory?'上層掩蔽':'掩蔽中'),u.pinned&&'⚡受壓制',u.exposed&&'暴露',u.casualty&&'傷亡',typeof u.ammo==='number'&&('彈藥 '+u.ammo)].filter(Boolean).join('・');
+ const vis=unitVisualState(u);
+ const actList=summarizeLegalActionsZh(u);
+ const actionableAll=getActionableUnits();
+ const posIdx=actionableAll.findIndex(x=>x.id===u.id);
+ const badge=idxText||(posIdx>=0?'可行動 '+(posIdx+1)+'/'+actionableAll.length:(vis?.pill||'狀態說明'));
+ return '<section class="unit-zh-brief" aria-label="算子中文說明">'+
+  '<header><div><b>📍 '+esc(u.name)+'</b> <small>（'+esc(shortAbbr(u))+'）</small></div><span class="brief-idx">'+esc(badge)+'</span></header>'+
+  '<p>'+esc(describeUnitRoleZh(u))+'</p>'+
+  '<p class="brief-meta"><b>目前狀態</b>：位於 '+esc(loc)+'　｜　'+esc(conds)+(vis?.label?'　｜　<b>'+esc(vis.label)+'</b>':'')+'</p>'+
+  (actList.length?'<p class="brief-meta"><b>合法可行動作</b>：'+esc(actList.join('、'))+'</p>':'')+
+  (actionableAll.length>0?'<div class="buttonrow" style="margin-top:6px">'+button('nextUnit','下一個可行動算子（共 '+actionableAll.length+' 枚） ▸','tiny next-unit-btn')+'</div>':'')+
+  '</section>';
+}
+function jumpNextActionableUnit(){
+ if(isTable()&&!quick()&&s.phase==='orders'&&nextDrawTier()){
+  tell('請先完成本階段指揮抽牌（3.3）取得命令點，即可按「下一個」依序跳轉可行動算子！');
+  openTierDrawModal();
+  return;
+ }
+ const list=getActionableUnits();
+ if(!list.length){
+  nextSpotlightId=null;mobileBriefUnitId=null;render();
+  tell('目前沒有其他合法可執行行動的我方單位算子（可點擊「完成此階段」推進流程）。');
+  return;
+ }
+ const curIdx=list.findIndex(u=>u.id===selected);
+ const nextIdx=(curIdx+1)%list.length;
+ const u=list[nextIdx];
+ const keepUnitModal=modal==='unit';
+ if(!keepUnitModal)close();
+ selected=u.id;nextSpotlightId=u.id;mobileBriefUnitId=u.id;group=false;focus=G.at(s,u);sideTab='play';mode='';
+ render();
+ const escId=typeof CSS!=='undefined'&&CSS.escape?CSS.escape(u.id):String(u.id).replace(/"/g,'\\"');
+ const counterEl=$('board')?.querySelector('.map-chit[data-value="'+escId+'"]')||$('board')?.querySelector('[data-action="cell"][data-value="'+u.x+','+u.y+'"]');
+ if(counterEl)counterEl.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});
+ const idxLabel='第 '+(nextIdx+1)+'/'+list.length+' 枚';
+ tell('【'+idxLabel+'】已跳轉至「'+u.name+'」（'+G.nameAt(u)+'）：'+describeUnitRoleZh(u).split('：')[0]+'。');
+ if(keepUnitModal&&isTable()&&!quick())unitDialog(u.id);
+}
+function getPendingCombatCells(){
+ if(!isTable()||quick()||s.phase!=='combat'||G.nextPC(s)||G.pcCandidates(s).length>1||s.map.some(c=>c.pending))return [];
+ const fought=new Set(s.foughtCells||[]);
+ const AT=window.FOF_AT;
+ const canInfTgt=u=>{
+  if(!u||u.casualty||u.side==='marker'||AT?.isVehicleOrAircraft(s,u))return false;
+  if(!u.embarkedOn)return true;
+  const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
+  return !!(hp?.softSkin||hp?.tankRider);
+ };
+ return s.map.filter(c=>{
+  if(c.y===0||fought.has(G.nameAt(c)))return false;
+  const all=G.unitsAt(s,c);
+  const hasF=all.some(u=>u.side==='friendly'&&canInfTgt(u));
+  const hasE=!isUnspottedCell(c)&&all.some(u=>u.side==='enemy'&&canInfTgt(u));
+  if(hasF&&hasE)return true;
+  if(hasF&&c.marks.some(m=>/^(?:VOF\s+[SAHP]|VOF\s+S!|來襲|空襲|地雷命中|詭雷|闊刀|敵軍榴彈|榴彈未命中|爆破未命中)/i.test(m)))return true;
+  if(hasE&&c.marks.some(m=>/^(?:VOF\s+[SAHP]|來襲|空襲|間接迫砲|友軍榴彈|致命榴彈|爆破攻擊|爆破未命中|火焰攻擊|榴彈未命中)/i.test(m)))return true;
+  return false;
+ });
+}
+function renderCombatReplayBox(){
+ if(!lastCombatReplay||lastCombatReplay.turn!==s.turn||!lastCombatReplay.records?.length)return '';
+ return '<div class="combat-replay-box"><h4><span>⚔ 最新戰鬥交戰明細（誰攻擊誰）</span>'+button('clearCombatOverlay','隱藏標示','flat tiny')+'</h4>'+
+  '<ul class="combat-replay-list">'+lastCombatReplay.records.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>'+
+  '<div class="buttonrow" style="margin-top:4px">'+button('replayCombat','▶ 重播戰鬥攻擊／壓制／受傷動畫','primary wide')+'</div></div>';
+}
+function mergeCombatRole(roles,uid,role,badge,detail){
+ if(!uid)return;
+ const prev=roles.get(uid);
+ if(prev){
+  if(prev.role==='attacker'&&role!=='attacker'){
+   roles.set(uid,{role,badge:'⚔攻・'+badge.replace(/^[⚔💥⚡🛡💀]+\s*/,''),detail:prev.detail+'；'+detail});
+  }else if(role==='attacker'&&prev.role!=='attacker'){
+   roles.set(uid,{role:prev.role,badge:'⚔攻・'+prev.badge.replace(/^[⚔💥⚡🛡💀]+\s*/,''),detail:detail+'；'+prev.detail});
+  }else{
+   roles.set(uid,{role,badge,detail:prev.detail+'；'+detail});
+  }
+ }else{
+  roles.set(uid,{role,badge,detail});
+ }
+}
+function emitDirectAttackMotion(shooter,tc,target,outcome,fatal,detailShort){
+ if(!shooter||!tc)return;
+ const roles=new Map(lastCombatReplay?.turn===s.turn&&lastCombatReplay.roles?lastCombatReplay.roles:[]);
+ mergeCombatRole(roles,shooter.id,'attacker','⚔攻擊','對 '+G.nameAt(tc)+(target?' '+target.name:'')+' 發動攻擊');
+ if(target)mergeCombatRole(roles,target.id,outcome==='hit'?'hit':outcome==='pin'?'pinned':'miss',outcome==='hit'?(fatal?'💀摧毀':'💥命中'):outcome==='pin'?'⚡壓制':'🛡未中',detailShort);
+ const line='【'+G.nameAt(shooter)+' '+shooter.name+'】 ➔ 攻擊 ➔ 【'+G.nameAt(tc)+(target?' '+target.name:' 目標牌')+'】：'+detailShort;
+ pendingMotionEvents=[{
+  kind:'fire',
+  side:shooter.side||'friendly',
+  shooters:[{piece:shooter.id,name:shooter.name,from:{x:shooter.x,y:shooter.y}}],
+  shooter:shooter.id,
+  from:{x:shooter.x,y:shooter.y},
+  attackerTag:'⚔ 攻擊',
+  target:target?.name||G.nameAt(tc),
+  targetPiece:target?.id||null,
+  to:{x:tc.x,y:tc.y},
+  outcome,
+  fatal:!!fatal,
+  impactTag:outcome==='hit'?(fatal?'💀 重創傷亡！':'💥 命中目標！'):outcome==='pin'?'⚡ 壓制目標！':'🛡 未命中',
+  impactSub:detailShort,
+  label:line
+ }];
+ const prevRecs=lastCombatReplay?.turn===s.turn&&lastCombatReplay.records?lastCombatReplay.records.slice(-5):[];
+ pendingCombatMeta={combatRecords:[...prevRecs,line],combatRoles:roles};
+}
+function resolveCombatOnCell(c,acc){
+ s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
+ const AT=window.FOF_AT;
+ const all=G.unitsAt(s,c).filter(u=>!u.casualty&&u.side!=='marker');
+ const canInfTarget=u=>{
+  if(AT?.isVehicleOrAircraft(s,u))return false;
+  if(!u.embarkedOn)return true;
+  const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
+  return !!(hp?.softSkin||hp?.tankRider);
+ };
+ const canShootBasicVof=u=>{
+  const up=AT?.profile(s,u);
+  if(up?.tankRider&&AT.passengers(s,u).length>0)return false;
+  if(u.embarkedOn){
+   const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
+   return !!hp?.softSkin;
+  }
+  return true;
+ };
+ const dedupUnits=arr=>{const seen=new Set();return arr.filter(x=>x&&!seen.has(x.id)&&(seen.add(x.id),true));};
+ const friends=all.filter(u=>u.side==='friendly'&&canInfTarget(u));
+ const enemies=all.filter(u=>u.side==='enemy'&&canInfTarget(u));
+ const fShooters=all.filter(u=>u.side==='friendly'&&canShootBasicVof(u));
+ const eShooters=all.filter(u=>u.side==='enemy'&&canShootBasicVof(u));
+ const unspottedE=isUnspottedCell(c);
+ const hasWreckCover=c.marks.some(m=>/^殘骸/.test(m))||all.some(u=>u.vehicleLoss==='destroyed');
+ const baseVisOnCell=G.effectiveVisFor(s,c,null,0,c);
+
+ // Identify friendly & enemy attacker counters for visual trajectory & counter badges
+ const fDirect=fShooters.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,true));
+ const fCross=c.marks.some(m=>/^(?:VOF\s+[SAHP]|集中火力|友軍榴彈|致命榴彈)/i.test(m))
+  ? s.map.filter(ac=>ac.y>0&&!G.same(ac,c)).flatMap(ac=>G.livingUnitsAt(s,ac,'friendly').filter(fu=>!fu.pinned&&!weaponFireBlockReason(fu,ac,false)&&G.canSeeInVis(s,ac,c,fu)))
+  : [];
+ const fMortars=c.marks.some(m=>/間接迫砲/.test(m))
+  ? s.units.filter(fu=>fu.side==='friendly'&&!fu.casualty&&!fu.pinned&&isMortarUnit(fu)&&(fu.steps||1)>1)
+  : [];
+ let fAttackers=dedupUnits([...fDirect,...fCross,...fMortars]);
+ if(!fAttackers.length&&fShooters.some(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter')){
+  fAttackers=fShooters.filter(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter');
+ }
+ const fHazardMark=c.marks.find(m=>/^(?:來襲|空襲|間接迫砲|友軍榴彈|致命榴彈|爆破攻擊|火焰攻擊)/.test(m))||'友軍支援火力';
+
+ const eDirect=eShooters.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,true));
+ const eCross=c.marks.some(m=>/^VOF\s+[SAHP]/i.test(m))
+  ? s.map.filter(ac=>ac.y>0&&!G.same(ac,c)).flatMap(ac=>G.livingUnitsAt(s,ac,'enemy').filter(eu=>!eu.pinned&&G.canSeeInVis(s,ac,c,eu)))
+  : [];
+ let eAttackers=dedupUnits([...eDirect,...eCross]);
+ if(!eAttackers.length&&eShooters.some(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter')){
+  eAttackers=eShooters.filter(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter');
+ }
+ const eSniper=s.units.find(eu=>eu.side==='enemy'&&!eu.casualty&&/狙擊|sniper/i.test((eu.name||'')+(eu.art||'')));
+ const eHazardMark=c.marks.find(m=>/^(?:地雷命中|詭雷|闊刀|來襲|空襲|敵軍榴彈|VOF\s+S!)/i.test(m))||'敵軍火力';
+
+ const recordShot=(side,atkUnits,fallbackLabel,fallbackFrom,target,outcome,fatal,wasUnpinned,detailShort,fullNote)=>{
+  for(const a of atkUnits)mergeCombatRole(acc.roles,a.id,'attacker','⚔攻擊','對 '+G.nameAt(c)+' '+target.name+' 發動攻擊');
+  const tRole=outcome==='hit'?'hit':outcome==='pin'?'pinned':'miss';
+  const tBadge=outcome==='hit'?(fatal?'💀傷亡':'💥受傷'):outcome==='pin'?'⚡受壓制':'🛡未中';
+  mergeCombatRole(acc.roles,target.id,tRole,tBadge,fullNote||detailShort);
+  const shootersPayload=atkUnits.slice(0,4).map(a=>({piece:a.id,name:a.name,from:{x:a.x,y:a.y}}));
+  const atkLabel=atkUnits.length
+   ? atkUnits.slice(0,2).map(a=>G.nameAt(a)+' '+a.name).join('、')+(atkUnits.length>2?'等 '+atkUnits.length+' 單位':'')
+   : fallbackLabel;
+  const line='【'+atkLabel+'】 ➔ 攻擊 ➔ 【'+G.nameAt(c)+' '+target.name+'】：'+detailShort;
+  acc.events.push({
+   kind:'fire',
+   side,
+   shooters:shootersPayload,
+   shooter:shootersPayload[0]?.piece||null,
+   from:shootersPayload[0]?.from||fallbackFrom,
+   attackerTag:'⚔ 攻擊',
+   target:target.name,
+   targetPiece:target.id,
+   to:{x:c.x,y:c.y},
+   outcome,
+   fatal:!!fatal,
+   unpinned:!!wasUnpinned,
+   impactTag:outcome==='hit'?(fatal?'💀 重創傷亡！':'💥 命中受傷！'):outcome==='pin'?'⚡ 受壓制！':(wasUnpinned?'🛡 未中・解壓制':'🛡 未命中'),
+   impactSub:detailShort,
+   label:line
+  });
+  acc.records.push(line);
+ };
+
+ const markNetVof=(marks,forEnemy=false)=>{
+  const candidates=[];
+  for(const m of marks){
+   let hit;
+   if(!forEnemy&&/地雷命中|詭雷\s*[−-]4|闊刀/.test(m))candidates.push(-4);
+   else if(forEnemy&&/致命榴彈/.test(m))candidates.push(-8);
+   else if(forEnemy&&(hit=/友軍榴彈\s*[−-](\d+)/.exec(m)))candidates.push(-Number(hit[1]));
+   else if(!forEnemy&&(hit=/敵軍榴彈\s*[−-](\d+)/.exec(m)))candidates.push(-Number(hit[1]));
+   else if(/間接迫砲\s*[−-]3/.test(m)&&forEnemy)candidates.push(-3);
+   else if((hit=/來襲\s*[−-](\d+)/.exec(m)))candidates.push(-Number(hit[1]));
+   else if(/來襲砲火/.test(m))candidates.push(-4);
+   else if(/VOF\s+H/i.test(m))candidates.push(-3+baseVisOnCell);
+   else if(/VOF\s+A/i.test(m))candidates.push(-1+baseVisOnCell);
+   else if(/VOF\s+S\b/i.test(m))candidates.push(0+baseVisOnCell);
+  }
+  if(!candidates.length&&marks.some(m=>/爆破未命中/.test(m)))candidates.push(-2);
+  if(!candidates.length&&marks.some(m=>/榴彈未命中/.test(m)))candidates.push(-1);
+  return candidates.length?Math.min(...candidates):null;
+ };
+ const bestUnitNetVof=(attackers,sameCard=true)=>{
+  const active=attackers.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,sameCard));
+  if(!active.length)return attackers.some(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter')?2+baseVisOnCell:null;
+  let best=Infinity;
+  for(const a of active){
+   let uVof=0;
+   if(!/彈藥耗盡/.test(a.condition||'')){
+    const tag=(a.name||'')+(a.id||'');
+    if(/迫砲|戰車|反戰車|高射砲|75mm|mortar|tank/i.test(tag)&&!isNamedFireTeamFace(a))uVof=-3;
+    else if(isNamedFireTeamFace(a)){
+     const fRows=window.FOF_US_FACES?.faces?.[window.FOF_COUNTERS?.art?.(s,a)||'']||[];
+     if(fRows.some(([k])=>/^H\b/.test(k)))uVof=-3;
+     else if(fRows.some(([k])=>/^A ·/.test(k)))uVof=-1;
+     else if(fRows.some(([k])=>/^A\/S/.test(k)))uVof=sameCard?-1:0;
+     else uVof=0;
+    }else if(/機槍|HMG|LMG|mg|突擊|M16|AK/i.test(tag)||(conf()?.book==='V'&&/班|sq|火力組|fire/i.test(tag))){
+     uVof=(/突擊|M16|AK|班|sq|火力組|fire/i.test(tag)&&!/機槍|HMG|LMG|mg/i.test(tag)&&!sameCard)?0:-1;
+    }
+   }
+   const uVis=G.effectiveVisFor(s,c,a,sameCard?0:1,c);
+   best=Math.min(best,uVof+uVis);
+  }
+  return Number.isFinite(best)?best:null;
+ };
+ const vofMods=(marks,forEnemy=false)=>{
+  let mod=0;
+  if(marks.some(m=>/交叉火力/.test(m)))mod-=1;
+  const concCount=marks.filter(m=>forEnemy?/集中火力/.test(m):/敵集中火力/.test(m)).length;
+  mod-=concCount;
+  if(marks.some(m=>/榴彈未命中/.test(m)))mod-=1;
+  if(marks.some(m=>/爆破未命中/.test(m)))mod-=2;
+  return mod;
+ };
+ const calcNcm=(target,netVofWithVis,stripCover=false)=>{
+  const forEnemy=target.side==='enemy';
+  const isInc=c.marks.some(m=>/^(?:來襲|空襲)/.test(m)||(forEnemy&&/間接迫砲/.test(m)));
+  const isGren=c.marks.some(m=>forEnemy?/友軍榴彈|致命榴彈/.test(m):/敵軍榴彈/.test(m));
+  const oppSide=forEnemy?'friendly':'enemy';
+  const crossCells=s.map.filter(ac=>ac.y>0&&!G.same(ac,c)&&G.livingUnitsAt(s,ac,oppSide).some(a=>!a.pinned&&G.canSeeInVis(s,ac,c,a)));
+  const isSameOnly=!isInc&&crossCells.length===0&&!c.marks.some(m=>/^VOF\s+[SAH]/i.test(m));
+  const tCov=G.terrainCoverFor(s,c,{isIncomingOrIndirect:isInc,isSameCardOnly:isSameOnly,attackerCells:crossCells});
+  let ncm=netVofWithVis+vofMods(c.marks,forEnemy)+tCov;
+  if(!stripCover)ncm+=unitCoverBonus(target,c,hasWreckCover);
+  if(target.covered&&(isInc||isGren)){
+   const pbGren=isGren&&(forEnemy?fShooters.length>0:eShooters.length>0);
+   const heavyFortExempt=!pbGren&&!target.upperStory&&c.marks.some(m=>/^掩體/.test(m)||(/^(?:碉堡|洞穴)/.test(m)&&Number(/\((\d+)\)/.exec(m)?.[1]||0)>3));
+   if(!heavyFortExempt){
+    const locSteps=G.livingUnitsAt(s,c,target.side).filter(x=>!FOF_COUNTERS.isVehicle(s,x)&&!x.embarkedOn&&x.covered&&String(x.upperStory||'')===String(target.upperStory||'')).reduce((sum,x)=>sum+(x.steps||1),0);
+    if(locSteps>3)ncm-=(locSteps-3);
+   }
+  }
+  if(target.pinned)ncm+=1;
+  if(target.exposed)ncm-=1;
+  return Math.max(-4,Math.min(6,ncm));
+ };
+ const applyHitEffect=(target,label)=>{
+  const prevSteps=Math.max(1,target.steps||1);
+  const hitCard=G.draw(s,1,'命中效果 '+target.name+'（6.4.3）')[0];
+  const grade=target.experience==='veteran'?'veteran':target.experience==='green'?'green':'line';
+  const raw=(hitCard?.hitEffect?.[grade]||hitCard?.hit?.[grade]||'C').toUpperCase();
+  const isWave=/人海|wave/i.test((target.name||'')+(target.art||''));
+  const isFanatic=target.side==='enemy'&&!!(conf()?.enemy?.fanatic||/狂熱|fanatic/i.test((target.name||'')+(conf()?.enemy?.tactics||'')));
+  const letters=raw.split('').slice(0,prevSteps);
+  let lost=0,lastLat='',flippedNamed=false;
+  const effs=[];
+  for(const ch of letters){
+   const eff=isWave?'C':isFanatic?(ch==='L'?'F':ch==='P'?'C':ch):ch;
+   if(eff==='C'){lost++;effs.push('C 傷亡');}
+   else if(eff==='P'){lost++;lastLat='paralyzed';effs.push('P 癱瘓組');}
+   else if(eff==='L'){lost++;lastLat='litter';effs.push('L 擔架組');}
+   else if(eff==='F'){
+    if(hasNamedFireReverse(target)&&!target.namedFireTeam){target.namedFireTeam=true;flippedNamed=true;}
+    effs.push('F 火力組');
+   }else if(eff==='A'){
+    if(hasNamedFireReverse(target)&&!target.namedFireTeam){target.namedFireTeam=true;flippedNamed=true;}
+    effs.push('A 突擊組');
+   }
+  }
+  target.steps=Math.max(0,prevSteps-lost);
+  if(!isWave)target.pinned=true;
+  if(target.steps<=0){
+   if(target.side==='friendly'&&s.tracks?.[target.id]>0){
+    s.tracks[target.id]=0;
+    if(s.commandAreas)s.commandAreas[target.id]='done';
+   }
+   if(lastLat){
+    target.steps=1;target.latType=lastLat;delete target.namedFireTeam;
+    target.name=target.name.replace(/（(?:具名火力組|癱瘓組|擔架組)）$/,'')+'（'+(lastLat==='paralyzed'?'癱瘓組':'擔架組')+'）';
+    return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：轉為'+(lastLat==='paralyzed'?'癱瘓組':'擔架組')+'並壓制，4.1.4 清除保留命令點）';
+   }
+   let eqNote='';
+   if(target.side==='friendly'&&hasRadio(target)){
+    const r2=G.draw(s,1,'通信器材損毀檢定 '+target.name+'（4.3.4 / 4.3.5）')[0]?.rand?.[2]||1;
+    if(r2===1){
+     target.commsLost=true;
+     if(isCoHq(target))s.coCommsLost=true;
+     eqNote='，4.3 通信器材損毀（R2=1）';
+    }else{
+     if(!c.marks.includes('遺落通信機'))c.marks.push('遺落通信機');
+     eqNote='，4.3 通信器材完好遺落於本牌（R2=2，可依 4.2.2h 拾取）';
+    }
+   }
+   const dropNote=dropUnitLoadOnCell(target,c);
+   if(typeof target.ammo==='number')target.ammo=0;
+   target.casualty=true;
+   target.casualtySteps=prevSteps;
+   if(target.side==='enemy')target.awaitCapture=true;
+   return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，退場'+(dropNote?'，5.1.6E 遺落 '+dropNote:'')+eqNote+'）';
+  }
+  if(flippedNamed)target.name=target.name.replace(/（具名火力組）$/,'')+'（具名火力組）';
+  return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+(flippedNamed?'，依 1.2.3 翻至具名火力組面':'，剩 '+target.steps+' 階')+(target.pinned?'並壓制':'')+'）';
+ };
+
+ // 13.8.1 Dedicated Urban Point-Blank & Sector Combat Resolution
+ if(window.FOF_URBAN?.isUrban(c)){
+  const snap=new Map([...friends,...enemies].map(u=>[u.id,{steps:u.steps,pinned:!!u.pinned,casualty:!!u.casualty}]));
+  const uSum=window.FOF_URBAN.resolveUrbanCombatCell(s,c,{weaponFireBlockReason,consumeAmmo,applyHitEffect});
+  for(const e of enemies){
+   const b=snap.get(e.id);if(!b)continue;
+   if(e.casualty||e.steps<b.steps)recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'hit',!!e.casualty,false,e.casualty?'💀 命中成為傷亡':'💥 命中受傷（剩 '+e.steps+' 階）','城鎮交戰命中');
+   else if(e.pinned&&!b.pinned)recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'pin',false,false,'⚡ 遭火力壓制','城鎮交戰壓制');
+   else if(fAttackers.length)recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'miss',false,b.pinned&&!e.pinned,'🛡 未命中','城鎮交戰未命中');
+  }
+  for(const u of friends){
+   const b=snap.get(u.id);if(!b)continue;
+   if(u.casualty||u.steps<b.steps)recordShot('enemy',eAttackers,eHazardMark,{x:c.x,y:s.rows},u,'hit',!!u.casualty,false,u.casualty?'💀 命中成為傷亡':'💥 命中受傷（剩 '+u.steps+' 階）','城鎮交戰命中');
+   else if(u.pinned&&!b.pinned)recordShot('enemy',eAttackers,eHazardMark,{x:c.x,y:s.rows},u,'pin',false,false,'⚡ 遭敵火壓制','城鎮交戰壓制');
+   else if(eAttackers.length)recordShot('enemy',eAttackers,eHazardMark,{x:c.x,y:s.rows},u,'miss',false,b.pinned&&!u.pinned,'🛡 未命中','城鎮交戰未命中');
+  }
+  G.updateActivityLevel?.(s);
+  G.note(s,G.nameAt(c)+' 城鎮雙方戰鬥同時結算（13.8.1）：'+(uSum.join('；')||'本牌各區域無有效火力。'));
+  return;
+ }
+
+ // 7.13 Demolition & 7.14 Flamethrower resolve before general combat
+ const summary=[];
+ if(c.marks.some(m=>/^爆破攻擊/.test(m))){
+  for(const e of enemies){
+   const prevS=Math.max(1,e.steps||1);
+   e.casualty=true;e.steps=0;e.casualtySteps=prevS;
+   const msg=e.name+' 遭爆破包摧毀成為傷亡（7.13）';
+   summary.push(msg);
+   recordShot('friendly',fAttackers,'友軍工兵爆破包',{x:c.x,y:Math.max(0,c.y-1)},e,'hit',true,false,'💀 爆破包摧毀退場',msg);
+  }
+  c.marks=c.marks.map(m=>/掩體|碉堡/.test(m)?'散兵坑 +1':m);
+ }
+ if(c.marks.some(m=>/^火焰攻擊/.test(m))){
+  c.marks=c.marks.filter(m=>!/掩體|碉堡/.test(m));
+  for(const e of enemies.filter(x=>!x.casualty)){
+   const msg=applyHitEffect(e,'火焰噴射器（7.14）');
+   summary.push(msg);
+   if(!e.casualty){e.covered=false;e.exposed=true;}
+   recordShot('friendly',fAttackers,'友軍火焰噴射器',{x:c.x,y:Math.max(0,c.y-1)},e,'hit',!!e.casualty,false,e.casualty?'💀 火焰命中傷亡退場':'💥 火焰命中（剩 '+e.steps+' 階・失去掩蔽）',msg);
+  }
+ }
+ // 6.4.1 Simultaneous combat: snapshot attacker net VOF (including per-source visibility 9.0/9.2/9.3) before applying hits
+ const fUnitNet=fShooters.length?bestUnitNetVof(fShooters,true):null;
+ const fMarkNet=markNetVof(c.marks,true);
+ const fVof=[fUnitNet,fMarkNet].filter(v=>v!==null).length?Math.min(...[fUnitNet,fMarkNet].filter(v=>v!==null)):null;
+ const eVofList=[bestUnitNetVof(eShooters,true),markNetVof(c.marks,false)].filter(v=>v!==null);
+ const eVof=eVofList.length?Math.min(...eVofList):null;
+ const hasEVof=eVof!==null&&Number.isFinite(eVof);
+ // 7.15 Sniper single-target selection (prioritize exposed friendly unit)
+ let sniperVictim=null;
+ if(c.marks.some(m=>/VOF\s+S!/i.test(m))&&friends.length){
+  const expFriends=friends.filter(u=>u.exposed);
+  const pool=expFriends.length?expFriends:friends;
+  sniperVictim=pool[0];
+ }
+ const stripEnemyCover=c.marks.some(m=>/致命榴彈|致命集中/.test(m));
+ // Friendly fires at spotted enemies (8.5 cannot fire at unspotted)
+ if(fVof!==null&&enemies.some(e=>!e.casualty)&&!unspottedE){
+  for(const e of enemies.filter(x=>!x.casualty)){
+   const ncm=calcNcm(e,fVof,stripEnemyCover);
+   const card=G.draw(s,1,'友軍戰鬥檢定 '+e.name+'（6.4 / 9.0）')[0];
+   const r=card.results[ncm+4];
+   if(r==='HIT'){
+    const msg=applyHitEffect(e,'友軍');
+    summary.push(msg);
+    recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'hit',!!e.casualty,false,e.casualty?'💀 命中成為傷亡退場':'💥 命中受傷！（剩 '+e.steps+' 階'+(e.pinned?'・受壓制':'')+'）',msg);
+   }else if(r==='PIN'){
+    if(!/人海|wave/i.test(e.name))e.pinned=true;
+    const msg='友軍壓制 '+e.name+'（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）';
+    summary.push(msg);
+    recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'pin',false,false,'⚡ 受壓制！（NCM '+(ncm>=0?'+':'')+ncm+'）',msg);
+   }else{
+    const wasPin=!!e.pinned;
+    const unpin=wasPin?(e.pinned=false,'，解除原壓制 6.4.2A'):'';
+    const msg='友軍射擊 '+e.name+' 未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）';
+    summary.push(msg);
+    recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'miss',false,wasPin,'🛡 未命中（NCM '+(ncm>=0?'+':'')+ncm+(wasPin?'・解除壓制':'')+'）',msg);
+   }
+  }
+  for(const u of fShooters.filter(a=>typeof a.ammo==='number'&&a.ammo>0)){
+   const up=AT?.profile(s,u);
+   if(up&&(up.targetClass==='V'||up.targetClass==='A')){
+    if(up.vof==='A'||up.vof==='H'){
+     const ammoMsg=consumeAmmo(u,1);
+     if(ammoMsg)summary.push(u.name+' 基本火力量消耗彈藥（10.3）'+ammoMsg);
+    }
+   }else if(!u.pinned&&!weaponFireBlockReason(u,c,true)){
+    const ammoMsg=consumeAmmo(u,1);
+    if(ammoMsg)summary.push(u.name+' 射擊消耗彈藥'+ammoMsg);
+   }
+  }
+ }else if(unspottedE&&friends.length){
+  summary.push('敵軍尚未被發現（8.5），友軍無法開火');
+ }
+ // Enemy / VOF fires at friendly units
+ if((hasEVof||sniperVictim)&&friends.length){
+  const sniperNet=-3+baseVisOnCell;
+  for(const u of friends){
+   const isSniped=!!(sniperVictim&&sniperVictim.id===u.id);
+   const baseV=isSniped?(eVof!==null?Math.min(eVof,sniperNet):sniperNet):(eVof??baseVisOnCell);
+   const ncm=calcNcm(u,baseV,false);
+   const card=G.draw(s,1,'敵軍戰鬥檢定 '+u.name+'（6.4'+(isSniped?' / 7.15 狙擊目標':'')+'）')[0];
+   const r=card.results[ncm+4];
+   const curEAtk=isSniped&&eSniper?dedupUnits([eSniper,...eAttackers]):eAttackers;
+   const curEFallback=isSniped?'敵方狙擊手（S!）':eHazardMark;
+   if(r==='HIT'){
+    const msg=applyHitEffect(u,isSniped?'狙擊手':'敵軍');
+    summary.push(msg);
+    recordShot('enemy',curEAtk,curEFallback,{x:c.x,y:s.rows},u,'hit',!!u.casualty,false,u.casualty?'💀 命中成為傷亡退場':'💥 命中受傷！（剩 '+u.steps+' 階'+(u.pinned?'・受壓制':'')+'）',msg);
+   }else if(r==='PIN'){
+    u.pinned=true;
+    const msg=u.name+' 遭'+(isSniped?'狙擊':'敵軍')+'壓制（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）';
+    summary.push(msg);
+    recordShot('enemy',curEAtk,curEFallback,{x:c.x,y:s.rows},u,'pin',false,false,'⚡ 受壓制！（NCM '+(ncm>=0?'+':'')+ncm+'）',msg);
+   }else{
+    const wasPin=!!u.pinned;
+    const unpin=wasPin?(u.pinned=false,'，依 6.4.2A 解除壓制'):'';
+    const msg=u.name+' 承受射擊未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）';
+    summary.push(msg);
+    recordShot('enemy',curEAtk,curEFallback,{x:c.x,y:s.rows},u,'miss',false,wasPin,'🛡 未命中（NCM '+(ncm>=0?'+':'')+ncm+(wasPin?'・解除壓制':'')+'）',msg);
+   }
+  }
+ }
+ // 4.3.4 Combat damage to Field Telephone Wire ('電話線')
+ if(c.marks.includes('電話線')){
+  let cutReason='';
+  if(c.marks.some(m=>/^(?:來襲|空襲)/.test(m))){
+   const r2=G.draw(s,1,'電話線砲擊損毀檢定 '+G.nameAt(c)+'（4.3.4）')[0]?.rand?.[2]||2;
+   if(r2===1)cutReason='受來襲砲火／空襲切斷（R2=1，4.3.4）';
+  }
+  if(!cutReason){
+   const hasNormEnemy=G.livingUnitsAt(s,c,'enemy').some(e=>!e.pinned&&!latKind(e));
+   const hasNormFriend=G.livingUnitsAt(s,c,'friendly').some(f=>!f.pinned&&!latKind(f));
+   if(hasNormEnemy&&!hasNormFriend){
+    const r3=G.draw(s,1,'敵軍切斷電話線檢定 '+G.nameAt(c)+'（4.3.4）')[0]?.rand?.[3]||3;
+    if(r3<=2)cutReason='遭敵軍發現並切斷（R3='+r3+'，4.3.4）';
+   }
+  }
+  if(cutReason){
+   c.marks=c.marks.map(m=>m==='電話線'?'電話線（斷線）':m);
+   summary.push(G.nameAt(c)+' 電話線'+cutReason+'，翻至斷線面（可依 4.2.1k 修復）');
+  }
+ }
+ G.updateActivityLevel?.(s);
+ G.note(s,G.nameAt(c)+' 雙方戰鬥同時結算（6.4 / 7.0）：'+(summary.join('；')||'本牌無有效火力。'));
+}
+function resolveCombatCellsInEdit(cells){
+ const prevRoles=lastCombatReplay?.turn===s.turn&&lastCombatReplay.roles?lastCombatReplay.roles:[];
+ const prevRecs=lastCombatReplay?.turn===s.turn&&lastCombatReplay.records?lastCombatReplay.records:[];
+ const acc={events:[],records:[...prevRecs],roles:new Map(prevRoles)};
+ for(const c of cells)resolveCombatOnCell(c,acc);
+ if(acc.events.length){
+  pendingMotionEvents=acc.events;
+  pendingCombatMeta={combatRecords:acc.records,combatRoles:acc.roles};
+ }
+ return true;
+}
 function buildUnitActionMenu(u,inDialog=false){
  if(!u||u.side!=='friendly'||u.casualty)return '';
  const AT=window.FOF_AT;
@@ -1396,11 +2018,10 @@ function tablePanel(){
  else if(s.phase==='vehicles')hintText=hasVehicles?'依規則 (3.6 / 10.5) 攻方先行並交替行動：點選已啟動車輛直接移往金色虛線鄰牌（自動結算 10.5.3 火力量與 10.5.4 反應射擊），或執行反戰車射擊、集中火力、發現敵軍與下車。':'目前地圖上沒有已啟動的車輛或反戰車戰鬥目標，依規則 (3.6) 本階段無事發生，可直接完成此階段。';
  else if(s.phase==='combat'){
   const nextPc=G.nextPC(s),elig=G.pcCandidates(s);
-  const fought=new Set(s.foughtCells||[]);
-  const combatCell=s.map.find(c=>!fought.has(G.nameAt(c))&&G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty)&&G.unitsAt(s,c).some(u=>u.side==='enemy'&&!u.casualty));
+  const combatCells=getPendingCombatCells(),combatCell=combatCells[0]||null;
   if(nextPc)hintText='依規則 (3.7.2) 請先判定 '+G.nameAt(nextPc)+' 的潛在接敵（PC '+nextPc.pc+'）。';
   else if(elig.length>1)hintText='有多枚同級 PC 需依規則 (3.7.2) 抽牌決定結算順序。';
-  else if(combatCell)hintText='所有 PC 已結算，請按下方按鈕依規則 (3.7.4) 自動結算 '+G.nameAt(combatCell)+' 的雙方戰鬥。';
+  else if(combatCell)hintText='所有 PC 已結算，請按下方按鈕依規則 (3.7.4) 自動結算 '+(combatCells.length>1?combatCells.map(G.nameAt).join('、')+' 共 '+combatCells.length+' 處':G.nameAt(combatCell))+' 的雙方戰鬥（含攻守射線與壓制／受傷動畫）。';
   else hintText='目前地圖上沒有待結算的 PC 或交火中敵軍，依規則 (3.7) 本階段已完成，可直接進入整理階段。';
  }
  else if(s.phase==='cleanup')hintText='依規則 (3.8) 按「結束回合」後，系統將自動移除暴露標記、檢查目標並進入下一回合。';
@@ -1430,10 +2051,13 @@ function tablePanel(){
  }
  let h='<section class="lesson-reading" style="margin-top:0"><h2>'+esc(G.phaseNames[s.phase]||'階段說明')+'</h2><p>'+esc(hintText)+'</p></section>'+
   '<div class="lesson-instruction"><div class="lesson-art">'+cueArt+(cueCap?'<span class="cue-coordinate">'+esc(cueCap)+'</span>':'')+'</div><div><h2 class="lesson-prompt">'+esc(cueTitle)+'</h2><p class="lesson-gesture">'+esc(cueGesture)+'</p></div></div>'+
-  (noticeText?'<div class="lesson-feedback"><small>最新結果</small><p id="liveNotice">'+esc(noticeText)+'</p></div>':'<p id="liveNotice" hidden></p>');
+  (noticeText?'<div class="lesson-feedback"><small>最新結果</small><p id="liveNotice">'+esc(noticeText)+'</p></div>':'<p id="liveNotice" hidden></p>')+
+  renderCombatReplayBox();
  if(next)h+='<div class="selected-info">'+esc(positionHint(next))+'</div>';
  if(selectedUnit()){
-  h+=buildUnitActionMenu(selectedUnit(),false);
+  h+=buildUnitChineseBrief(selectedUnit())+buildUnitActionMenu(selectedUnit(),false);
+ }else if(['orders','vehicles','setup'].includes(s.phase)&&!s.outcome&&getActionableUnits().length>0){
+  h+='<div class="buttonrow">'+button('nextUnit','下一個可行動算子（共 '+getActionableUnits().length+' 枚） ▸','next-unit-btn wide')+'</div>';
  }
  if(s.turn>=2&&['events','enemy'].includes(s.phase)&&!s.outcome){
   h+=evDetail?'<div class="selected-info">'+esc(evDetail)+'</div>':button('hqEvent','檢查'+(s.phase==='events'?'友軍':'敵軍')+'上級事件（'+(s.phase==='events'?'3.1':'3.4.1')+'）','primary wide');
@@ -1497,11 +2121,16 @@ function tablePanel(){
  }
  if(s.phase==='combat'){
   const nextPc=G.nextPC(s),eligible=G.pcCandidates(s);
-  const fought=new Set(s.foughtCells||[]);
-  const combatCell=!nextPc&&!(eligible.length>1)?s.map.find(c=>!fought.has(G.nameAt(c))&&G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty)&&G.unitsAt(s,c).some(u=>u.side==='enemy'&&!u.casualty)):null;
+  const combatCells=!nextPc&&!(eligible.length>1)?getPendingCombatCells():[];
+  const combatCell=combatCells[0]||null;
   if(nextPc)h+=button('checkPC','判定 '+G.nameAt(nextPc)+'・PC '+nextPc.pc+'（3.7.2）','primary wide',nextPc.x+','+nextPc.y);
   else if(eligible.length>1)h+=button('choosePC','抽牌決定同級 PC 順序（3.7.2）','primary wide');
-  else if(combatCell)h+=button('autoCombatCell','自動結算 '+G.nameAt(combatCell)+' 雙方戰鬥（3.7.4）','primary wide',combatCell.x+','+combatCell.y);
+  else if(combatCells.length>1){
+   h+=button('autoCombatAll','自動結算全部雙方戰鬥（'+combatCells.length+' 處交戰動畫・3.7.4）','primary wide')+
+      button('autoCombatCell','逐牌結算 '+G.nameAt(combatCell)+' 雙方戰鬥（3.7.4）','secondary wide',combatCell.x+','+combatCell.y);
+  }else if(combatCell){
+   h+=button('autoCombatCell','自動結算 '+G.nameAt(combatCell)+' 雙方戰鬥（3.7.4）','primary wide',combatCell.x+','+combatCell.y);
+  }
  }
  if(!setup)h+='<div class="buttonrow">'+button('ledger','命令與紀錄','secondary wide')+'</div>';
  h+='<div class="buttonrow">'+button(s.phase==='patrolresult'?'patrolFinish':'advance',setup?'完成設置':s.phase==='patrolresult'?'結算本次巡邏':s.phase==='cleanup'?'結束回合':'完成此階段','primary wide','',!!next)+'</div>';
@@ -1561,21 +2190,24 @@ function renderMobileBar(){
  const en=window.FOF_LANG==='en';
  const phaseName=s.outcome?(en?'Ended':'已結算'):(G.phaseNames[s.phase]||'');
  let pts='';
- if(isTable()&&s.phase==='orders'&&s.commands){
-  const total=Object.values(s.commands).reduce((a,b)=>a+Number(b||0),0);
-  pts=' · '+total+(en?' pts':' 點');
+ if(isTable()&&!quick()&&s.phase==='orders'){
+  pts=' · '+totalCmdPoints()+(en?' pts':' 點');
  }else if(quick()&&(s.phase==='command'||s.phase==='initiative')){
-  const total=(s.commands?.hq||0)+(s.initiative||0);
-  pts=' · '+total+(en?' pts':' 點');
+  pts=' · '+(s.points||0)+(en?' pts':' 點');
  }
  const primaryBtn=$('side')?.querySelector('button.primary:not([disabled])');
  const primaryLabel=primaryBtn?primaryBtn.textContent.trim():'';
  const jumpLabel=en?'Panel':'行動面板';
+ const nextLabel=en?'Next':'下一個';
+ const showNext=!course()&&!s.outcome&&['orders','vehicles','command','initiative','setup'].includes(s.phase);
  bar.innerHTML='<div class="mab-info"><span class="mab-turn">T'+pad(s.turn)+'</span><span class="mab-phase">'+esc(phaseName+pts)+'</span></div>'+
   '<div class="mab-acts">'+
+   (showNext?'<button type="button" class="tiny mab-next" id="mabNext">'+esc(nextLabel)+'</button>':'')+
    (primaryLabel?'<button type="button" class="primary mab-primary" id="mabPrimary">'+esc(primaryLabel)+'</button>':'')+
    '<button type="button" class="tiny mab-jump" id="mabJump">'+esc(jumpLabel)+'</button>'+
   '</div>';
+ const nEl=$('mabNext');
+ if(nEl)nEl.onclick=()=>jumpNextActionableUnit();
  const pEl=$('mabPrimary');
  if(pEl&&primaryBtn)pEl.onclick=()=>primaryBtn.click();
  const jEl=$('mabJump');
@@ -1589,6 +2221,26 @@ function renderMobileBar(){
    side.scrollIntoView({behavior:'smooth',block:'start'});
   }
  };
+ let toast=$('mobileUnitToast');
+ const briefU=mobileBriefUnitId?s.units.find(x=>x.id===mobileBriefUnitId&&x.side==='friendly'&&!x.casualty):null;
+ if(briefU&&window.innerWidth<=768&&!$modal.open){
+  if(!toast){
+   toast=document.createElement('aside');
+   toast.id='mobileUnitToast';
+   toast.className='mobile-unit-toast';
+   document.body.appendChild(toast);
+  }
+  const actList=summarizeLegalActionsZh(briefU);
+  const actionableAll=getActionableUnits();
+  const posIdx=actionableAll.findIndex(x=>x.id===briefU.id);
+  toast.innerHTML='<div class="toast-head"><b>📍 '+esc(briefU.name)+'（'+esc(G.nameAt(briefU))+'）'+(posIdx>=0?'・'+(posIdx+1)+'/'+actionableAll.length:'')+'</b><button type="button" class="toast-close" data-action="dismissMobileBrief" aria-label="關閉說明">×</button></div>'+
+   '<p>'+esc(describeUnitRoleZh(briefU))+'</p>'+
+   (actList.length?'<p style="margin-top:3px;color:#065f46"><b>可行動作</b>：'+esc(actList.join('、'))+'</p>':'')+
+   '<div class="toast-acts">'+(isTable()&&!quick()?button('openUnitMenu','開啟行動選單','tiny primary',briefU.id):'')+button('nextUnit','下一個 ▸','tiny next-unit-btn')+'</div>';
+  toast.hidden=false;
+ }else if(toast){
+  toast.hidden=true;
+ }
  // Collapsible phase guide on mobile
  const guide=$('side')?.querySelector('.phase-guide');
  if(guide&&!guide.querySelector('.phase-guide-toggle')){
@@ -1612,7 +2264,7 @@ function renderMobileBar(){
   guide.appendChild(tbtn);
  }
 }
-function render(){renderHero();commandDisplay.render();renderBoard();renderPiles();renderSide();renderRoster();updateMobileSummary();renderMobileBar();queueMicrotask(showPending);}
+function render(){unitMenuMemo.clear();if(lastCombatReplay&&lastCombatReplay.turn!==s.turn)lastCombatReplay=null;renderHero();commandDisplay.render();renderBoard();renderPiles();renderSide();renderRoster();updateMobileSummary();renderMobileBar();queueMicrotask(showPending);}
 function missionMenu(tab='quick'){
  const tabs=[['quick','快速與教學'],['N','諾曼第'],['K','洛東江'],['H','傷心嶺'],['V','越南']];
  let body='<div class="book-tabs">'+tabs.map(([k,label])=>button('missions',label,tab===k?'on':'',k)).join('')+'</div>';
@@ -1675,7 +2327,8 @@ function quickPanel(){
  let h='<div class="selected-info" style="margin-bottom:8px;padding:6px 8px;background:rgba(139,94,26,.08);border:1px solid rgba(139,94,26,.28);border-radius:4px;font-size:.82rem"><b>目前為「快戰改編模式」</b>：精簡了命令鏈與行動選單。若要體驗第 4 章完整單位行動選單（4.2.1–4.2.4），請切換至正式戰役或獨立任務。<div class="buttonrow" style="margin-top:4px">'+button('missions','切換至正式戰役／獨立任務','tiny primary')+'</div></div>'+
   '<div class="command-strip"><span>可用命令 <b>'+s.points+'</b></span><small>保留 '+s.saved+'</small></div><p class="hint">'+help[s.phase]+'</p>';
  if((s.phase==='review'||s.phase==='combat')&&s.roundReport?.length)h+='<p class="mini-check">'+s.roundReport.slice(-5).map(esc).join('<br>')+'</p>';
- if(u)h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+u.steps+' 階　'+(u.pinned?'壓制 ':'')+(u.covered?'掩蔽 ':'')+G.nameAt(u)+'</div><div class="actionpair">'+button('qact','尋找掩蔽','tiny','cover',!Q.canAct(s,u,'cover'))+button('qact','重整','tiny','rally',!Q.canAct(s,u,'rally'))+'</div>';
+ if(u)h+=buildUnitChineseBrief(u)+'<div class="selected-info"><b>'+esc(u.name)+'</b>　'+u.steps+' 階　'+(u.pinned?'壓制 ':'')+(u.covered?'掩蔽 ':'')+G.nameAt(u)+'</div><div class="actionpair">'+button('qact','尋找掩蔽','tiny','cover',!Q.canAct(s,u,'cover'))+button('qact','重整','tiny','rally',!Q.canAct(s,u,'rally'))+'</div>';
+ else if(getActionableUnits().length)h+='<div class="buttonrow">'+button('nextUnit','下一個可行動算子（共 '+getActionableUnits().length+' 枚） ▸','next-unit-btn wide')+'</div>';
  return h+'<div class="buttonrow">'+button('advance',Q.nextActionLabel(s),'primary wide')+'</div><div class="row">'+button('brief','快戰規則','flat tiny')+button('undo','復原上一步','flat tiny','',!history.length)+'</div>';
 }
 function guide(){
@@ -1810,6 +2463,7 @@ function unitDialog(id){
  const art=catalog.get(face);
  const st=[u.steps+' 階',u.experience&&campaigns.gradeNames[u.experience],u.exposed&&'暴露',u.pinned&&'受壓制',u.covered&&(u.upperStory==='tower'?'教堂塔樓':u.upperStory?'上層掩蔽':'掩蔽'),u.casualty&&'傷亡'].filter(Boolean).join('・');
  let b='<div class="unitrow" data-unit-key="'+esc(u.id)+'" data-piece-name="'+esc(u.name)+'" data-piece-art="'+esc(face||'')+'" data-piece-info="'+esc([G.nameAt(u),st].filter(Boolean).join('　'))+'" '+(u.side==='marker'?'data-marker="" ':'')+'tabindex="0">'+(art?(u.side==='marker'?pic(art.art,'piece-icon'):FOF_COUNTERS.picture(s,u,pic,esc,'piece-icon')):'')+'　<div><b>'+esc(u.name)+'（'+esc(shortAbbr(u))+'）</b><br><small>位置 '+G.nameAt(u)+(st?'　｜　'+esc(st):'')+(u.ammo!=null?'　｜　彈藥 '+u.ammo:'')+'</small></div></div>';
+ if(u.side==='friendly')b+=buildUnitChineseBrief(u);
  if(isTable()&&!quick()&&!s.outcome&&u.side==='friendly'&&!u.casualty){
   b+=buildUnitActionMenu(u,true);
  }else if(u.side==='enemy'){
@@ -2224,7 +2878,7 @@ function selectCell(v){
  grid.querySelector('.tile[data-value="'+c.x+','+c.y+'"]')?.classList.add('focused');
  renderSide();
 }
-function pickUnit(id){const u=s.units.find(x=>x.id===id);if(!u)return;close();selected=id;group=false;focus=G.at(s,u);sideTab='play';mode='';render();
+function pickUnit(id){const u=s.units.find(x=>x.id===id);if(!u)return;close();selected=id;nextSpotlightId=null;mobileBriefUnitId=u.side==='friendly'?id:null;group=false;focus=G.at(s,u);sideTab='play';mode='';render();
  if(quick()){tell(u.casualty?'算子已退場':u.side!=='friendly'?'敵方算子由系統結算':'已選擇 '+u.name);if(u.side==='friendly'&&Q.able(s,u))scrollBoard();return;}
  if(isTable()){
   if(u.casualty){tell(u.name+' 已退場。');return;}
@@ -2257,6 +2911,10 @@ function step(){
  if(isTable()&&!quick()&&s.phase==='combat'&&s.map.some(c=>c.pending||c.pc&&G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty))){tell('請先完成地圖上待處理的接敵檢查與配置。');return;}
  const old=s.phase,previousTurn=s.turn;
  edit(()=>{
+  if(isTable()&&!quick()&&s.phase==='combat'){
+   const remCombat=getPendingCombatCells();
+   if(remCombat.length)resolveCombatCellsInEdit(remCombat);
+  }
   const ok=quick()?Q.advance(s):isTable()?G.advanceTable(s):G.advanceTraining(s);
   if(ok&&isTable()&&!quick()&&s.turn!==previousTurn)window.FOF_COMMAND_DISPLAY.newRound(s);
   return ok;
@@ -2387,9 +3045,22 @@ document.addEventListener('click',ev=>{
  if(a==='pileCell'){
   close();if(course())lessons.handle('cell',v);else selectCell(v);return;
  }
+ if(a==='dismissMobileBrief'){mobileBriefUnitId=null;renderMobileBar();return;}
  if(lessons.handle(a,v))return;
+ if(modal==='unit'&&a==='nextUnit'){jumpNextActionableUnit();return;}
  if(modal==='unit'&&a!=='close'&&a!=='openUnitMenu')close();
  switch(a){
+ case 'nextUnit':jumpNextActionableUnit();break;
+ case 'replayCombat':
+  if(lastCombatReplay?.beats?.length){
+   close();
+   motion.play(motion.capture(),lastCombatReplay.beats);
+  }
+  break;
+ case 'clearCombatOverlay':
+  lastCombatReplay=null;
+  renderBoard();renderSide();
+  break;
  case 'openUnitMenu':selected=v;focus=selectedUnit()?G.at(s,selectedUnit()):focus;sideTab='play';mode='';render();unitDialog(v);break;
  case 'cancelMoveMode':mode='';render();tell('已取消移動選牌模式。');break;
  case 'openCommandSheet':openCommandSheetModal();break;
@@ -3031,277 +3702,16 @@ document.addEventListener('click',ev=>{
  }
  case 'emptyContact':case 'finishContact':edit(()=>{const c=G.at(s,focus);if(!c?.pending)return false;s.activity=Number($('contactActivity').value);c.pending=false;G.note(s,G.nameAt(c)+(a==='emptyContact'?' 無可用組合，未發生接敵。':' 已完成接敵配置。')+'活動程度為'+actLabels[s.activity]+'。');});close();break;
  case 'tableDraw':tableDraw();break;
+ case 'autoCombatAll':{
+  const cells=getPendingCombatCells();
+  if(!cells.length)break;
+  edit(()=>resolveCombatCellsInEdit(cells));
+  break;
+ }
  case 'autoCombatCell':{
   const c=G.at(s,readPos(v));
   if(!c)break;
-  edit(()=>{
-   s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
-   const AT=window.FOF_AT;
-   const all=G.unitsAt(s,c).filter(u=>!u.casualty&&u.side!=='marker');
-   const canInfTarget=u=>{
-    if(AT?.isVehicleOrAircraft(s,u))return false; // 10.3 Vehicles take VOF in 10.5.3, not infantry 3.7.4
-    if(!u.embarkedOn)return true;
-    const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
-    return !!(hp?.softSkin||hp?.tankRider); // 10.2.1 Enclosed immune; 10.8.1 Jeep/Truck & 10.8.2 Tank Riders exposed to VOF
-   };
-   const canShootBasicVof=u=>{
-    const up=AT?.profile(s,u);
-    // 10.8.2 Tank carrying passengers cannot engage in combat; Tank Riders have no own VOF
-    if(up?.tankRider&&AT.passengers(s,u).length>0)return false;
-    if(u.embarkedOn){
-     const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
-     return !!hp?.softSkin; // 10.8.1 Only Jeep/Truck passengers fire from vehicle
-    }
-    return true;
-   };
-   const friends=all.filter(u=>u.side==='friendly'&&canInfTarget(u));
-   const enemies=all.filter(u=>u.side==='enemy'&&canInfTarget(u));
-   const fShooters=all.filter(u=>u.side==='friendly'&&canShootBasicVof(u));
-   const eShooters=all.filter(u=>u.side==='enemy'&&canShootBasicVof(u));
-   const unspottedE=isUnspottedCell(c);
-   const hasWreckCover=c.marks.some(m=>/^殘骸/.test(m))||all.some(u=>u.vehicleLoss==='destroyed');
-   const terrainCov=Number((!c.faceDown&&G.terrain(c.t)?.cover)||0);
-   // 9.0, 9.2, 9.3 Per-source VOF + Visibility: Grenades, Incoming, Indirect Mortar, Mines, Claymores & Booby Traps ignore visibility; direct fire applies effectiveVisFor(s,c,attacker,0,c) before picking lowest net VOF!
-   const baseVisOnCell=G.effectiveVisFor(s,c,null,0,c);
-   const markNetVof=(marks,forEnemy=false)=>{
-    const candidates=[];
-    for(const m of marks){
-     let hit;
-     if(!forEnemy&&/地雷命中|詭雷\s*[−-]4|闊刀/.test(m))candidates.push(-4); // 9.0 ignores vis
-     else if(forEnemy&&/致命榴彈/.test(m))candidates.push(-8); // 9.0 ignores vis
-     else if(forEnemy&&(hit=/友軍榴彈\s*[−-](\d+)/.exec(m)))candidates.push(-Number(hit[1])); // 9.0 ignores vis
-     else if(!forEnemy&&(hit=/敵軍榴彈\s*[−-](\d+)/.exec(m)))candidates.push(-Number(hit[1])); // 9.0 ignores vis
-     else if(/間接迫砲\s*[−-]3/.test(m)&&forEnemy)candidates.push(-3); // 9.0 off-map / indirect ignores vis
-     else if((hit=/來襲\s*[−-](\d+)/.exec(m)))candidates.push(-Number(hit[1])); // 9.0 ignores vis
-     else if(/來襲砲火/.test(m))candidates.push(-4); // 9.0 ignores vis
-     else if(/VOF\s+H/i.test(m))candidates.push(-3+baseVisOnCell);
-     else if(/VOF\s+A/i.test(m))candidates.push(-1+baseVisOnCell);
-     else if(/VOF\s+S\b/i.test(m))candidates.push(0+baseVisOnCell);
-    }
-    // 7.10.4 / 9.0 If no other VOF exists, Demo Miss (-2) or Grenade Miss (-1) acts as base VOF (ignoring visibility)
-    if(!candidates.length&&marks.some(m=>/爆破未命中/.test(m)))candidates.push(-2);
-    if(!candidates.length&&marks.some(m=>/榴彈未命中/.test(m)))candidates.push(-1);
-    return candidates.length?Math.min(...candidates):null;
-   };
-   const bestUnitNetVof=(attackers,sameCard=true)=>{
-    const active=attackers.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,sameCard));
-    if(!active.length)return attackers.some(a=>a.pinned&&!isNonCombatFace(a)&&latKind(a)!=='paralyzed'&&latKind(a)!=='litter')?2+baseVisOnCell:null; // 4.2.5 & 6.2.2 Only units with basic VOF project Pinned +2
-    let best=Infinity;
-    for(const a of active){
-     let uVof=0;
-     if(!/彈藥耗盡/.test(a.condition||'')){ // 7.18.2 Out of ammo = S (0)
-      const tag=(a.name||'')+(a.id||'');
-      if(/迫砲|戰車|反戰車|高射砲|75mm|mortar|tank/i.test(tag)&&!isNamedFireTeamFace(a))uVof=-3;
-      else if(isNamedFireTeamFace(a)){
-       const fRows=window.FOF_US_FACES?.faces?.[window.FOF_COUNTERS?.art?.(s,a)||'']||[];
-       if(fRows.some(([k])=>/^H\b/.test(k)))uVof=-3;
-       else if(fRows.some(([k])=>/^A ·/.test(k)))uVof=-1;
-       else if(fRows.some(([k])=>/^A\/S/.test(k)))uVof=sameCard?-1:0;
-       else uVof=0;
-      }else if(/機槍|HMG|LMG|mg|突擊|M16|AK/i.test(tag)||(conf()?.book==='V'&&/班|sq|火力組|fire/i.test(tag))){
-       uVof=(/突擊|M16|AK|班|sq|火力組|fire/i.test(tag)&&!/機槍|HMG|LMG|mg/i.test(tag)&&!sameCard)?0:-1;
-      }
-     }
-     const uVis=G.effectiveVisFor(s,c,a,sameCard?0:1,c);
-     best=Math.min(best,uVof+uVis);
-    }
-    return Number.isFinite(best)?best:null;
-   };
-   const vofMods=(marks,forEnemy=false)=>{
-    let mod=0;
-    if(marks.some(m=>/交叉火力/.test(m)))mod-=1; // 6.2.4
-    const concCount=marks.filter(m=>forEnemy?/集中火力/.test(m):/敵集中火力/.test(m)).length;
-    mod-=concCount; // 7.11.2 Concentrate fire stacks
-    if(marks.some(m=>/榴彈未命中/.test(m)))mod-=1; // 6.2.4 / 7.10.4
-    if(marks.some(m=>/爆破未命中/.test(m)))mod-=2; // 6.2.4 / 7.13
-    return mod;
-   };
-   const calcNcm=(target,netVofWithVis,stripCover=false)=>{
-    const forEnemy=target.side==='enemy';
-    const isInc=c.marks.some(m=>/^(?:來襲|空襲)/.test(m)||(forEnemy&&/間接迫砲/.test(m)));
-    const isGren=c.marks.some(m=>forEnemy?/友軍榴彈|致命榴彈/.test(m):/敵軍榴彈/.test(m));
-    const oppSide=forEnemy?'friendly':'enemy';
-    const crossCells=s.map.filter(ac=>ac.y>0&&!G.same(ac,c)&&G.livingUnitsAt(s,ac,oppSide).some(a=>!a.pinned&&G.canSeeInVis(s,ac,c,a)));
-    const isSameOnly=!isInc&&crossCells.length===0&&!c.marks.some(m=>/^VOF\s+[SAH]/i.test(m));
-    // 5.2.3 Dual Cover & Concealment (high if any fire crosses dark border; low if all white borders / same-card / Incoming! / Mortar Indirect) + Incoming! modifier
-    const tCov=G.terrainCoverFor(s,c,{isIncomingOrIndirect:isInc,isSameCardOnly:isSameOnly,attackerCells:crossCells});
-    let ncm=netVofWithVis+vofMods(c.marks,forEnemy)+tCov;
-    if(!stripCover)ncm+=unitCoverBonus(target,c,hasWreckCover); // 5.3.1–5.3.4 Cover marker bonus (+1/+2/+3/+4)
-    // 5.3 Over-stacking in Cover: -1 per step over 3 against Grenade, Incoming!, or Air Strike! (5.3.4 Note: heavy Bunker/Pillbox/Cave cap > 3 exempt except point-blank grenade)
-    if(target.covered&&(isInc||isGren)){
-     const pbGren=isGren&&(forEnemy?fShooters.length>0:eShooters.length>0);
-     const heavyFortExempt=!pbGren&&!target.upperStory&&c.marks.some(m=>/^掩體/.test(m)||(/^(?:碉堡|洞穴)/.test(m)&&Number(/\((\d+)\)/.exec(m)?.[1]||0)>3));
-     if(!heavyFortExempt){
-      const locSteps=G.livingUnitsAt(s,c,target.side).filter(x=>!FOF_COUNTERS.isVehicle(s,x)&&!x.embarkedOn&&x.covered&&String(x.upperStory||'')===String(target.upperStory||'')).reduce((sum,x)=>sum+(x.steps||1),0);
-      if(locSteps>3)ncm-=(locSteps-3);
-     }
-    }
-    if(target.pinned)ncm+=1; // 6.4 Pinned defense +1
-    if(target.exposed)ncm-=1; // 6.4 Exposed -1
-    return Math.max(-4,Math.min(6,ncm));
-   };
-   const applyHitEffect=(target,label)=>{
-    const hitCard=G.draw(s,1,'命中效果 '+target.name+'（6.4.3）')[0];
-    const grade=target.experience==='veteran'?'veteran':target.experience==='green'?'green':'line';
-    const raw=(hitCard?.hitEffect?.[grade]||hitCard?.hit?.[grade]||'C').toUpperCase();
-    const isWave=/人海|wave/i.test((target.name||'')+(target.art||''));
-    const isFanatic=target.side==='enemy'&&!!(conf()?.enemy?.fanatic||/狂熱|fanatic/i.test((target.name||'')+(conf()?.enemy?.tactics||'')));
-    const letters=raw.split('').slice(0,Math.max(1,target.steps||1));
-    let lost=0,lastLat='',flippedNamed=false;
-    const effs=[];
-    for(const ch of letters){
-     // 8.14 Human Wave: all hits -> C; 8.13 Fanatic: L -> F, P -> C
-     const eff=isWave?'C':isFanatic?(ch==='L'?'F':ch==='P'?'C':ch):ch;
-     if(eff==='C'){lost++;effs.push('C 傷亡');}
-     else if(eff==='P'){lost++;lastLat='paralyzed';effs.push('P 癱瘓組');}
-     else if(eff==='L'){lost++;lastLat='litter';effs.push('L 擔架組');}
-     else if(eff==='F'){
-      if(hasNamedFireReverse(target)&&!target.namedFireTeam){target.namedFireTeam=true;flippedNamed=true;}
-      effs.push('F 火力組');
-     }else if(eff==='A'){
-      if(hasNamedFireReverse(target)&&!target.namedFireTeam){target.namedFireTeam=true;flippedNamed=true;}
-      effs.push('A 突擊組');
-     }
-    }
-    target.steps=Math.max(0,(target.steps||1)-lost);
-    if(!isWave)target.pinned=true; // 6.4.2C Hit always pins surviving unit (except 8.14 Human Wave)
-    if(target.steps<=0){
-     // 4.1.4 HQ or Staff converted to Litter Team, Paralyzed Team, or Casualty loses ALL saved Command Points!
-     if(target.side==='friendly'&&s.tracks?.[target.id]>0){
-      s.tracks[target.id]=0;
-      if(s.commandAreas)s.commandAreas[target.id]='done';
-     }
-     if(lastLat){
-      target.steps=1;target.latType=lastLat;delete target.namedFireTeam;
-      target.name=target.name.replace(/（(?:具名火力組|癱瘓組|擔架組)）$/,'')+'（'+(lastLat==='paralyzed'?'癱瘓組':'擔架組')+'）';
-      return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：轉為'+(lastLat==='paralyzed'?'癱瘓組':'擔架組')+'並壓制，4.1.4 清除保留命令點）';
-     }
-     let eqNote='';
-     if(target.side==='friendly'&&hasRadio(target)){
-      // 4.3.4 / 4.3.5 1/2 chance (R2=1) radio/phone is destroyed when last step becomes casualty; else dropped on card!
-      const r2=G.draw(s,1,'通信器材損毀檢定 '+target.name+'（4.3.4 / 4.3.5）')[0]?.rand?.[2]||1;
-      if(r2===1){
-       target.commsLost=true;
-       if(isCoHq(target))s.coCommsLost=true;
-       eqNote='，4.3 通信器材損毀（R2=1）';
-      }else{
-       if(!c.marks.includes('遺落通信機'))c.marks.push('遺落通信機');
-       eqNote='，4.3 通信器材完好遺落於本牌（R2=2，可依 4.2.2h 拾取）';
-      }
-     }
-     // 5.1.6E Becoming a Casualty drops all carried casualties & equipment on the card, and loses all ammo!
-     const dropNote=dropUnitLoadOnCell(target,c);
-     if(typeof target.ammo==='number')target.ammo=0;
-     target.casualty=true;
-     if(target.side==='enemy')target.awaitCapture=true; // 8.15.1 Eligible for casualty capture
-     return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，退場'+(dropNote?'，5.1.6E 遺落 '+dropNote:'')+eqNote+'）';
-    }
-    if(flippedNamed)target.name=target.name.replace(/（具名火力組）$/,'')+'（具名火力組）';
-    return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+(flippedNamed?'，依 1.2.3 翻至具名火力組面':'，剩 '+target.steps+' 階')+(target.pinned?'並壓制':'')+'）';
-   };
-   // 13.8.1 Dedicated Urban Point-Blank & Sector Combat Resolution
-   if(window.FOF_URBAN?.isUrban(c)){
-    const uSum=window.FOF_URBAN.resolveUrbanCombatCell(s,c,{weaponFireBlockReason,consumeAmmo,applyHitEffect});
-    G.updateActivityLevel?.(s);
-    G.note(s,G.nameAt(c)+' 城鎮雙方戰鬥同時結算（13.8.1）：'+(uSum.join('；')||'本牌各區域無有效火力。'));
-    return;
-   }
-   // 7.13 Demolition & 7.14 Flamethrower resolve before general combat
-   const summary=[];
-   if(c.marks.some(m=>/^爆破攻擊/.test(m))){
-    for(const e of enemies){e.casualty=true;e.steps=0;summary.push(e.name+' 遭爆破包摧毀成為傷亡（7.13）');}
-    c.marks=c.marks.map(m=>/掩體|碉堡/.test(m)?'散兵坑 +1':m);
-   }
-   if(c.marks.some(m=>/^火焰攻擊/.test(m))){
-    c.marks=c.marks.filter(m=>!/掩體|碉堡/.test(m));
-    for(const e of enemies.filter(x=>!x.casualty)){
-     summary.push(applyHitEffect(e,'火焰噴射器（7.14）'));
-     if(!e.casualty){e.covered=false;e.exposed=true;}
-    }
-   }
-   // 6.4.1 Simultaneous combat: snapshot attacker net VOF (including per-source visibility 9.0/9.2/9.3) before applying hits
-   const fUnitNet=fShooters.length?bestUnitNetVof(fShooters,true):null;
-   const fMarkNet=markNetVof(c.marks,true);
-   const fVof=[fUnitNet,fMarkNet].filter(v=>v!==null).length?Math.min(...[fUnitNet,fMarkNet].filter(v=>v!==null)):null;
-   const eVofList=[bestUnitNetVof(eShooters,true),markNetVof(c.marks,false)].filter(v=>v!==null);
-   const eVof=eVofList.length?Math.min(...eVofList):null;
-   const hasEVof=eVof!==null&&Number.isFinite(eVof);
-   // 7.15 Sniper single-target selection (prioritize exposed friendly unit)
-   let sniperVictim=null;
-   if(c.marks.some(m=>/VOF\s+S!/i.test(m))&&friends.length){
-    const expFriends=friends.filter(u=>u.exposed);
-    const pool=expFriends.length?expFriends:friends;
-    sniperVictim=pool[0];
-   }
-   const stripEnemyCover=c.marks.some(m=>/致命榴彈|致命集中/.test(m));
-   // Friendly fires at spotted enemies (8.5 cannot fire at unspotted)
-   if(fVof!==null&&enemies.some(e=>!e.casualty)&&!unspottedE){
-    for(const e of enemies.filter(x=>!x.casualty)){
-     const ncm=calcNcm(e,fVof,stripEnemyCover);
-     const card=G.draw(s,1,'友軍戰鬥檢定 '+e.name+'（6.4 / 9.0）')[0];
-     const r=card.results[ncm+4];
-     if(r==='HIT')summary.push(applyHitEffect(e,'友軍'));
-     else if(r==='PIN'){if(!/人海|wave/i.test(e.name))e.pinned=true;summary.push('友軍壓制 '+e.name+'（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）');}
-     else{
-      const unpin=e.pinned?(e.pinned=false,'，解除原壓制 6.4.2A'):'';
-      summary.push('友軍射擊 '+e.name+' 未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）');
-     }
-    }
-    // 7.18.4 & 10.3 Deduct 1 ammo from firing friendly units (A/H vehicles spend ammo even when Pinned per 10.3 Note; S vehicles do not!)
-    for(const u of fShooters.filter(a=>typeof a.ammo==='number'&&a.ammo>0)){
-     const up=AT?.profile(s,u);
-     if(up&&(up.targetClass==='V'||up.targetClass==='A')){
-      if(up.vof==='A'||up.vof==='H'){
-       const ammoMsg=consumeAmmo(u,1);
-       if(ammoMsg)summary.push(u.name+' 基本火力量消耗彈藥（10.3）'+ammoMsg);
-      }
-     }else if(!u.pinned&&!weaponFireBlockReason(u,c,true)){
-      const ammoMsg=consumeAmmo(u,1);
-      if(ammoMsg)summary.push(u.name+' 射擊消耗彈藥'+ammoMsg);
-     }
-    }
-   }else if(unspottedE&&friends.length){
-    summary.push('敵軍尚未被發現（8.5），友軍無法開火');
-   }
-   // Enemy / VOF fires at friendly units
-   if((hasEVof||sniperVictim)&&friends.length){
-    const sniperNet=-3+baseVisOnCell;
-    for(const u of friends){
-     const baseV=sniperVictim&&sniperVictim.id===u.id?(eVof!==null?Math.min(eVof,sniperNet):sniperNet):(eVof??baseVisOnCell);
-     const ncm=calcNcm(u,baseV,false);
-     const card=G.draw(s,1,'敵軍戰鬥檢定 '+u.name+'（6.4'+(sniperVictim?.id===u.id?' / 7.15 狙擊目標':'')+'）')[0];
-     const r=card.results[ncm+4];
-     if(r==='HIT')summary.push(applyHitEffect(u,sniperVictim?.id===u.id?'狙擊手':'敵軍'));
-     else if(r==='PIN'){u.pinned=true;summary.push(u.name+' 遭'+(sniperVictim?.id===u.id?'狙擊':'敵軍')+'壓制（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）');}
-     else{
-      const unpin=u.pinned?(u.pinned=false,'，依 6.4.2A 解除壓制'):'';
-      summary.push(u.name+' 承受射擊未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）');
-     }
-    }
-   }
-   // 4.3.4 Combat damage to Field Telephone Wire ('電話線')
-   if(c.marks.includes('電話線')){
-    let cutReason='';
-    if(c.marks.some(m=>/^(?:來襲|空襲)/.test(m))){
-     const r2=G.draw(s,1,'電話線砲擊損毀檢定 '+G.nameAt(c)+'（4.3.4）')[0]?.rand?.[2]||2;
-     if(r2===1)cutReason='受來襲砲火／空襲切斷（R2=1，4.3.4）';
-    }
-    if(!cutReason){
-     const hasNormEnemy=G.livingUnitsAt(s,c,'enemy').some(e=>!e.pinned&&!latKind(e));
-     const hasNormFriend=G.livingUnitsAt(s,c,'friendly').some(f=>!f.pinned&&!latKind(f));
-     if(hasNormEnemy&&!hasNormFriend){
-      const r3=G.draw(s,1,'敵軍切斷電話線檢定 '+G.nameAt(c)+'（4.3.4）')[0]?.rand?.[3]||3;
-      if(r3<=2)cutReason='遭敵軍發現並切斷（R3='+r3+'，4.3.4）';
-     }
-    }
-    if(cutReason){
-     c.marks=c.marks.map(m=>m==='電話線'?'電話線（斷線）':m);
-     summary.push(G.nameAt(c)+' 電話線'+cutReason+'，翻至斷線面（可依 4.2.1k 修復）');
-    }
-   }
-   G.updateActivityLevel?.(s);
-   G.note(s,G.nameAt(c)+' 雙方戰鬥同時結算（6.4 / 7.0）：'+(summary.join('；')||'本牌無有效火力。'));
-  });
+  edit(()=>resolveCombatCellsInEdit([c]));
   break;
  }
  case 'openTierDraw':openTierDrawModal();break;
@@ -3555,7 +3965,10 @@ document.addEventListener('click',ev=>{
      const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
     }
     if(!u.casualty&&s.units.includes(u)){
-     notes.push(...AT.resolveAtEngagement(s,u,targets[0],{reaction:false,targetMoving:false}));
+     const t0=targets[0],tc0=G.at(s,t0),wasPin=!!t0.pinned;
+     notes.push(...AT.resolveAtEngagement(s,u,t0,{reaction:false,targetMoving:false}));
+     const dead=!!(t0.casualty||t0.vehicleLoss||!s.units.includes(t0));
+     emitDirectAttackMotion(u,tc0,t0,dead?'hit':(t0.pinned&&!wasPin?'pin':'miss'),dead,dead?'💀 反戰車射擊摧毀／癱瘓目標':(t0.pinned&&!wasPin?'⚡ 反戰車射擊壓制目標':'🛡 反戰車射擊未擊穿'));
      if(AT.isVehicleOrAircraft(s,u)&&!u.casualty&&s.units.includes(u))notes.push(...AT.triggerReactionFire(s,u,false));
     }
     const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
@@ -3584,7 +3997,10 @@ document.addEventListener('click',ev=>{
     const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
    }
    if(!u.casualty&&s.units.includes(u)){
+    const tc0=G.at(s,tgt),wasPin=!!tgt.pinned;
     notes.push(...AT.resolveAtEngagement(s,u,tgt,{reaction:false,targetMoving:false}));
+    const dead=!!(tgt.casualty||tgt.vehicleLoss||!s.units.includes(tgt));
+    emitDirectAttackMotion(u,tc0,tgt,dead?'hit':(tgt.pinned&&!wasPin?'pin':'miss'),dead,dead?'💀 反戰車射擊摧毀／癱瘓目標':(tgt.pinned&&!wasPin?'⚡ 反戰車射擊壓制目標':'🛡 反戰車射擊未擊穿'));
     if(AT.isVehicleOrAircraft(s,u)&&!u.casualty&&s.units.includes(u))notes.push(...AT.triggerReactionFire(s,u,false));
    }
    const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
@@ -3869,16 +4285,20 @@ document.addEventListener('click',ev=>{
      return;
     }
     const hits=cards.filter(x=>x.spot).length;
+    const tgtE=G.unitsAt(s,tc).find(e=>e.side==='enemy'&&!e.casualty)||null;
     if(hits>=2){
      const ammoMsg=consumeAmmo(u,1);
      tc.marks.push('集中火力','集中火力','致命集中');
+     emitDirectAttackMotion(u,tc,tgtE,'hit',false,'💥 集中火力致命命中！（剝奪掩蔽・−2）');
      G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (7.11.4) 抽 '+draws+' 張出現 '+hits+' 個準星，達成「集中火力致命命中」（目標失去掩蔽或承受 −2 修正）！'+ammoMsg);
     }else if(hits===1){
      const ammoMsg=consumeAmmo(u,1);
      tc.marks.push('集中火力');
+     emitDirectAttackMotion(u,tc,tgtE,'pin',false,'⚡ 集中火力命中！（放置 −1 標記）');
      G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4b / 7.11.2) 抽 '+draws+' 張出現準星，於 '+G.nameAt(tc)+' 放置「集中火力（−1）」！'+ammoMsg);
     }else{
      s.canUrge={unitId:u.id,kind:'concFire',targetPos:tc.x+','+tc.y,label:'集中火力 '+G.nameAt(tc)};
+     emitDirectAttackMotion(u,tc,tgtE,'miss',false,'🛡 集中火力未命中');
      G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4b / 7.11.2) 抽 '+draws+' 張未出現準星，集中火力未成功（可宣告督促 4.2.1b）。');
     }
    });
@@ -3899,6 +4319,8 @@ document.addEventListener('click',ev=>{
     deductPool(pool.id,1);
     const ammoMsg=consumeAmmo(u,1);
     if(!tc.marks.includes('間接迫砲 −3'))tc.marks.push('間接迫砲 −3');
+    const tgtE=G.unitsAt(s,tc).find(e=>e.side==='enemy'&&!e.casualty)||null;
+    emitDirectAttackMotion(u,tc,tgtE,'hit',false,'💥 迫擊砲間接轟擊！（放置重火力量 −3）');
     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.4j / 7.3.2) 執行「呼叫地圖內迫擊砲間接火力」，自動於 '+G.nameAt(tc)+' 放置重武器火力量（−3）！'+ammoMsg);
    });
    render();
@@ -3966,17 +4388,21 @@ document.addEventListener('click',ev=>{
      notes.push(u.name+' 遠距榴彈抽中卡彈（7.12），轉為火力組並放置「榴彈未命中（−1）」');
     }else{
      const gHits=cards.filter(x=>x.grenade).length;
+     const tgtE=G.unitsAt(s,tc).find(e=>e.side==='enemy'&&!e.casualty)||null;
      if(gHits>=2){
       tc.marks.push('致命榴彈 −8');
+      emitDirectAttackMotion(u,tc,tgtE,'hit',false,'💥 榴彈致命命中！（放置 −8 並剝奪掩蔽）');
       notes.push(u.name+' 抽 '+draws+' 張出現 '+gHits+' 個榴彈圖示，達成「榴彈致命命中（7.10.3）」（剝奪目標掩蔽或 −8 榴彈火力）'+ammoMsg);
      }else if(gHits===1){
       const curVal=tc.marks.find(m=>/^友軍榴彈\s*[−-](\d+)/.test(m))?Number(RegExp.$1)+4:4;
       tc.marks=tc.marks.filter(m=>!/^友軍榴彈/.test(m));
       tc.marks.push('友軍榴彈 −'+curVal);
+      emitDirectAttackMotion(u,tc,tgtE,'hit',false,'💥 榴彈命中！（放置友軍榴彈 −'+curVal+'）');
       notes.push(u.name+' 抽 '+draws+' 張出現榴彈圖示，成功放置「友軍榴彈 −'+curVal+'（7.10.2）」'+ammoMsg);
      }else{
       if(!tc.marks.includes('榴彈未命中'))tc.marks.push('榴彈未命中');
       s.canUrge={unitId:u.id,kind:'grenade',targetPos:tc.x+','+tc.y,label:'榴彈攻擊 '+G.nameAt(tc)};
+      emitDirectAttackMotion(u,tc,tgtE,'miss',false,'🛡 榴彈未命中（放置 −1 標記）');
       notes.push(u.name+' 抽 '+draws+' 張未出現榴彈圖示，放置「榴彈未命中（−1，7.10.4）」（可宣告督促 4.2.1b）'+ammoMsg);
      }
     }

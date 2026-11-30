@@ -8,7 +8,7 @@ const moving=e=>!e.inPlace&&(e.kind==='move'||e.kind==='retreat'||e.kind==='evac
 function createPlayer(catalog){
  const board=$('board'),port=$('mapViewport'),layer=create('div','motion-layer');
  layer.setAttribute('aria-hidden','true');board.append(layer);
- const hud=create('div','motion-hud');hud.id='motionHUD';hud.setAttribute('popover','manual');
+ const hud=create('div','motion-hud');hud.id='motionHUD';
  const actor=create('strong','motion-actor'),label=create('span','motion-label'),skip=create('button','motion-skip');
  label.setAttribute('role','status');skip.type='button';skip.textContent='略過動畫';hud.append(actor,label,skip);document.body.append(hud);
  const masks=document.createElement('style');document.head.append(masks);
@@ -20,19 +20,17 @@ function createPlayer(catalog){
   const run=current;current=null;for(const animation of run.animations)animation.cancel();
   clearHidden();layer.replaceChildren();hud.querySelector('.motion-flight')?.remove();layer.removeAttribute('data-stage');
   board.removeAttribute('aria-busy');
-  delete board.dataset.animating;delete hud.dataset.kind;
-  if(hud.matches(':popover-open'))hud.hidePopover();
+  delete board.dataset.animating;delete hud.dataset.kind;delete hud.dataset.open;
   run.done?.();
   if(finish)for(const callback of run.afterPlayback)callback();
  }
  skip.addEventListener('click',()=>stop(true));
  document.addEventListener('keydown',ev=>{if(current&&ev.key==='Escape'){ev.preventDefault();ev.stopImmediatePropagation();stop(true);}},true);
- // Menus and history controls can interrupt playback. A repeated action cannot spend twice.
+ // Interrupt visual playback cleanly when the player initiates the next UI action.
  document.addEventListener('click',ev=>{
   if(!current)return;
   const button=ev.target.closest('[data-action]');if(!button)return;
-  if(/^(undo|lessonBack|missions|courses|saves|guide|camBook|resume|courseResume|courseStart|close|zoomIn|zoomOut|fitBoard|last|inspectDiscard|lessonTab)$/.test(button.dataset.action)){stop();return;}
-  ev.preventDefault();ev.stopImmediatePropagation();
+  stop(true);
  },true);
  document.addEventListener('submit',ev=>{if(current){ev.preventDefault();ev.stopImmediatePropagation();}},true);
  function capture(){
@@ -65,7 +63,7 @@ function createPlayer(catalog){
  }
  function unitMask(run,id,on){const query='[data-counter-id="'+CSS.escape(id)+'"]';mask(run,'u'+id,'#terrainGrid '+query+',#terrainGrid .stack-member:has(> '+query+')',on);}
  function anim(run,el,frames,ms,options={}){
-  if(current!==run||!el)return Promise.resolve();
+  if(current!==run||!el||typeof el.animate!=='function')return Promise.resolve();
   const a=el.animate(frames,{duration:ms,easing:'ease-out',fill:'forwards',...options});run.animations.add(a);
   return a.finished.catch(()=>{}).finally(()=>{run.animations.delete(a);a.cancel();});
  }
@@ -173,34 +171,82 @@ function createPlayer(catalog){
  async function shoot(run,e){
   const b=counterAt(run,e.target,e.to);
   if(!b)return;
-  const source=(e.from||e.shooter)&&counterAt(run,e.shooter,e.from);
-  // Off-map or unspecified fire uses a short incoming cue at the target.
-  const a=source||{x:b.x,y:b.y-62};
+  const shooterIds=Array.isArray(e.shooters)&&e.shooters.length?e.shooters:(e.shooter?[e.shooter]:[]);
+  const attackerRings=[];
+  const sources=[];
+  for(const sid of shooterIds.slice(0,4)){
+   const sp=counterAt(run,sid,null);
+   if(sp){
+    sources.push(sp);
+    const ar=create('span','motion-attacker-ring');
+    ar.dataset.side=e.side||'friendly';
+    pos(ar,sp);
+    ar.style.setProperty('--diameter',Math.max(32,Math.min(68,(sp.w||32)+8))+'px');
+    const atag=create('b','attacker-tag');
+    atag.textContent=e.attackerTag||'⚔ 攻擊';
+    ar.append(atag);layer.append(ar);
+    attackerRings.push({ring:ar,chip:board.querySelector('.map-chit[data-value="'+CSS.escape(sid)+'"]'),sp});
+   }
+  }
+  if(!sources.length&&e.from){
+   const fc=counterAt(run,null,e.from);
+   if(fc)sources.push(fc);
+  }
+  const primarySource=sources[0]||{x:b.x,y:b.y-68};
   layer.dataset.stage='aim';
-  const path=await showDirection(run,a,b,'shot');
-  if(current!==run)return;
+  if(!run.quiet&&attackerRings.length){
+   for(const {chip,sp} of attackerRings){
+    if(chip){
+     const dx=Math.sign(b.x-sp.x)*-3,dy=Math.sign(b.y-sp.y)*-3;
+     anim(run,chip,[{transform:'none',filter:'brightness(1)'},{transform:`translate(${dx}px,${dy}px) scale(1.08)`,filter:'brightness(1.45)',offset:.25},{transform:'none',filter:'brightness(1)'}],650);
+    }
+   }
+  }
+  const extraPaths=sources.slice(1).map(sp=>route(sp,b,'shot'));
+  for(const ep of extraPaths){
+   if(!run.quiet){
+    anim(run,ep.reveal,[{strokeDashoffset:'1'},{strokeDashoffset:'0',offset:.48},{strokeDashoffset:'0'}],1250);
+    anim(run,ep.head,[...ep.headFrames.map(f=>({...f,offset:f.offset*.48})),{transform:ep.head.style.transform,offset:1}],1250);
+   }
+  }
+  const path=await showDirection(run,primarySource,b,'shot');
+  if(current!==run){attackerRings.forEach(r=>r.ring.remove());extraPaths.forEach(p=>p.arrow.remove());return;}
   if(e.outcome)await impact(run,e,b);
   path.arrow.remove();
+  extraPaths.forEach(p=>p.arrow.remove());
+  attackerRings.forEach(r=>r.ring.remove());
  }
  async function impact(run,e,b){
   if(!b)return;
   frameRoute(b,b);
   layer.dataset.stage='impact';
   const outcome=e.outcome;
-  const text={hit:'HIT!',miss:'MISS!',pin:'PIN!',success:'↶ 撤退'}[outcome];
+  const text=e.impactTag||({hit:e.fatal?'💀 重創傷亡！':'💥 命中受傷！',miss:e.unpinned?'↑ 未命中・解除壓制':'🛡 未命中',pin:'⚡ 受壓制！',success:'↶ 撤退'}[outcome]||'命中');
   const ring=create('span','motion-impact');ring.dataset.outcome=outcome;ring.dataset.target=e.target||'';pos(ring,b);
-  ring.style.setProperty('--diameter',Math.max(34,Math.min(75,(e.target?b.w:35)||32)+10)+'px');
-  const tag=create('b','impact-tag');tag.textContent=text;ring.append(tag);layer.append(ring);
+  ring.style.setProperty('--diameter',Math.max(38,Math.min(78,(e.target?b.w:38)||36)+12)+'px');
+  if(outcome==='hit'){
+   const burst=document.createElement('span');burst.className='motion-burst-svg';
+   burst.innerHTML='<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,4 61,28 88,14 74,40 97,52 72,63 85,89 58,75 47,97 38,73 12,84 26,58 3,46 29,36 16,11 42,26" fill="#ff5722cc" stroke="#ffd54f" stroke-width="3"/><circle cx="50" cy="50" r="18" fill="#fff59d"/></svg>';
+   ring.append(burst);
+  }else if(outcome==='pin'){
+   const sup=document.createElement('span');sup.className='motion-burst-svg';
+   sup.innerHTML='<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M22 24 L50 48 L78 24 M22 46 L50 70 L78 46" fill="none" stroke="#fbbf24" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+   ring.append(sup);
+  }
+  const tag=create('b','impact-tag');tag.textContent=text;ring.append(tag);
+  if(e.impactSub){const sub=create('span','impact-sub');sub.textContent=e.impactSub;ring.append(sub);}
+  layer.append(ring);
   const chip=e.target&&(run.tokens.get(e.target)||board.querySelector('.map-chit[data-value="'+CSS.escape(e.target)+'"]'));
   const victim=chip||(!run.before.units.has(e.target)&&e.targetPiece&&token(run,{piece:e.targetPiece},b));
   const steady=[{opacity:1},{opacity:1}],reactions={
-   hit:[{transform:'translateX(0)'},{transform:'translateX(-5px) rotate(-6deg)',filter:'brightness(1.55)',offset:.14},{transform:'translateX(4px) rotate(4deg)',offset:.28},{transform:'none',offset:.43},{transform:'none'}],
+   hit:[{transform:'translateX(0)'},{transform:'translateX(-6px) rotate(-7deg) scale(1.1)',filter:'brightness(1.65) saturate(1.5)',offset:.14},{transform:'translateX(6px) rotate(6deg)',offset:.28},{transform:'translateX(-4px) rotate(-3deg)',offset:.42},{transform:'none',offset:.58},{transform:'none'}],
    miss:[{filter:'brightness(1)'},{filter:'brightness(1.4)',offset:.25},{filter:'brightness(1)'}],
-   pin:[{transform:'translateY(0)'},{transform:'translateY(4px) scale(.90)',offset:.25},{transform:'translateY(4px) scale(.90)',offset:.7},{transform:'none'}],
+   pin:[{transform:'translateY(0)'},{transform:'translateY(6px) scale(.86)',filter:'brightness(1.3)',offset:.22},{transform:'translateY(5px) translateX(-2px) scale(.88)',offset:.45},{transform:'translateY(5px) translateX(2px) scale(.88)',offset:.68},{transform:'none'}],
    success:[{transform:'none'},{transform:'translateY(-6px)',offset:.35},{transform:'none'}]
   };
-  const animations=[anim(run,ring,run.quiet?steady:[{opacity:.55},{opacity:1,offset:.12},{opacity:1,offset:.92},{opacity:.8}],1550)];
-  if(victim)animations.push(anim(run,victim,run.quiet?steady:reactions[outcome],1550));
+  const dur=e.fast?1150:1550;
+  const animations=[anim(run,ring,run.quiet?steady:[{opacity:.45,transform:'scale(.7)'},{opacity:1,transform:'scale(1.06)',offset:.16},{opacity:1,transform:'scale(1)',offset:.88},{opacity:.75}],dur)];
+  if(victim)animations.push(anim(run,victim,run.quiet?steady:(reactions[outcome]||steady),dur));
   await Promise.all(animations);ring.remove();
   if(victim&&!chip){victim.remove();run.tokens.delete(e.target);}
  }
@@ -324,9 +370,11 @@ function createPlayer(catalog){
    const first=group[0];layer.dataset.stage=first.kind;hud.dataset.kind=first.kind;
    const sides=new Set(group.map(e=>e.side||'neutral'));
    const owner=sides.size===1?first.side||'neutral':'neutral';
-   actor.dataset.side=owner;actor.textContent=sideText[owner]||'棋桌';
+   actor.dataset.side=owner;actor.textContent=first.kind==='fire'?(owner==='friendly'?'⚔ 友軍攻擊':owner==='enemy'?'⚔ 敵軍攻擊':'⚔ 交火結算'):(sideText[owner]||'棋桌');
    label.textContent=group.length===1?first.label:group.map(e=>e.label).join('　／　');
-   label.title=label.textContent;placeHud();if(!hud.matches(':popover-open'))hud.showPopover();
+   label.title=label.textContent;placeHud();
+   if(['fire','pin','loss','assault','support','retreat','evacuate'].includes(first.kind))hud.dataset.open='true';
+   else delete hud.dataset.open;
    const ms=800;
    const animations=group.map(e=>effect(run,e,ms));
    const sheet=document.querySelector('dialog[open] .modalhead');

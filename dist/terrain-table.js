@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backName,objectiveName}){
+window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backName,objectiveName,unitVisualState,combatRole,spotlightId}){
  const G=window.FOF;
  const M=window.FOF_MARKERS;
  const unitFaces=new Map(Object.entries(FOF_COUNTERS.rows));
@@ -37,7 +37,7 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
    const item={...u,art,label:u.name,condition,short:u.abbr||u.name};
    if(u.casualty){
     const losses=G.unitsAt(s,c).filter(v=>v.casualty&&v.side===u.side);
-    if(losses.length>1)item.info=(u.side==='enemy'?'本牌敵軍':'本牌友軍')+'傷亡共 '+losses.reduce((sum,v)=>sum+v.steps,0)+' 階';
+    if(losses.length>1)item.info=(u.side==='enemy'?'本牌敵軍':'本牌友軍')+'傷亡共 '+losses.reduce((sum,v)=>sum+Math.max(1,v.casualtySteps||v.steps||1),0)+' 階';
    }
    (u.side==='marker'?raw:units).push(item);
   }
@@ -46,17 +46,24 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
   return {units,markers,model,notes,nextPC};
  }
  function chit(item,selected,cls='map-chit',style='',extra=''){
-  const label=[item.label,item.condition,item.info].filter(Boolean).join('・');
   const entry=catalog.get(item.art),name=item.id||item.owner;
+  const isMarker=!item.side||item.side==='marker'||entry?.category==='marker';
+  const vis=!isMarker&&unitVisualState?unitVisualState(item):null;
+  const cRole=!isMarker&&combatRole?combatRole(item):null;
+  const label=[item.label,item.condition,vis?.label,cRole?.detail,item.info].filter(Boolean).join('・');
   const identity=item.id?'data-counter-id="'+esc(item.id)+'" ':'';
   const attr=name?'data-action="boardPiece" data-value="'+esc(name)+'"':'data-action="boardPile"';
   const live=item.casualty&&state().units.find(u=>u.id===item.id);
   const face=entry?(live?FOF_COUNTERS.picture(state(),live,pic,esc):pic(entry.art,'','')):'<span class="chit-text">'+esc((item.short||item.label).slice(0,4))+'</span>';
-  const isMarker=!item.side||item.side==='marker'||entry?.category==='marker';
-  const info=[item.info,item.condition,item.notes].filter(Boolean).join('　');
-  const preview='data-piece-name="'+esc(item.label)+'" data-piece-info="'+esc(info)+'" data-piece-art="'+esc(item.art||'')+'"'+(isMarker?' data-marker=""':' data-unit-key="'+esc(item.id)+'"');
-  if(cls==='list')return '<li><button type="button" '+attr+' '+preview+' class="pile-choice"><span class="chit-icon">'+face+'</span><span>'+esc(label)+'</span></button></li>';
-  return '<button type="button" '+identity+attr+' '+preview+' '+extra+' style="'+style+'" class="'+cls+(selected&&selected===item.id?' chosen':'')+'" aria-label="'+esc(label)+'">'+face+'</button>';
+  const info=[vis?.label,cRole?.detail,item.info,item.condition,item.notes].filter(Boolean).join('　');
+  const stateAttrs=(vis?.state?' data-unit-state="'+esc(vis.state)+'"':'')+(cRole?.role?' data-combat-role="'+esc(cRole.role)+'"':'')+(spotlightId&&spotlightId()===item.id?' data-next-spotlight="true"':'');
+  const preview='data-piece-name="'+esc(item.label)+'" data-piece-info="'+esc(info)+'" data-piece-art="'+esc(item.art||'')+'"'+(isMarker?' data-marker=""':' data-unit-key="'+esc(item.id)+'"')+stateAttrs;
+  if(cls==='list'){
+   const pills=(vis?.pill?' <em class="pile-state-pill '+esc(vis.state)+'">'+esc(vis.pill)+'</em>':'')+(cRole?.badge?' <em class="pile-combat-pill '+esc(cRole.role)+'">'+esc(cRole.badge)+'</em>':'');
+   return '<li><button type="button" '+attr+' '+preview+' class="pile-choice'+(vis?.state?' unit-'+vis.state:'')+'"><span class="chit-icon">'+face+'</span><span>'+esc([item.label,item.condition,item.info].filter(Boolean).join('・'))+pills+'</span></button></li>';
+  }
+  const badges=(cRole?.badge?'<span class="combat-role-pill" data-role="'+esc(cRole.role)+'">'+esc(cRole.badge)+'</span>':vis?.corner?'<span class="unit-state-tag '+esc(vis.state)+'">'+esc(vis.corner)+'</span>':'')+(spotlightId&&spotlightId()===item.id?'<span class="spotlight-pointer">▼ '+esc(item.short||item.label)+'</span>':'');
+  return '<button type="button" '+identity+attr+' '+preview+' '+extra+' style="'+style+'" class="'+cls+(selected&&selected===item.id?' chosen':'')+(vis?.state?' unit-'+vis.state:'')+'" aria-label="'+esc(label)+'">'+face+badges+'</button>';
  }
  function arrange({model,units},selected){
   const {groups,per,top,corners,edges,center}=model;
