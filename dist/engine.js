@@ -1111,7 +1111,7 @@ function advanceTable(s){
   window.FOF_AT?.resetPhaseFlags?.(s);
   updateActivityLevel(s);
   const prevVis=s.vis;
-  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.pinRecoveredTurn;delete s.canUrge;delete s.defPcPlacedTurn;
+  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.finishedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.coActivatedByBn;delete s.coWasActivatedTurn;delete s.pinRecoveredTurn;delete s.canUrge;delete s.defPcPlacedTurn;
   if(window.FOF_CAMPAIGNS&&!window.FOF_CAMPAIGNS.moon(s)&&!m?.weather)s.vis=window.FOF_CAMPAIGNS.light(s);
   const visNote=s.vis!==prevVis?'；新回合能見度更新為 +'+s.vis+(totalVis(s)>=2?'（受限能見度 9.1）':''):'';
   note(s,'依規則 (3.8 / 8.1 / 8.6.4 / 9.0) 清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」'+visNote+'，進入第 '+s.turn+' 回合。');return true;
@@ -1142,6 +1142,10 @@ function advanceTable(s){
   }
   s.generalPoints=0;
   s.hqSpentTurn={};
+  s.activeCmd=null;
+  s.finishedHqs=[];
+  delete s.coActivatedByBn;
+  delete s.coWasActivatedTurn;
   delete s.canUrge;
   if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'4.1.3 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
  }

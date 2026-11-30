@@ -529,53 +529,144 @@ function cmdDrawMods(hqUnit){
  return {total,tags};
 }
 function hqTier(u){
- return isBnHq(u)?0:isCoHq(u)?1:2;
+ // 4.0 & 4.1.1 Sequential Command Hierarchy: 0 = Bn HQ -> 1 = CO HQ -> 2 = Company Staff (XO, 1st Sgt, GySgt) -> 3 = Platoon / Weapon / Tank HQs
+ if(isBnHq(u))return 0;
+ if(isCoHq(u))return 1;
+ if(isCoStaff(u))return 2;
+ return 3;
+}
+function isSubordinateActivatedForStep(u){
+ if(!u||isNamedFireTeamFace(u))return false;
+ if(s.hqActivatedByCo?.[u.id])return true;
+ const coInForce=s.units.some(isCoHq);
+ return Boolean(!coInForce&&!isCoStaff(u)&&!s.coCommsLost);
+}
+function sortCommandersForTier(list){
+ return [...list].sort((a,b)=>{
+  // Activated subordinates (3.3.1c) go before unactivated Initiative subordinates (3.3.2b/c), then by rank / platoon number
+  const actDiff=Number(isSubordinateActivatedForStep(b))-Number(isSubordinateActivatedForStep(a));
+  if(actDiff!==0)return actDiff;
+  const rankDiff=hqCommandRank(a)-hqCommandRank(b);
+  if(rankDiff!==0)return rankDiff;
+  const pa=unitPlatoon(a)||'99',pb=unitPlatoon(b)||'99';
+  return String(pa).localeCompare(String(pb),'zh-Hant',{numeric:true});
+ });
+}
+function isHqImpulseDone(id){
+ return Boolean((s.finishedHqs||[]).includes(id)||((s.activatedHqs||[]).includes(id)&&s.activeCmd!==id&&(s.finishedHqs!==undefined||['saved','done'].includes(s.commandAreas?.[id]))));
 }
 function nextDrawTier(){
- const hqs=friendlyHqs(),done=new Set(s.activatedHqs||[]);
- const t0=hqs.filter(u=>hqTier(u)===0&&!done.has(u.id));
- if(t0.length)return {tier:0,title:'營指揮部行動時段（3.3.1a）',hqs:t0};
- const t1=hqs.filter(u=>hqTier(u)===1&&!done.has(u.id));
- if(t1.length)return {tier:1,title:'第 1 層：連指揮部時段（3.3.1b / 3.3.2a）',hqs:t1};
- const t2=hqs.filter(u=>hqTier(u)===2&&!done.has(u.id));
- if(t2.length)return {tier:2,title:'第 2 層：排指揮部與連幕僚時段（3.3.1c / 3.3.2b–c）',hqs:t2};
- if(!done.has('general'))return {tier:3,title:'第 3 層：一般主動行動時段（3.3.2d）',hqs:[]};
+ // Returns the NEXT sequential commander stage ONLY when no impulse is currently active (s.activeCmd === null)
+ // Wait if an HQ/General impulse is currently active on the board!
+ if(s.activeCmd)return null;
+ const hqs=friendlyHqs(),drawn=new Set(s.activatedHqs||[]),done=new Set(s.finishedHqs||[]);
+ const pending=u=>!drawn.has(u.id)&&!done.has(u.id);
+ const t0=sortCommandersForTier(hqs.filter(u=>hqTier(u)===0&&pending(u)));
+ if(t0.length)return {tier:0,stepLabel:'營指揮部',title:'營指揮部行動時段（3.3.1a）',hqs:t0};
+ const t1=sortCommandersForTier(hqs.filter(u=>hqTier(u)===1&&pending(u)));
+ if(t1.length)return {tier:1,stepLabel:'① 連指揮部',title:'① 連指揮部行動時段（3.3.1b / 3.3.2a）',hqs:t1};
+ const t2All=sortCommandersForTier(hqs.filter(u=>hqTier(u)===2&&pending(u)));
+ if(t2All.length){
+  const t2Act=t2All.filter(isSubordinateActivatedForStep);
+  const subset=t2Act.length?t2Act:t2All;
+  return {tier:2,stepLabel:'② 連部幕僚',title:t2Act.length?'② 已啟動之連部幕僚時段（3.3.1c）':'② 連部幕僚主動時段（3.3.2c）',hqs:subset};
+ }
+ const t3All=sortCommandersForTier(hqs.filter(u=>hqTier(u)===3&&pending(u)));
+ if(t3All.length){
+  const t3Act=t3All.filter(isSubordinateActivatedForStep);
+  const subset=t3Act.length?t3Act:t3All;
+  return {tier:3,stepLabel:'③ 排指揮部',title:t3Act.length?'③ 已啟動之排指揮部時段（3.3.1c）':'③ 排指揮部主動時段（3.3.2b）',hqs:subset};
+ }
+ if(!drawn.has('general')&&!done.has('general')){
+  return {tier:4,stepLabel:'④ 一般主動',title:'④ 一般主動行動時段（3.3.2d）',hqs:[]};
+ }
  return null;
+}
+function nextImpulseTransitionHint(){
+ // Preview what comes right after finishing s.activeCmd
+ const savedActive=s.activeCmd,savedFin=[...(s.finishedHqs||[])];
+ s.activeCmd=null;
+ if(savedActive&&!savedFin.includes(savedActive))s.finishedHqs=[...savedFin,savedActive];
+ const nxt=nextDrawTier();
+ s.activeCmd=savedActive;s.finishedHqs=savedFin;
+ if(!nxt)return '完成全連所有時段';
+ if(nxt.tier===1)return '接著啟動連指揮部';
+ if(nxt.tier===2)return savedActive&&isCoStaff(s.units.find(x=>x.id===savedActive))?'接著選下一位幕僚':'接著啟動連部幕僚';
+ if(nxt.tier===3)return savedActive&&hqTier(s.units.find(x=>x.id===savedActive))===3?'接著選下一個排部':'接著啟動排指揮部';
+ if(nxt.tier===4)return '接著抽取一般主動點';
+ return '進入下一時段';
+}
+function finishCurrentImpulseInEdit(){
+ const curId=s.activeCmd;
+ if(!curId)return '';
+ s.finishedHqs=s.finishedHqs||[];
+ delete s.canUrge;
+ if(curId==='general'){
+  const rem=Number(s.generalPoints||0);
+  s.generalPoints=0;
+  if(!s.finishedHqs.includes('general'))s.finishedHqs.push('general');
+  s.activeCmd=null;
+  return '依規則 (3.3.2d) 結束一般主動行動時段'+(rem>0?'（未花費的 '+rem+' 點一般主動點不予保留）':'')+'。';
+ }
+ const hq=s.units.find(x=>x.id===curId);
+ const nm=hq?.name||curId;
+ if(!s.finishedHqs.includes(curId))s.finishedHqs.push(curId);
+ s.commandAreas=s.commandAreas||{};
+ if(hq&&isBnHq(hq)){
+  s.tracks[curId]=0;
+  s.commandAreas[curId]='done';
+  s.activeCmd=null;
+  return '依規則 (3.3.1a) 結束「'+nm+'」時段（營指揮部不保留命令點，標記移至啟動完成格）。';
+ }
+ const saveCap=hqSaveCap(hq);
+ const curPts=Math.max(0,Number(s.tracks[curId]||0));
+ const saved=Math.min(curPts,saveCap);
+ const dropped=curPts-saved;
+ s.tracks[curId]=saved;
+ s.commandAreas[curId]=saved>0?'saved':'done';
+ s.activeCmd=null;
+ return '依規則 (4.1 / 4.1.3) 結束「'+nm+'」行動時段：'+(saved>0?'保留 '+saved+' 點命令滑入保留命令區（啟動完成面鎖定，本回合後續時段不再動用）':'剩餘 0 點置於啟動完成格')+(dropped>0?'，超額捨棄 '+dropped+' 點（保留上限 '+saveCap+'）':'')+'。';
 }
 function openTierDrawModal(){
  if(s.phase!=='orders'||s.outcome)return;
+ if(s.activeCmd){
+  const nm=activeCmdName();
+  const rem=activeCmdPoints();
+  const nextHint=nextImpulseTransitionHint();
+  const body='<p class="hint">依規則 (4.0 / 4.1)，<b>每次只能由單一指揮部／幕僚執行其行動時段</b>；必須先花費或決定保留目前時段的命令點並結束時段後，才可啟動下一位指揮部或幕僚！</p>'+
+   '<div class="selected-info"><b>目前進行中時段：'+esc(nm)+'</b>（本時段尚可花費 <b>'+rem+'</b> 點）</div>'+
+   '<div class="buttonrow">'+button('finishHqImpulse','結束「'+nm+'」時段（不花費／保留剩餘點數 ➔ '+nextHint+'）','primary wide',s.activeCmd)+button('close','返回棋桌繼續下令','secondary')+'</div>';
+  dialog('tierDraw','目前指揮時段進行中（4.1）',body);
+  return;
+ }
  const cur=nextDrawTier();
  if(!cur){close();render();return;}
- let body='<p class="hint">依規則 (3.3.1–3.3.2 / 4.1.1) 按層級順序進行啟動與主動行動步驟。全部完成後即可自由指揮單位行動。</p>';
- if(cur.tier===3){
-  const singleNote=isSinglePlatoonMission()?'（單排任務將自動折半無條件捨去・3.3.2d）':'';
+ let body='<p class="hint">依規則 (3.3 / 4.0 / 4.1)，指揮鏈嚴格依「<b>連指揮部 ➔ 連部幕僚 ➔ 排指揮部 ➔ 一般主動</b>」逐一時段進行。每次僅啟動<b>一個</b>單位抽取／領取命令點，花費或不花費保留完成後，再啟動下一個。</p>';
+ if(cur.tier===4){
+  const singleNote=isSinglePlatoonMission()?'（單排任務自動折半無條件捨去・3.3.2d）':'';
   body+='<div class="buttonrow">'+button('drawGeneralInit','抽取一般主動點'+singleNote+'（3.3.2d）','primary wide')+'</div>';
- }else if(cur.tier===2){
-  const coInForce=s.units.some(isCoHq);
-  const coHq=friendlyHqs().find(u=>isCoHq(u)&&!isNamedFireTeamFace(u)); // 4.1.4 & 4.2.1a Must be on Command face to activate subordinates
-  const cap=hqSpendCap();
-  const coUsable=coHq?Math.min(Number(s.tracks[coHq.id]||0),Math.max(0,cap-Number(s.hqSpentTurn?.[coHq.id]||0))):0;
-  const canBatch=coHq&&coUsable>=1&&cur.hqs.some(u=>!isNamedFireTeamFace(u)&&!s.hqActivatedByCo?.[u.id]&&inComms(coHq,u));
-  if(coHq){
-   body+='<div class="selected-info" style="font-size:.86rem;margin-bottom:8px"><b>連指揮部啟動下屬（3.3.1 / 4.2.1a）</b>：目前連部可用 <b>'+coUsable+'</b> 點。可先花 1 點啟動通訊內且處於指揮面的排部／幕僚（抽鋼盔大數字・最少 1 點・3.3.1c），或直接執行下屬主動時段（排部抽星形小數字 3.3.2b／幕僚固定 1 點 3.3.2c）。'+(canBatch?'<div class="buttonrow" style="margin-top:6px">'+button('activateAllSubHqs','一鍵由連部啟動通訊內下屬（各耗 1 點・4.2.1a）','tiny secondary')+'</div>':'')+'</div>';
-  }else if(!coInForce){
-   body+='<div class="selected-info" style="font-size:.86rem;margin-bottom:8px"><b>地圖外連指揮部自動啟動（3.3.1b–c）</b>：單排任務中連部位於地圖外，自動啟動保持通訊且處於指揮面的排指揮部（抽鋼盔大數字・最少 1 點）。</div>';
-  }
-  body+=cur.hqs.map(u=>{
-   const namedFace=isNamedFireTeamFace(u);
-   const offMapCoAct=!coInForce&&!isCoStaff(u)&&!namedFace&&!s.coCommsLost;
-   const actByCo=Boolean(!namedFace&&(s.hqActivatedByCo?.[u.id]||offMapCoAct));
-   const canAct=Boolean(coHq&&!namedFace&&!actByCo&&coUsable>=1&&inComms(coHq,u));
-   const drawLbl=actByCo?'抽啟動鋼盔點（3.3.1c）':isCoStaff(u)?'領取幕僚主動 1 點（3.3.2c）':'抽排部主動星形點（3.3.2b）';
-   return '<div class="detailrow"><label>'+esc(u.name)+(namedFace?' <small><b>[火力組面僅能主動・4.1.4]</b></small>':actByCo?' <small><b>['+(offMapCoAct?'地圖外連部啟動・3.3.1c':'已由連部啟動・3.3.1c')+']</b></small>':'')+'</label><span>'+(canAct?button('activateSubHq','連部花 1 點啟動','tiny secondary',u.id)+' ':'')+button('drawHqCmd',drawLbl,'tiny primary',u.id)+'</span></div>';
-  }).join('');
  }else{
   body+=cur.hqs.map(u=>{
-   const lbl=isBnHq(u)?'領取營部最高點數（'+(G.totalVis(s)>=2?4:6)+' 點・3.3.1a）':'抽牌決定命令點';
-   return '<div class="detailrow"><label>'+esc(u.name)+'</label>'+button('drawHqCmd',lbl,'tiny primary',u.id)+'</div>';
+   const namedFace=isNamedFireTeamFace(u);
+   const carried=Math.max(0,Number(s.tracks[u.id]||0));
+   const carryTxt=carried>0?'（含上回保留 '+carried+' 點）':'';
+   let drawLbl='抽牌啟動此時段';
+   if(isBnHq(u))drawLbl='開始營部時段（領 '+(G.totalVis(s)>=2?4:6)+' 點・3.3.1a）';
+   else if(isCoHq(u)){
+    const bnOnMap=friendlyHqs().find(isBnHq);
+    const isAct=!namedFace&&!s.coCommsLost&&(!bnOnMap||s.coActivatedByBn||inComms(bnOnMap,u));
+    drawLbl=isAct?'抽連部啟動鋼盔牌（3.3.1b）':'抽連部主動星形牌（3.3.2a）';
+   }else if(isSubordinateActivatedForStep(u)){
+    drawLbl='抽已啟動鋼盔牌（3.3.1c）';
+   }else if(isCoStaff(u)){
+    drawLbl='開始幕僚主動時段（領固定 1 點・3.3.2c）';
+   }else{
+    drawLbl='抽排部主動星形牌（3.3.2b）';
+   }
+   return '<div class="detailrow"><label>'+esc(u.name)+carryTxt+(namedFace?' <small><b>[火力組面僅命令自身・4.1.4]</b></small>':isSubordinateActivatedForStep(u)?' <small><b>[已由連部啟動・3.3.1c]</b></small>':'')+'</label>'+button('drawHqCmd',drawLbl,'tiny primary',u.id)+'</div>';
   }).join('');
  }
- dialog('tierDraw','指揮抽牌・'+cur.title,body);
+ dialog('tierDraw','啟動指揮時段・'+cur.title,body);
 }
 function unitPlatoon(u){
  if(!u)return null;
@@ -883,17 +974,23 @@ function unitBlockReason(u,action='move'){
   }
  }
  if(s.phase==='orders'&&eligibleCommanders(u,{actionKind:action}).length===0){
-  const cap=hqSpendCap();
-  const cappedHq=friendlyHqs().find(hq=>{
-   const pts=Number(s.tracks[hq.id]||0),spent=Number(s.hqSpentTurn?.[hq.id]||0);
-   const hqPlt=unitPlatoon(hq),uPlt=unitPlatoon(u);
-   if(hqPlt&&hq.id!==u?.id&&hqPlt!==uPlt)return false;
-   return pts>=1&&spent>=cap&&(!u||inComms(hq,u,action));
-  });
-  if(cappedHq)return cappedHq.name+' 本回合已達命令支出上限 '+cap+' 點（'+(G.totalVis(s)>=2?'9.1 受限能見度上限 4 點':'4.1.3 每時段上限 6 點')+'），剩餘點數將轉入保留區。';
-  return totalCmdPoints()>0
-   ? '失去通訊或不在指揮鏈內（4.1.1 / 4.3）：受壓制單位不能用目視／口令（除移除壓制外・4.3.1），SCR536 在掩蔽下不可使用（4.3.5A），或需一般主動點（3.3.2d）。'
-   : '目前無可用命令點，請先完成指揮抽牌（3.3）。';
+  if(!s.activeCmd){
+   const nxt=nextDrawTier();
+   if(nxt)return '尚未啟動目前指揮時段（'+nxt.stepLabel+'・4.1.1）：請先於右側行動面板點擊啟動該指揮部／幕僚時段！';
+  }
+  if(s.activeCmd&&s.activeCmd!=='general'){
+   const actHq=s.units.find(x=>x.id===s.activeCmd);
+   if(actHq){
+    const cap=hqSpendCap(),pts=Number(s.tracks[actHq.id]||0),spent=Number(s.hqSpentTurn?.[actHq.id]||0);
+    if(pts<1)return '目前時段「'+actHq.name+'」命令點已用盡，請點擊右側「結束時段」進入下一位指揮部／幕僚（4.1）。';
+    if(spent>=cap)return actHq.name+' 本時段已達支出上限 '+cap+' 點（'+(G.totalVis(s)>=2?'9.1 受限能見度 4 點':'4.1.3 每時段 6 點')+'），請結束此時段保留剩餘點數。';
+    if(!canHqOrderReceiver(actHq,u))return '不在目前時段「'+actHq.name+'」的指揮職權內（4.1 指揮參考表：排部僅能命令自身、本排單位或有限行動小組）。';
+    if(u&&!inComms(actHq,u,action))return '與目前時段「'+actHq.name+'」失去通訊（4.3）：受壓制不能用目視／口令（除移除壓制外・4.3.1），SCR536 在掩蔽下不可使用（4.3.5A）。';
+   }
+  }
+  return activeCmdPoints()>0
+   ? '失去通訊或不在目前發令者的指揮鏈內（4.1.1 / 4.3）。'
+   : '目前時段已無可用命令點，請結束目前時段或進入下一指揮階段（3.3 / 4.1）。';
  }
  return null;
 }
@@ -986,7 +1083,39 @@ function eligibleCommanders(u,opts={}){
  const actionKind=opts.actionKind||'';
  const pools=[];
  const cap=hqSpendCap();
+ const finished=new Set(s.finishedHqs||[]);
+ // 4.0 & 4.1 Sequential Impulse Enforcement:
+ // When a commander's impulse is active (s.activeCmd), ONLY that single commander may spend Command Points!
+ if(s.activeCmd==='general'){
+  const gp=Number(s.generalPoints||0);
+  if(gp>=cost&&!opts.noGeneral){
+   if(opts.hqInitiated||opts.coOnly||opts.platoonOnly){
+    const initHq=friendlyHqs().find(hq=>(!opts.filterHq||opts.filterHq(hq))&&canHqOrderReceiver(hq,u,opts)&&(!u||inComms(hq,u,actionKind)));
+    if(initHq)pools.push({id:'general',label:'一般主動點（由 '+initHq.name+' 發起・4.1.3）',pts:gp,totalPts:gp,spent:0,cap:99,hqId:initHq.id});
+   }else{
+    pools.push({id:'general',label:'一般主動點（3.3.2d）',pts:gp,totalPts:gp,spent:0,cap:99,hqId:null});
+   }
+  }
+  return pools;
+ }
+ if(s.activeCmd){
+  const hq=friendlyHqs().find(x=>x.id===s.activeCmd);
+  if(!hq||finished.has(hq.id))return pools;
+  if(opts.filterHq&&!opts.filterHq(hq))return pools;
+  if(!canHqOrderReceiver(hq,u,opts))return pools;
+  const pts=Number(s.tracks[hq.id]||0);
+  const spent=Number(s.hqSpentTurn?.[hq.id]||0);
+  const usable=Math.min(pts,Math.max(0,cap-spent));
+  if(usable<cost)return pools;
+  if(u&&!inComms(hq,u,actionKind))return pools;
+  pools.push({id:hq.id,label:hq.name,pts:usable,totalPts:pts,spent,cap,hqId:hq.id});
+  return pools;
+ }
+ // When s.activeCmd is null: any HQ that already finished its impulse or has saved/carried/done Command Area is strictly locked!
  for(const hq of friendlyHqs()){
+  if(finished.has(hq.id))continue;
+  const area=s.commandAreas?.[hq.id];
+  if(area==='saved'||area==='carried'||area==='done'||area==='ready')continue;
   if(opts.filterHq&&!opts.filterHq(hq))continue;
   if(!canHqOrderReceiver(hq,u,opts))continue;
   const pts=Number(s.tracks[hq.id]||0);
@@ -997,13 +1126,10 @@ function eligibleCommanders(u,opts={}){
   pools.push({id:hq.id,label:hq.name,pts:usable,totalPts:pts,spent,cap,hqId:hq.id});
  }
  const gp=Number(s.generalPoints||0);
- if(gp>=cost&&!opts.noGeneral){
+ if(gp>=cost&&!opts.noGeneral&&!finished.has('general')){
   if(opts.hqInitiated||opts.coOnly||opts.platoonOnly){
-   // 4.1.3 Actions marked with footnote 1 MUST still be initiated by an eligible HQ/Staff in comms even during General Initiative!
    const initHq=friendlyHqs().find(hq=>(!opts.filterHq||opts.filterHq(hq))&&canHqOrderReceiver(hq,u,opts)&&(!u||inComms(hq,u,actionKind)));
-   if(initHq){
-    pools.push({id:'general',label:'一般主動點（由 '+initHq.name+' 發起・4.1.3）',pts:gp,totalPts:gp,spent:0,cap:99,hqId:initHq.id});
-   }
+   if(initHq)pools.push({id:'general',label:'一般主動點（由 '+initHq.name+' 發起・4.1.3）',pts:gp,totalPts:gp,spent:0,cap:99,hqId:initHq.id});
   }else{
    pools.push({id:'general',label:'一般主動點（3.3.2d）',pts:gp,totalPts:gp,spent:0,cap:99,hqId:null});
   }
@@ -1015,12 +1141,12 @@ function deductPool(poolId,cost=1){
  s.tracks[poolId]=Math.max(0,Number(s.tracks[poolId]||0)-cost);
  s.hqSpentTurn=s.hqSpentTurn||{};
  s.hqSpentTurn[poolId]=Number(s.hqSpentTurn[poolId]||0)+cost;
- if(s.tracks[poolId]===0&&s.commandAreas)s.commandAreas[poolId]='done';
+ if(s.tracks[poolId]===0&&s.commandAreas&&s.activeCmd!==poolId)s.commandAreas[poolId]='done';
 }
 function runWithCommandCost(u,actionLabel,onPaid,opts={}){
  const cost=Math.max(1,Number(opts.cost||1));
  const pools=eligibleCommanders(u,opts);
- if(!pools.length){tell('目前沒有可對 '+(u?.name||'目標')+' 下達「'+actionLabel+'」的可用命令點或通訊（4.1 / 4.3）。');return;}
+ if(!pools.length){tell(unitBlockReason(u,opts.actionKind||'move')||('目前沒有可對 '+(u?.name||'目標')+' 下達「'+actionLabel+'」的可用命令點或通訊（4.1 / 4.3）。'));return;}
  if(pools.length===1){
   onPaid(pools[0]);
   return;
@@ -1032,15 +1158,33 @@ function runWithCommandCost(u,actionLabel,onPaid,opts={}){
  dialog('chooseCmdPool','選擇消耗的命令點數',body);
 }
 function totalCmdPoints(){
+ if(s.activeCmd==='general')return Math.max(0,Number(s.generalPoints||0));
  const cap=hqSpendCap();
+ if(s.activeCmd){
+  const hq=friendlyHqs().find(x=>x.id===s.activeCmd);
+  if(!hq||(s.finishedHqs||[]).includes(hq.id))return 0;
+  const pts=Math.max(0,Number(s.tracks[hq.id]||0));
+  const spent=Number(s.hqSpentTurn?.[hq.id]||0);
+  return Math.min(pts,Math.max(0,cap-spent));
+ }
+ const finished=new Set(s.finishedHqs||[]);
  return friendlyHqs().reduce((sum,hq)=>{
+  if(finished.has(hq.id)||['saved','carried','done','ready'].includes(s.commandAreas?.[hq.id]))return sum;
   const pts=Math.max(0,Number(s.tracks[hq.id]||0));
   const spent=Number(s.hqSpentTurn?.[hq.id]||0);
   return sum+Math.min(pts,Math.max(0,cap-spent));
  },0)+Math.max(0,Number(s.generalPoints||0));
 }
 function activeCmdPoints(){return totalCmdPoints();}
-function activeCmdName(){return nextDrawTier()?'待完成指揮抽牌':'全體可用命令點';}
+function activeCmdName(){
+ if(s.activeCmd==='general')return '④ 一般主動行動時段';
+ if(s.activeCmd){
+  const hq=friendlyHqs().find(x=>x.id===s.activeCmd);
+  if(hq)return hq.name+' 時段';
+ }
+ const nxt=nextDrawTier();
+ return nxt?'待啟動：'+nxt.stepLabel:'全連時段已完成';
+}
 function spendCmdPoint(cost=1){
  const pools=eligibleCommanders(selectedUnit());
  if(!pools.length)return false;
@@ -1059,6 +1203,13 @@ function isUnitInHqCommandRange(u){
  if(!u||u.side!=='friendly'||u.casualty)return false;
  if(quick())return true;
  if(!isTable())return s.phase==='initiative'||!/不在排部/.test(G.trainingStatus(s,u)||'');
+ if(s.phase==='orders'){
+  if(s.activeCmd==='general')return true;
+  if(s.activeCmd){
+   const actHq=friendlyHqs().find(x=>x.id===s.activeCmd);
+   return Boolean(actHq&&canHqOrderReceiver(actHq,u)&&inComms(actHq,u));
+  }
+ }
  if(isCoHq(u)||isBnHq(u))return true;
  return friendlyHqs().some(hq=>!hq.casualty&&canHqOrderReceiver(hq,u)&&inComms(hq,u));
 }
@@ -1699,6 +1850,17 @@ function buildUnitActionMenu(u,inDialog=false){
    const hasUrgePts=eligibleCommanders(u,{hqInitiated:true,actionKind:urgeKind}).length>0;
    c2Acts+=button('tableUrge','督促重試：'+s.canUrge.label+'（再抽 1 張・1 點・4.2.1b）','tiny highlight',u.id,!hasUrgePts);
   }
+  // 4.2.1a Activate subordinate HQ / Staff directly from unit menu when Bn HQ or CO HQ impulse is active!
+  if(s.activeCmd){
+   const actIssuer=s.units.find(x=>x.id===s.activeCmd);
+   if(actIssuer&&isBnHq(actIssuer)&&isCoHq(u)&&!uNamedFire&&!s.coActivatedByBn&&!(s.activatedHqs||[]).includes(u.id)){
+    const bnUsable=Math.min(Number(s.tracks[actIssuer.id]||0),Math.max(0,hqSpendCap()-Number(s.hqSpentTurn?.[actIssuer.id]||0)));
+    c2Acts+=button('activateSubHq','由營指揮部啟動連指揮部（1 點・4.2.1a）','tiny primary',u.id,bnUsable<1||!inComms(actIssuer,u));
+   }else if(actIssuer&&isCoHq(actIssuer)&&!isNamedFireTeamFace(actIssuer)&&s.coWasActivatedTurn!==false&&hqTier(u)>=2&&!uNamedFire&&!s.hqActivatedByCo?.[u.id]&&!(s.activatedHqs||[]).includes(u.id)){
+    const coUsable=Math.min(Number(s.tracks[actIssuer.id]||0),Math.max(0,hqSpendCap()-Number(s.hqSpentTurn?.[actIssuer.id]||0)));
+    c2Acts+=button('activateSubHq','由連指揮部啟動此下屬（1 點・翻至可用面待後續抽牌・4.2.1a）','tiny primary',u.id,coUsable<1||!inComms(actIssuer,u));
+   }
+  }
   if(!u.embarkedOn&&!u.atActivated&&(isVeh||(!u.pinned&&AT?.isAtCapable(s,u)&&!uNamedFire&&!uLk))){
    c2Acts+=button('tableAtActivate','啟動車輛／反戰車（1 點・4.2.1i / 10.4）','tiny primary',u.id,!hasPts);
   }
@@ -1708,7 +1870,7 @@ function buildUnitActionMenu(u,inDialog=false){
    if(!isRunnerUnit&&!isCoHq(u)&&!isBnHq(u)&&(!uLk||uLk==='assault'||uLk==='fire')&&totalRunnersInPlay()<2&&s.units.some(c=>isCoHq(c)&&!c.casualty)){
     c2Acts+=button('tableCreateRunner','編成傳令兵（減 1 階入連部格・1 點・4.2.1f）','tiny secondary',u.id,!coPts);
    }
-   if(isCoHq(u)&&!uNamedFire&&(s.coRunners||0)>0&&friendlyHqs().some(sub=>hqTier(sub)===2&&!isNamedFireTeamFace(sub))){
+   if(isCoHq(u)&&!uNamedFire&&(s.coRunners||0)>0&&friendlyHqs().some(sub=>hqTier(sub)>=2&&!isNamedFireTeamFace(sub))){
     c2Acts+=button('tableDispatchRunner','派遣傳令兵（庫存 '+s.coRunners+'・1 點・4.2.1g）','tiny secondary',u.id,!coPts);
    }
    if(isRunnerUnit){
@@ -2074,7 +2236,7 @@ function tablePanel(){
  if(mode==='move')hintText='請選擇所選算子的目的地。';
  else if(setup)hintText=next?'下一個標記為「'+objectiveName(next)+'」。請點選地圖上的地形卡放置。':'目標已就位，可按「完成設置」開始第 1 回合。';
  else if(s.phase==='events')hintText=s.turn<2?'第 1 回合依規則 (3.1) 略過友軍上級事件，可直接進入下一階段。':evDetail?'本回合友軍上級事件已檢定完成（3.1）。':'依規則 (3.1) 抽 1 張行動牌檢查友軍上級事件。';
- else if(s.phase==='orders')hintText='依規則 (3.3 / 4.1) 先按層級完成指揮抽牌取得命令點，再點選友軍單位執行指揮管制（4.2.1）、移動與滲透（4.2.2）、重整（4.2.3）或戰鬥行動（4.2.4）。';
+ else if(s.phase==='orders')hintText='依規則 (3.3 / 4.0 / 4.1) 嚴格按「① 連指揮部 ➔ ② 連部幕僚 ➔ ③ 排指揮部 ➔ ④ 一般主動」逐一時段進行：每次僅啟動一位指揮官抽牌，花費或不花費保留其命令點並結束該時段後，才可接著啟動下一位！';
  else if(s.phase==='enemy'){
   const isDef=conf()?.mode==='defense';
   if(isDef){
@@ -2191,15 +2353,103 @@ function tablePanel(){
    h+='<div class="selected-info" style="font-size:.85rem"><b>📍 推進提示（2.5 / 3.7.2）</b>：目前全體友軍位於集結區（第 0 列），請點選友軍移入第 1 列以上帶有 PC 標記的地形牌，即可於戰鬥階段（3.7.2）觸發潛在接敵判定！</div>';
   }
   if(curTier){
-   h+='<div class="buttonrow">'+button('openTierDraw','開啟指揮抽牌視窗（'+curTier.title+'）','primary wide')+'</div>';
-  }else if(hqs.length){
+   const stepPills=[
+    ...(friendlyHqs().some(isBnHq)?[[0,'營部']]:[]),
+    ...(friendlyHqs().some(isCoHq)?[[1,'① 連部']]:[]),
+    ...(friendlyHqs().some(isCoStaff)?[[2,'② 幕僚']]:[]),
+    ...(friendlyHqs().some(u=>hqTier(u)===3)?[[3,'③ 排部']]:[]),
+    [4,'④ 主動']
+   ].map(([t,lbl])=>{
+    const stCls=t<curTier.tier?'background:#d1fae5;color:#065f46;border-color:#6ee7b7':t===curTier.tier?'background:#fef3c7;color:#92400e;border-color:#f59e0b;font-weight:700':'background:#f3f4f6;color:#6b7280;border-color:#d1d5db';
+    return '<span style="padding:2px 7px;border:1px solid;border-radius:999px;font-size:.76rem;'+stCls+'">'+(t<curTier.tier?'✓ ':'')+esc(lbl)+'</span>';
+   }).join('<span style="color:#9ca3af;font-size:.75rem">➔</span>');
+   let startBtns='';
+   if(curTier.tier===4){
+    const singleNote=isSinglePlatoonMission()?'（單排任務自動折半捨去）':'';
+    startBtns=button('drawGeneralInit','抽取一般主動點'+singleNote+'（3.3.2d）','primary wide');
+   }else{
+    startBtns=curTier.hqs.map(u=>{
+     const namedFace=isNamedFireTeamFace(u);
+     const carried=Math.max(0,Number(s.tracks[u.id]||0));
+     const carryTxt=carried>0?'（含上回保留 '+carried+' 點）':'';
+     let actLbl='';
+     if(isBnHq(u))actLbl='啟動「'+u.name+'」時段（領最高 '+(G.totalVis(s)>=2?4:6)+' 點・3.3.1a）';
+     else if(isCoHq(u)){
+      const bnOnMap=friendlyHqs().find(isBnHq);
+      const isAct=!namedFace&&!s.coCommsLost&&(!bnOnMap||s.coActivatedByBn||inComms(bnOnMap,u));
+      actLbl='啟動「'+u.name+'」時段（抽'+(isAct?'鋼盔牌・3.3.1b':'星形主動牌・3.3.2a')+'）'+carryTxt;
+     }else if(isSubordinateActivatedForStep(u)){
+      actLbl='啟動「'+u.name+'」時段（已由連部啟動・抽鋼盔牌 3.3.1c）'+carryTxt;
+     }else if(isCoStaff(u)){
+      actLbl='啟動「'+u.name+'」主動時段（領固定 1 點・3.3.2c）'+carryTxt;
+     }else{
+      actLbl='啟動「'+u.name+'」主動時段（抽星形牌・3.3.2b）'+carryTxt;
+     }
+     return button('drawHqCmd',actLbl,'primary wide',u.id);
+    }).join('');
+   }
+   h+='<div class="sidebox" style="margin:6px 0;padding:10px;background:#fffdf5;border:1.5px solid #d97706;border-radius:6px">'+
+    '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:6px">'+stepPills+'</div>'+
+    '<div style="font-size:.86rem;margin-bottom:6px"><b>目前輪到：'+esc(curTier.title)+'</b><br><small style="color:#555">依規則 (4.0 / 4.1)，請選擇下方一位指揮官啟動其時段；該時段結束後，才可啟動下一位指揮官。</small></div>'+
+    '<div class="buttonrow" style="flex-direction:column;gap:5px">'+startBtns+'</div></div>';
+  }else if(s.activeCmd){
    const cap=hqSpendCap();
-   h+='<div class="sidebox" style="margin:6px 0;padding:8px 10px;background:#eef1e3;border:1px solid var(--line);border-radius:4px">'+
-    hqs.map(u=>{
+   const nextHint=nextImpulseTransitionHint();
+   if(s.activeCmd==='general'){
+    const gp=Math.max(0,Number(s.generalPoints||0));
+    h+='<div class="sidebox" style="margin:6px 0;padding:10px;background:#ecfdf5;border:1.5px solid #059669;border-radius:6px">'+
+     '<div style="font-size:.9rem;color:#065f46;margin-bottom:4px"><b>⚡ 目前行動時段：④ 一般主動行動（3.3.2d）</b></div>'+
+     '<div style="font-size:.84rem;margin-bottom:8px">可用命令點：<b>'+gp+' 點</b>（可命令場上任意友軍，結束時不保留點數）</div>'+
+     button('finishHqImpulse','結束一般主動時段（'+nextHint+'）','primary wide','general')+
+     '</div>';
+   }else{
+    const actHq=friendlyHqs().find(x=>x.id===s.activeCmd);
+    if(actHq){
+     const pts=Math.max(0,Number(s.tracks[actHq.id]||0));
+     const spent=Number(s.hqSpentTurn?.[actHq.id]||0);
+     const usable=Math.min(pts,Math.max(0,cap-spent));
+     const saveAfter=isBnHq(actHq)?0:Math.min(pts,hqSaveCap(actHq));
+     let subActBox='';
+     if(isBnHq(actHq)){
+      const co=friendlyHqs().find(u=>isCoHq(u)&&!isNamedFireTeamFace(u)&&!s.coActivatedByBn&&!(s.activatedHqs||[]).includes(u.id));
+      if(co){
+       const okComms=inComms(actHq,co);
+       subActBox='<div style="margin:6px 0;padding:6px 8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;font-size:.82rem"><b>營部啟動下屬（4.2.1a）</b>：'+
+        (okComms?button('activateSubHq','花 1 點啟動「'+co.name+'」','tiny secondary',co.id,usable<1):'<small style="color:#b45309">與連指揮部失聯，無法啟動</small>')+'</div>';
+      }
+     }else if(isCoHq(actHq)&&!isNamedFireTeamFace(actHq)&&s.coWasActivatedTurn!==false){
+      const subs=sortCommandersForTier(friendlyHqs().filter(u=>hqTier(u)>=2&&!(s.activatedHqs||[]).includes(u.id)));
+      if(subs.length){
+       const canAny=usable>=1&&subs.some(sub=>!isNamedFireTeamFace(sub)&&!s.hqActivatedByCo?.[sub.id]&&inComms(actHq,sub));
+       subActBox='<div style="margin:6px 0;padding:7px 8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;font-size:.82rem">'+
+        '<div style="margin-bottom:4px"><b>📡 連部啟動下屬幕僚／排部（4.2.1a，各耗 1 點）</b><br><small style="color:#555">啟動僅將下屬標記翻至可用面；須等「結束連指揮部時段」後，才會依序輪到幕僚 ➔ 排部抽牌行動！</small></div>'+
+        (canAny?'<div class="buttonrow" style="margin-bottom:4px">'+button('activateAllSubHqs','一鍵啟動所有通訊內幕僚與排部','tiny secondary')+'</div>':'')+
+        subs.map(sub=>{
+         const nf=isNamedFireTeamFace(sub),already=Boolean(s.hqActivatedByCo?.[sub.id]),okC=!nf&&inComms(actHq,sub);
+         const tagTxt=already?'<span style="color:#059669;font-weight:700">✓ 已啟動（待輪到抽鋼盔牌）</span>':nf?'<small style="color:#b45309">火力組面不可啟動</small>':!okC?'<small style="color:#b45309">失聯（無法啟動）</small>':button('activateSubHq','花 1 點啟動','tiny secondary',sub.id,usable<1);
+         return '<div class="detailrow" style="padding:2px 0"><label>'+(isCoStaff(sub)?'[幕僚] ':'[排部] ')+esc(sub.name)+'</label><span>'+tagTxt+'</span></div>';
+        }).join('')+'</div>';
+      }
+     }
+     h+='<div class="sidebox" style="margin:6px 0;padding:10px;background:#ecfdf5;border:1.5px solid #059669;border-radius:6px">'+
+      '<div style="font-size:.9rem;color:#065f46;margin-bottom:3px"><b>🎖 目前行動時段：'+esc(actHq.name)+'</b>'+(isNamedFireTeamFace(actHq)?' <small>[火力組面僅能命令自身・4.1.4]</small>':'')+'</div>'+
+      '<div style="font-size:.83rem;color:#1f2937;margin-bottom:6px">本時段尚可花費 <b>'+usable+' 點</b>　｜　持有 '+pts+' 點・已花 '+spent+'/'+cap+' 點'+(isBnHq(actHq)?'（營部不保留）':'・保留上限 '+hqSaveCap(actHq))+'</div>'+
+      subActBox+
+      button('finishHqImpulse','結束「'+actHq.name+'」時段（'+(saveAfter>0?'不花費／保留 '+saveAfter+' 點':'0 點完成')+' ➔ '+nextHint+'）','primary wide',actHq.id)+
+      '</div>';
+    }
+   }
+  }
+  if(hqs.length){
+   const cap=hqSpendCap();
+   const drawnSet=new Set(s.activatedHqs||[]),finSet=new Set(s.finishedHqs||[]);
+   h+='<div class="sidebox" style="margin:6px 0;padding:8px 10px;background:#eef1e3;border:1px solid var(--line);border-radius:4px"><small><b>全連指揮鏈狀態一覽（4.0）：</b></small>'+
+    sortCommandersForTier(hqs).sort((a,b)=>hqTier(a)-hqTier(b)).map(u=>{
      const pts=Number(s.tracks[u.id]||0),spent=Number(s.hqSpentTurn?.[u.id]||0);
-     return '<div class="detailrow"><label>'+esc(u.name)+(isNamedFireTeamFace(u)?' <small>[火力組面僅命令自身・4.1.4]</small>':'')+' <small>（已用 '+spent+'/'+cap+'・留存上限 '+hqSaveCap(u)+'）</small></label><b class="mono">'+pts+' 點</b></div>';
+     const stTxt=s.activeCmd===u.id?'🟢 進行中（'+pts+' 點・已用 '+spent+'/'+cap+'）':finSet.has(u.id)?'✓ 已完成（保留 '+pts+' 點）':isSubordinateActivatedForStep(u)&&!drawnSet.has(u.id)?'⏳ 已由連部啟動（待輪到'+(pts>0?'・保留 '+pts+' 點':'')+'）':!drawnSet.has(u.id)?'⏸ 待輪到'+(pts>0?'（保留 '+pts+' 點）':''):pts+' 點';
+     return '<div class="detailrow"><label>'+esc(u.name)+'</label><b class="mono" style="font-size:.8rem">'+stTxt+'</b></div>';
     }).join('')+
-    '<div class="detailrow"><label>一般主動點（3.3.2d）</label><b class="mono">'+Number(s.generalPoints||0)+' 點</b></div></div>';
+    '<div class="detailrow"><label>④ 一般主動點（3.3.2d）</label><b class="mono" style="font-size:.8rem">'+(s.activeCmd==='general'?'🟢 進行中（'+Number(s.generalPoints||0)+' 點）':finSet.has('general')?'✓ 已完成':'⏸ 待輪到')+'</b></div></div>';
   }
  }
  if(s.phase==='combat'){
@@ -2862,7 +3112,11 @@ function selectCell(v){
   }
   if(s.phase!=='orders'&&s.phase!=='setup'){tell('僅能在友軍命令階段（3.3）或車輛階段（3.6）移動單位。');mode='';render();return;}
   if(s.phase==='orders'&&u.side==='friendly'){
-   if(nextDrawTier()){tell('請先完成所有層級的指揮抽牌，再啟動單位行動（3.3）。');openTierDrawModal();return;}
+   if(!s.activeCmd&&nextDrawTier()){
+    const nxt=nextDrawTier();
+    tell('依規則 (4.0 / 4.1)，請先於右側面板啟動目前指揮時段（'+nxt.stepLabel+'）取得命令點，再下令移動單位！');
+    mode='';render();return;
+   }
    if(u.exposed){tell('已暴露的單位不可執行鄰牌移動（4.2.2a）。');mode='';render();return;}
    if(!G.near(u,c)){tell('依規則 (4.2.2a) 每次移動僅能移往相鄰的地形卡。');return;}
    if(!campaigns.canMove(s,u,c)){tell(conf()?.mode==='defense'?'依防禦任務規則（2.4.1B），友軍不得跨越主抵抗線（MLR），僅能往返戰鬥前哨（COP）或由突擊組向前偵察至主抵抗線前方 1 列。':'此任務的地圖移動限制不允許這個目的地。');return;}
@@ -2995,6 +3249,9 @@ function step(){
  if(isTable()&&!quick()&&s.phase==='combat'&&s.map.some(c=>c.pending||c.pc&&G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty))){tell('請先完成地圖上待處理的接敵檢查與配置。');return;}
  const old=s.phase,previousTurn=s.turn;
  edit(()=>{
+  if(isTable()&&!quick()&&s.phase==='orders'&&s.activeCmd){
+   finishCurrentImpulseInEdit();
+  }
   if(isTable()&&!quick()&&s.phase==='combat'){
    const remCombat=getPendingCombatCells();
    if(remCombat.length)resolveCombatCellsInEdit(remCombat);
@@ -3003,9 +3260,6 @@ function step(){
   if(ok&&isTable()&&!quick()&&s.turn!==previousTurn)window.FOF_COMMAND_DISPLAY.newRound(s);
   return ok;
  });
- if(isTable()&&!quick()&&s.phase==='orders'&&old!=='orders'&&nextDrawTier()){
-  openTierDrawModal();
- }
  afterAdvance(old);render();if(s.outcome)result();else if(selected)scrollBoard();
 }
 function afterAdvance(old){
@@ -4292,19 +4546,37 @@ document.addEventListener('click',ev=>{
   break;
  }
  case 'selectCmd':s.activeCmd=v;persist();render();break;
+ case 'finishHqImpulse':{
+  if(s.phase!=='orders'||!s.activeCmd)break;
+  edit(()=>{
+   const msg=finishCurrentImpulseInEdit();
+   if(msg){lastNotice=msg;G.note(s,msg);}
+  });
+  mode='';close();render();
+  break;
+ }
  case 'drawGeneralInit':{
   if(s.phase!=='orders')return tell('僅能在友軍指揮階段（3.3.2d）抽取一般主動點。');
   if((s.activatedHqs||[]).includes('general'))return tell('本回合已抽取過一般主動點。');
   edit(()=>{
+   let prevMsg='';
+   if(s.activeCmd&&s.activeCmd!=='general')prevMsg=finishCurrentImpulseInEdit()+' ';
    const card=G.draw(s,1,'一般主動點（3.3.2d）')[0];
    const raw=Number(card?.initiative||0);
    const single=isSinglePlatoonMission();
    s.generalPoints=single?Math.floor(raw/2):raw;
    s.activatedHqs=[...(s.activatedHqs||[]),'general'];
-   s.activeCmd='general';
-   G.note(s,'依規則 (3.3.2d) 抽取一般主動點：牌面主動值 '+raw+(single?'，單一排任務減半捨去為 '+s.generalPoints+' 點':' 點')+'（本回合未用完不保留）。所有指揮層級已完成，現在可自由點選單位行動！');
+   if(s.generalPoints>0){
+    s.activeCmd='general';
+    lastNotice=prevMsg+'依規則 (3.3.2d) 進入「④ 一般主動行動時段」：牌面星形主動值 '+raw+(single?'，單一排任務折半捨去為 '+s.generalPoints+' 點':' 點')+'（可命令場上任意友軍，未用完不保留）！';
+   }else{
+    s.finishedHqs=[...(s.finishedHqs||[]),'general'];
+    s.activeCmd=null;
+    lastNotice=prevMsg+'依規則 (3.3.2d) 抽取一般主動點：牌面星形主動值 '+raw+(single?'（折半捨去為 0 點）':'（0 點）')+'，本回合全部指揮時段已完成，可按「完成此階段」！';
+   }
+   G.note(s,lastNotice);
   });
-  close();
+  close();render();
   break;
  }
  case 'tableCover':{
@@ -5067,72 +5339,105 @@ document.addEventListener('click',ev=>{
  }
  case 'activateSubHq':case 'activateAllSubHqs':{
   if(s.phase!=='orders')break;
+  const bnAct=s.activeCmd?friendlyHqs().find(u=>u.id===s.activeCmd&&isBnHq(u)):null;
+  if(bnAct&&a==='activateSubHq'){
+   const targetCo=s.units.find(x=>x.id===v);
+   const cap=hqSpendCap();
+   const usable=Math.min(Number(s.tracks[bnAct.id]||0),Math.max(0,cap-Number(s.hqSpentTurn?.[bnAct.id]||0)));
+   if(!targetCo||!isCoHq(targetCo)||isNamedFireTeamFace(targetCo)||usable<1||!inComms(bnAct,targetCo))break;
+   edit(()=>{
+    deductPool(bnAct.id,1);
+    s.coActivatedByBn=true;
+    (s.commandAreas??={})[targetCo.id]='available';
+    lastNotice=bnAct.name+' 消耗 1 點命令，依 (3.3.1a / 4.2.1a) 啟動「'+targetCo.name+'」（命令標記翻至可用面，待營部時段結束後抽鋼盔啟動牌）！';
+    G.note(s,lastNotice);
+   });
+   render();
+   break;
+  }
   const coHq=friendlyHqs().find(u=>isCoHq(u)&&!isNamedFireTeamFace(u));
-  if(!coHq)break;
+  if(!coHq||(s.finishedHqs||[]).includes(coHq.id)||s.coWasActivatedTurn===false)break;
   const cap=hqSpendCap();
-  const targets=a==='activateSubHq'?[s.units.find(x=>x.id===v)].filter(Boolean):friendlyHqs().filter(u=>hqTier(u)===2&&!isNamedFireTeamFace(u)&&!(s.activatedHqs||[]).includes(u.id));
+  const targets=a==='activateSubHq'?[s.units.find(x=>x.id===v)].filter(Boolean):sortCommandersForTier(friendlyHqs().filter(u=>hqTier(u)>=2&&!isNamedFireTeamFace(u)&&!(s.activatedHqs||[]).includes(u.id)));
   edit(()=>{
    s.hqActivatedByCo=s.hqActivatedByCo||{};
+   s.commandAreas=s.commandAreas||{};
    const names=[];
    for(const sub of targets){
     const usable=Math.min(Number(s.tracks[coHq.id]||0),Math.max(0,cap-Number(s.hqSpentTurn?.[coHq.id]||0)));
     if(usable<1||isNamedFireTeamFace(sub)||s.hqActivatedByCo[sub.id]||!inComms(coHq,sub))continue;
     deductPool(coHq.id,1);
     s.hqActivatedByCo[sub.id]=true;
+    if((Number(s.tracks[sub.id]||0))===0)s.commandAreas[sub.id]='available';
     names.push(sub.name);
    }
-   if(names.length)G.note(s,coHq.name+' 消耗 '+names.length+' 點命令，依 (3.3.1 / 4.2.1a) 啟動下屬：'+names.join('、')+'（將於 3.3.1c 抽取鋼盔啟動命令點）！');
+   if(names.length){
+    lastNotice=coHq.name+' 消耗 '+names.length+' 點命令，依 (3.3.1b / 4.2.1a) 啟動下屬：'+names.join('、')+'（標記翻至可用面，將於連部時段結束後依「幕僚 ➔ 排部」順序抽鋼盔啟動牌）！';
+    G.note(s,lastNotice);
+   }
   });
-  openTierDrawModal();
+  render();
   break;
  }
  case 'drawHqCmd':{
   if(s.phase!=='orders')return tell('僅能在友軍指揮階段（3.3）啟動指揮部。');
   if((s.activatedHqs||[]).includes(v))return tell('該指揮部本回合已執行過時段。');
   const hqUnit=s.units.find(u=>u.id===v);
+  if(!hqUnit)return;
   const nm=hqUnit?.name||v;
   const mods=cmdDrawMods(hqUnit);
   const modStr=mods.tags.length?'（4.1.2 修正：'+mods.tags.join('、')+'）':'';
   const namedFace=isNamedFireTeamFace(hqUnit); // 4.1.4 Named Fire Team HQ/Staff CANNOT be activated -> Initiative only!
   edit(()=>{
+   let prevMsg='';
+   if(s.activeCmd&&s.activeCmd!==v)prevMsg=finishCurrentImpulseInEdit()+' ';
    let pts=0,logMsg='';
    const bnOnMap=friendlyHqs().find(isBnHq);
    if(isBnHq(hqUnit)){
     // 3.3.1a Battalion HQ on map receives max points (6 in Daylight, 4 in Limited Vis), never saves
     pts=G.totalVis(s)>=2?4:6;
-    logMsg=nm+' 依規則 (3.3.1a) 在場取得最高命令點數 '+pts+' 點（營指揮部不保留命令點）。';
+    logMsg=nm+' 依規則 (3.3.1a) 開始營指揮部時段，取得最高命令點數 '+pts+' 點（營指揮部不保留命令點）。';
    }else if(isCoHq(hqUnit)){
-    // 3.3.1b vs 3.3.2a: Activated if on Command face, !coCommsLost, and (Bn HQ off-map or Bn HQ in comms); else Initiative
-    const isAct=!namedFace&&!s.coCommsLost&&(!bnOnMap||inComms(bnOnMap,hqUnit));
+    // 3.3.1b vs 3.3.2a: Activated if on Command face, !coCommsLost, and (Bn HQ off-map or activated/in comms); else Initiative
+    const isAct=!namedFace&&!s.coCommsLost&&(!bnOnMap||s.coActivatedByBn||inComms(bnOnMap,hqUnit));
+    s.coWasActivatedTurn=isAct;
     const card=G.draw(s,1,nm+(isAct?' 啟動命令（3.3.1b）':' 主動命令（3.3.2a）'))[0];
     const rawPts=Number(isAct?card?.command:card?.initiative)||0;
     pts=Math.max(isAct?1:0,rawPts+mods.total);
-    logMsg=nm+' 依規則 ('+(isAct?'3.3.1b 營部啟動，鋼盔 ':'3.3.2a 連部主動，星形 ')+rawPts+'）'+modStr+'獲得 '+pts+' 點命令。';
-   }else if(!namedFace&&(s.hqActivatedByCo?.[v]||(!s.units.some(isCoHq)&&!isCoStaff(hqUnit)&&!s.coCommsLost))){
+    logMsg='開始「'+nm+'」行動時段：依 ('+(isAct?'3.3.1b 營部啟動，鋼盔 ':'3.3.2a 連部主動，星形 ')+rawPts+'）'+modStr+'獲得 '+pts+' 點命令。';
+   }else if(isSubordinateActivatedForStep(hqUnit)){
     // 3.3.1c Subordinate Platoon HQ or Staff activated by CO HQ / Runner / off-map CO HQ: Helmet, min 1
     const card=G.draw(s,1,nm+' 受啟動命令（3.3.1c）')[0];
     const rawPts=Number(card?.command||0);
     pts=Math.max(1,rawPts+mods.total);
-    logMsg=nm+' 依規則 (3.3.1c) 已由連部啟動，抽鋼盔數字 '+rawPts+modStr+'，獲得 '+pts+' 點命令。';
+    logMsg='開始「'+nm+'」行動時段：依 (3.3.1c 已由連部啟動) 抽鋼盔數字 '+rawPts+modStr+'，獲得 '+pts+' 點命令。';
    }else if(isCoStaff(hqUnit)){
     // 3.3.2c Unactivated Company Staff receives fixed 1 Command Point without drawing a card & NO 4.1.2 modifiers!
     pts=1;
-    logMsg=nm+' 未在 3.3.1 被啟動，依規則 (3.3.2c / 4.1.2 連部幕僚主動時段) 不抽牌且不套用修正，直接獲得固定 1 點命令。';
+    logMsg='開始「'+nm+'」主動時段：未在 3.3.1 被連部啟動，依 (3.3.2c / 4.1.2) 不抽牌且不套用修正，獲得固定 1 點命令。';
    }else{
     // 3.3.2b Unactivated Platoon HQ draws Initiative (Star), min 0
     const card=G.draw(s,1,nm+' 排部主動命令（3.3.2b）')[0];
     const rawPts=Number(card?.initiative||0);
     pts=Math.max(0,rawPts+mods.total);
-    logMsg=nm+' 未在 3.3.1 被啟動，依規則 (3.3.2b 排部主動時段) 抽星形主動值 '+rawPts+modStr+'，獲得 '+pts+' 點命令。';
+    logMsg='開始「'+nm+'」主動時段：未在 3.3.1 被連部啟動，依 (3.3.2b) 抽星形主動值 '+rawPts+modStr+'，獲得 '+pts+' 點命令。';
    }
    s.tracks[v]=Math.max(0,Number(s.tracks[v]||0)+pts);
    s.commandAreas=s.commandAreas||{};
-   s.commandAreas[v]=s.tracks[v]>0?'available':'done';
    s.activatedHqs=[...(s.activatedHqs||[]),v];
-   s.activeCmd=v;
-   G.note(s,logMsg+'（目前共 '+s.tracks[v]+' 點）');
+   if(s.tracks[v]>0){
+    s.commandAreas[v]='available';
+    s.activeCmd=v;
+    lastNotice=prevMsg+logMsg+'（目前本時段共 '+s.tracks[v]+' 點可用；完成或不花費後請按「結束此時段」進入下一位指揮官！）';
+   }else{
+    s.commandAreas[v]='done';
+    s.finishedHqs=[...(s.finishedHqs||[]),v];
+    s.activeCmd=null;
+    lastNotice=prevMsg+logMsg+'（合計 0 點可用，自動完成「'+nm+'」時段，請選擇下一位指揮官！）';
+   }
+   G.note(s,lastNotice);
   });
-  if(nextDrawTier())openTierDrawModal();else close();
+  close();render();
   break;
  }
  case 'chooseUrbanEntry':{
@@ -5773,7 +6078,7 @@ document.addEventListener('click',ev=>{
  case 'tableDispatchRunner':{
   const co=s.units.find(x=>x.id===v);
   if(!co||!isCoHq(co)||(s.coRunners||0)<1||s.phase!=='orders')break;
-  const subs=friendlyHqs().filter(sub=>hqTier(sub)===2&&!isNamedFireTeamFace(sub));
+  const subs=friendlyHqs().filter(sub=>hqTier(sub)>=2&&!isNamedFireTeamFace(sub));
   if(!subs.length)return tell('目前場上沒有可派遣傳令兵前往的排指揮部或連部幕僚（4.2.1g）。');
   const body='<p class="hint">依規則 (4.2.1g / 4.3.2)，選擇要將連指揮部裝備格內的傳令兵派往哪個排指揮部或幕僚所在牌（放置後標記暴露；若撐過戰鬥階段未被命中或壓制，下回合自動啟動該下屬並返回連部格）：</p>'+
    subs.map(sub=>button('chooseDispatchRunner','派往 '+sub.name+'（'+G.nameAt(sub)+'）','primary wide',co.id+'|'+sub.id)).join('')+
