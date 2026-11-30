@@ -238,7 +238,8 @@ function currentPhaseLabel(){
   return step.phase?turnText+'・'+step.phase:turnText;
  }
  const phaseText=s.outcome?'已結算':(G.phaseNames[s.phase]||'巡邏結算');
- return 'R'+pad(s.turn)+'・'+phaseText;
+ const actText=isTable()&&!quick()?'・'+actLabels[s.activity||0]:'';
+ return 'R'+pad(s.turn)+'・'+phaseText+actText;
 }
 function renderBoard(){
  tabletop.dismiss();
@@ -685,7 +686,11 @@ function tablePanel(){
   h+=evDetail?'<div class="selected-info">'+esc(evDetail)+'</div>':button('hqEvent','檢查'+(s.phase==='events'?'友軍':'敵軍')+'上級事件（§'+(s.phase==='events'?'3.1':'3.4.1')+'）','primary wide');
  }
  if(s.phase==='enemy'&&enemies.length&&!s.outcome&&!s.enemyActedTurn?.[s.turn]){
-  h+=button('autoEnemyAct','自動執行敵軍活動檢查（'+enemies.length+' 枚・§8.6.2）','primary wide');
+  h+=button('autoEnemyAct','自動執行敵軍活動檢查（'+enemies.length+' 枚・8.6.2）','primary wide');
+ }
+ if(s.phase==='retreat'&&!s.outcome&&!s.retreatDoneTurn?.[s.turn]){
+  const hasRetWork=s.units.some(u=>(!u.casualty&&(/paralyzed|litter|癱瘓|擔架/.test((u.art||'')+(u.name||''))||u.latType))||(u.side==='enemy'&&u.casualty&&u.awaitCapture));
+  if(hasRetWork)h+=button('autoRetreatPhase','自動執行雙方俘虜與撤退（3.5 / 8.15）','primary wide');
  }
  if(s.phase==='orders'&&!s.outcome){
   const curTier=nextDrawTier();
@@ -1136,6 +1141,7 @@ function selectCell(v){
      u.x=p.x;u.y=p.y;
      if(s.phase!=='setup'&&u.side!=='marker'&&(fromCoord!==toCoord))u.exposed=true;
      const mineNote=checkMineEntry(u,c);
+     G.updateActivityLevel?.(s);
      G.note(s,moveMsg+mineNote);
     });
     focus=c;mode='';selected=null;render();
@@ -1355,12 +1361,26 @@ document.addEventListener('click',ev=>{
    s.enemyActedTurn=s.enemyActedTurn||{};
    s.enemyActedTurn[s.turn]=true;
    const notes=[];
+   // 8.6.4 Cease fire on empty cards at start of Enemy Activity Check (except Defense missions)
+   if(conf()?.mode!=='defense'){
+    for(const mc of s.map){
+     if(!G.unitsAt(s,mc).some(u=>!u.casualty&&u.side!=='marker')){
+      mc.marks=mc.marks.filter(mk=>!/^VOF\s+[SAH]\b/i.test(mk));
+     }
+    }
+   }
    const isLeader=u=>/領隊|leader/i.test((u.name||'')+(u.art||''));
    const isSniper=u=>/狙擊|sniper/i.test((u.name||'')+(u.art||''));
    const isFO=u=>/觀測|observer|fo\b/i.test((u.name||'')+(u.art||''));
    const isATGun=u=>/反戰車砲|75mm|高射砲|at-gun/i.test((u.name||'')+(u.art||''));
    const isMortar=u=>/迫擊砲|mortar|mtr/i.test((u.name||'')+(u.art||''));
    const isWave=u=>/人海|wave/i.test((u.name||'')+(u.art||''));
+   const syncSpotted=cell=>{
+    if(!cell||!cell.marks.includes('未發現'))return;
+    // 8.5 If an already-spotted enemy enters a card with Unspotted enemies, all become Spotted
+    const es=G.unitsAt(s,cell).filter(u=>u.side==='enemy'&&!u.casualty);
+    if(es.length>1)cell.marks=cell.marks.filter(m=>m!=='未發現');
+   };
    const enemyRetreat=(e,fromCell)=>{
     if(isATGun(e))return e.name+' 為固定反戰車砲，不可移動（8.12）';
     const nextY=e.y+1;
@@ -1372,7 +1392,9 @@ document.addEventListener('click',ev=>{
     cands.sort((a,b)=>(Number(G.terrain(b.t)?.cover||0))-(Number(G.terrain(a.t)?.cover||0)));
     const dest=cands[0];
     if(!dest)return e.name+' 無可後退地形牌，留守原地（8.6.3）';
+    const wasSpotted=fromCell&&!fromCell.marks.includes('未發現');
     e.x=dest.x;e.y=dest.y;e.exposed=true;
+    if(wasSpotted)syncSpotted(dest);
     return e.name+' 依 (8.6.3) 後退至 '+G.nameAt(dest)+' 並標記暴露（8.6.1C）';
    };
    // 8.6.2 Order: Pinned/LAT first -> Normal units -> Leaders
@@ -1466,16 +1488,82 @@ document.addEventListener('click',ev=>{
     if(hasFriend){
      notes.push(e.name+' 與友軍同牌交戰中，維持射擊（8.6.1A / 8.6.2）');
     }else{
+     const nearFriend=s.units.some(u=>u.side==='friendly'&&!u.casualty&&Math.abs(u.x-e.x)<=2&&Math.abs(u.y-e.y)<=2);
+     const underFire=c&&c.marks.some(m=>/友軍榴彈|來襲|間接迫砲|集中火力/.test(m));
      const card=G.draw(s,1,'敵軍活動檢查 '+e.name+'（8.6.2）')[0];
      const r=card?.rand?.[10]||5;
-     if(r<=2&&!isATGun(e)){
+     // 8.6.2 Out of LOS and not under fire: may revert back to original PC marker
+     if(!nearFriend&&!underFire&&r<=3&&!otherEnemies.length){
+      const pcLetter=e.originPC||'B';
+      e.casualty=true;
+      if(c&&!c.pc)G.setPC(s,c,pcLetter,false);
+      notes.push(e.name+' 未受火力且視線內無友軍，依 (8.6.2) 隱匿移除並於 '+G.nameAt(c)+(c?.pc?' 換回 PC '+c.pc:'（原牌已有 PC）'));
+     }else if(r<=2&&!isATGun(e)){
       notes.push(enemyRetreat(e,c));
      }else{
       notes.push(e.name+' 依 (8.6.2 / 8.6.4) 維持射擊警戒');
      }
     }
    }
-   G.note(s,'依規則 (3.4.2 / 8.6–8.14) 完成敵軍活動檢查：'+notes.join('；')+'。');
+   G.updateActivityLevel?.(s);
+   G.note(s,'依規則 (3.4.2 / 8.6–8.14) 完成敵軍活動檢查：'+notes.join('；')+'（目前活動等級：'+actLabels[s.activity||0]+'）。');
+  });
+  break;
+ }
+ case 'autoRetreatPhase':{
+  if(s.phase!=='retreat')break;
+  edit(()=>{
+   s.retreatDoneTurn=s.retreatDoneTurn||{};
+   s.retreatDoneTurn[s.turn]=true;
+   const notes=[];
+   const noPOW=conf()?.takePrisoners===false||window.FOF_BOOKS?.[conf()?.book]?.takePrisoners===false;
+   // 8.15.1 Capture uncontested enemy casualties (no guard step needed)
+   for(const ec of s.units.filter(u=>u.side==='enemy'&&u.casualty&&u.awaitCapture)){
+    const cell=G.at(s,ec);
+    if(!cell){ec.awaitCapture=false;continue;}
+    const fHere=G.unitsAt(s,cell).some(u=>u.side==='friendly'&&!u.casualty);
+    const eHere=G.unitsAt(s,cell).some(u=>u.side==='enemy'&&!u.casualty);
+    const isDef=conf()?.mode==='defense';
+    const mlr=s.mlr||2;
+    const canCap=isDef?(cell.y<=mlr?(!eHere):fHere):(fHere||(!eHere&&!cell.pc));
+    if(canCap){
+     ec.awaitCapture=false;
+     s.capturedEnemySteps=(s.capturedEnemySteps||0)+1;
+     notes.push('依 (8.15.1) 俘獲 '+G.nameAt(cell)+' 敵軍傷亡人員（移入俘虜格，無須看守兵力）');
+    }
+   }
+   // 8.15 Capture isolated Paralyzed / Litter teams
+   for(const u of s.units.filter(x=>!x.casualty&&(x.latType||/paralyzed|litter|癱瘓|擔架/i.test((x.art||'')+(x.name||''))))){
+    const cell=G.at(s,u);if(!cell)continue;
+    const allies=G.unitsAt(s,cell).filter(x=>x.side===u.side&&!x.casualty&&x.id!==u.id&&!x.latType);
+    const captors=G.unitsAt(s,cell).filter(x=>x.side!==u.side&&x.side!=='marker'&&!x.casualty&&!x.pinned&&!FOF_COUNTERS.isVehicle(s,x));
+    if(!allies.length&&captors.length){
+     u.casualty=true;
+     if(noPOW){
+      notes.push(u.name+' 於 '+G.nameAt(cell)+' 孤立遭俘，依戰役不收俘虜規則（8.15）轉為傷亡');
+     }else{
+      const guard=captors[0];
+      guard.steps=Math.max(0,(guard.steps||1)-1);
+      if(guard.steps===0)guard.casualty=true;
+      if(guard.side==='friendly')s.escortSteps=(s.escortSteps||0)+1;
+      if(u.side==='enemy')s.capturedEnemySteps=(s.capturedEnemySteps||0)+(u.steps||1);
+      notes.push(u.name+' 於 '+G.nameAt(cell)+' 孤立被俘（8.15），由 '+guard.name+' 派出 1 階看守押送離場');
+     }
+     continue;
+    }
+    // 3.5.2 Unpinned Paralyzed / Litter team under VOF retreats 1 card and marks Exposed
+    const underVof=cell.marks.some(m=>/VOF|來襲/.test(m))||captors.length>0;
+    if(!u.pinned&&underVof){
+     const ny=u.side==='friendly'?Math.max(0,u.y-1):Math.min(s.rows,u.y+1);
+     const dest=G.at(s,{x:u.x,y:ny});
+     if(dest&&!G.same(u,dest)){
+      u.x=dest.x;u.y=dest.y;u.exposed=true;
+      notes.push(u.name+' 受火力影響，依 (3.5.2) 後撤 1 格至 '+G.nameAt(dest)+' 並標記暴露');
+     }
+    }
+   }
+   G.updateActivityLevel?.(s);
+   G.note(s,'依規則 (3.5 / 8.15) 完成雙方俘虜與撤退階段：'+(notes.join('；')||'目前無符合俘虜或強制後撤條件之單位')+'。');
   });
   break;
  }
@@ -1574,20 +1662,31 @@ document.addEventListener('click',ev=>{
     const grade=target.experience==='veteran'?'veteran':target.experience==='green'?'green':'line';
     const raw=(hitCard?.hitEffect?.[grade]||hitCard?.hit?.[grade]||'C').toUpperCase();
     const isWave=/人海|wave/i.test((target.name||'')+(target.art||''));
+    const isFanatic=target.side==='enemy'&&!!(conf()?.enemy?.fanatic||/狂熱|fanatic/i.test((target.name||'')+(conf()?.enemy?.tactics||'')));
     const letters=raw.split('').slice(0,Math.max(1,target.steps||1));
-    let lost=0;
+    let lost=0,lastLat='';
     const effs=[];
     for(const ch of letters){
-     const eff=isWave?'C':ch;
+     // 8.14 Human Wave: all hits -> C; 8.13 Fanatic: L -> F, P -> C
+     const eff=isWave?'C':isFanatic?(ch==='L'?'F':ch==='P'?'C':ch):ch;
      if(eff==='C'){lost++;effs.push('C 傷亡');}
-     else if(eff==='P'){lost++;effs.push('P 癱瘓組');}
-     else if(eff==='L'){lost++;effs.push('L 擔架組');}
+     else if(eff==='P'){lost++;lastLat='paralyzed';effs.push('P 癱瘓組');}
+     else if(eff==='L'){lost++;lastLat='litter';effs.push('L 擔架組');}
      else if(eff==='F'){effs.push('F 火力組');}
      else if(eff==='A'){effs.push('A 突擊組');}
     }
     target.steps=Math.max(0,(target.steps||1)-lost);
     if(!isWave)target.pinned=true; // 6.4.2C Hit always pins surviving unit (except 8.14 Human Wave)
-    if(target.steps<=0){target.casualty=true;return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，退場）';}
+    if(target.steps<=0){
+     if(lastLat){
+      target.steps=1;target.latType=lastLat;
+      target.name=target.name.replace(/（(?:癱瘓組|擔架組)）$/,'')+'（'+(lastLat==='paralyzed'?'癱瘓組':'擔架組')+'）';
+      return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：轉為'+(lastLat==='paralyzed'?'癱瘓組':'擔架組')+'並壓制）';
+     }
+     target.casualty=true;
+     if(target.side==='enemy')target.awaitCapture=true; // 8.15.1 Eligible for casualty capture
+     return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，退場）';
+    }
     return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，剩 '+target.steps+' 階'+(target.pinned?'並壓制':'')+'）';
    };
    // 7.13 Demolition & 7.14 Flamethrower resolve before general combat
@@ -1656,6 +1755,7 @@ document.addEventListener('click',ev=>{
      }
     }
    }
+   G.updateActivityLevel?.(s);
    G.note(s,G.nameAt(c)+' 雙方戰鬥同時結算（6.4 / 7.0）：'+(summary.join('；')||'本牌無有效火力。'));
   });
   break;
@@ -1717,7 +1817,8 @@ document.addEventListener('click',ev=>{
     const ok=cards.some(x=>x.spot||x.sight||(x.rand?.[10]||10)<=3);
     if(ok){
      tc.marks=tc.marks.filter(m=>m!=='未發現');
-     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (8.5) 抽 '+n+' 張牌出現準星圖示，成功發現 '+G.nameAt(tc)+' 的敵軍（移除未發現標記）！');
+     G.updateActivityLevel?.(s);
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (8.5) 抽 '+n+' 張牌出現準星圖示，成功發現 '+G.nameAt(tc)+' 的敵軍（移除未發現標記，目前活動等級：'+actLabels[s.activity||0]+'）！');
     }else{
      G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (8.5) 抽 '+n+' 張牌未出現準星圖示，未能發現 '+G.nameAt(tc)+' 的敵軍。');
     }

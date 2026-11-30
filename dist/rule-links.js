@@ -190,6 +190,18 @@ const RULES = {
     title: '7.18 彈藥消耗、耗盡與補給',
     body: '機槍、迫砲、無後座力砲、火箭與戰車射擊消耗彈藥（7.18.4）。耗盡時戰車撤離退場（7.18.1G），1 階武器組翻至火力組面，多階單位放彈藥耗盡標記降為 S 火力量（7.18.2）；與彈藥同牌時可花 1 點拾取補給並標記暴露（7.18.3）。'
   },
+  '8.1': {
+    title: '8.1 敵軍活動等級（4 階段即時變動）',
+    body: '隨地圖局勢即時變動：(0) 未接敵＝場上無任何 VOF/PDF/地雷/待發標記且無已發現敵軍（兩者皆成立才降回未接敵）；(1) 接敵＝1 張有單位牌受火力影響或場上有已發現敵軍；(2) 交戰＝2 張以上有單位牌受火力影響；(3) 激烈交戰＝2 張以上受火力影響且至少 1 張敵我同牌。'
+  },
+  '8.2': {
+    title: '8.2 潛在接敵（PC）標記與結算（8.2.4）',
+    body: '依 A → B → C 順序與目前活動等級查表抽行動牌（Auto 代表自動接敵不抽牌，數字則抽該張數看有無 Contact 圖示），結算後移除 PC 並更新活動等級。防禦任務於清理階段移除未結算 PC（8.2.2）；反擊事件追加 PC 時同牌保留最高等級字母（8.2.3）。'
+  },
+  '8.3': {
+    title: '8.3 決定敵軍接觸種類',
+    body: '抽隨機數查任務接觸清單決定兵力組合、是否已被發現、是否立即放置 VOF/PDF（初始不放者於清理階段結束時開火），並記錄原 PC 字母與敵軍彈藥。'
+  },
   '8.4': {
     title: '8.4 敵軍接觸位置',
     body: '依距離（8.4.1）與隨機方向（8.4.2）沿射線尋找最遠合法地形牌放置敵軍與掩蔽（8.4.3 / 8.4.6），將 VOF 置於觸發牌，並移除射線穿過之同高度中間 PC（8.4.4）。'
@@ -208,7 +220,31 @@ const RULES = {
   },
   '8.6.2': {
     title: '8.6.2 敵軍活動檢查執行',
-    body: '依敵軍狀態與防禦／進攻戰術表抽卡決定行動（不行動、移入或尋找掩蔽、重整、榴彈攻擊、後撤等）；未遭火力攻擊且看不見友軍單位時自動移除單位並放回 PC 標記。'
+    body: '依敵軍狀態與防禦／進攻戰術表抽卡決定行動（不行動、移入或尋找掩蔽、重整、榴彈攻擊、後撤等）；未遭火力攻擊且看不見友軍單位時自動移除單位並放回原字母 PC 標記。'
+  },
+  '8.8': {
+    title: '8.8 敵軍狙擊手',
+    body: '未被發現且無目標時潛伏不動；已被發現且不在野戰工事／洞穴／建築內時，於活動檢查步驟後退（8.6.3），離開所有友軍視線後恢復未發現狀態。'
+  },
+  '8.9': {
+    title: '8.9 敵軍領導者',
+    body: '與正常狀態敵軍領導者同牌／目視通信的敵軍，任何行動嘗試多抽 1 張牌；領導者單獨留牌時於下次活動檢查翻至火力組面。'
+  },
+  '8.10': {
+    title: '8.10 敵軍間接火力觀測員',
+    body: '按優先順序（目標標記牌 → 友軍車輛牌 → 友軍兵力最多牌 → 最近牌）嘗試呼叫間接火力；任務耗盡後於下次活動階段移除。'
+  },
+  '8.13': {
+    title: '8.13 敵軍狂熱（Fanatic）',
+    body: '狂熱敵軍受命中時不轉為擔架組或癱瘓組：L 改視為 F（火力組），P 改視為 C（傷亡），仍照常受壓制。'
+  },
+  '8.14': {
+    title: '8.14 敵軍人海衝鋒（Human Wave）',
+    body: '人海衝鋒絕不受壓制，且所有命中結果字母一律視為 C（傷亡人員）。'
+  },
+  '8.15': {
+    title: '8.15 俘虜與俘獲敵軍傷亡（8.15.1）',
+    body: '孤立的癱瘓組或擔架組與正常敵對步兵同牌時被俘（派 1 階兵力押送離場，任務間歸隊；不收俘虜則轉傷亡）。無其他敵軍保護或由友軍占據之敵軍傷亡人員於俘虜步驟自動被俘（8.15.1，無須看守兵力）。'
   },
   '9.1': {
     title: '§9.1 天候與雨天能見度修正',
@@ -277,8 +313,17 @@ const RULES_EN = {
   '7.15': { title: '7.15 Snipers', body: 'Places both S (0) and single-target Sniper (−3, prioritizing Exposed units); HQs on a Sniper target card suffer −3 to Command draws.' },
   '7.16': { title: '7.16 Indirect Fire Missions', body: 'Draw cards for Explosion icons (+1 with Registration Target, 7.16.5): places Pending marker which flips to Incoming on Combat Update; 3-burst allows Battalion Mission on 2 adjacent cards (7.16.2B); Short icon drifts 1 card toward observer (7.16.4).' },
   '7.18': { title: '7.18 Ammunition & Resupply', body: 'Tracked weapons spend 1 ammo when firing (7.18.4). Out-of-ammo tanks withdraw (7.18.1G), 1-step weapons flip to S Fire Teams, multi-step units mark Out of Ammo (7.18.2). Resupply costs 1 pt and marks Exposed (7.18.3).' },
+  '8.1': { title: '8.1 Enemy Activity Level (4 Dynamic Levels)', body: 'Updates dynamically: (0) No Contact = no VOF/PDF/Mine/Pending markers and no spotted enemies; (1) Contact = 1 occupied card under fire or ≥1 spotted enemy; (2) Engaged = ≥2 occupied cards under fire; (3) Heavily Engaged = ≥2 occupied cards under fire including ≥1 shared card.' },
+  '8.2': { title: '8.2 Potential Contact (PC) Markers & Resolution (8.2.4)', body: 'Resolved in A → B → C order against current Activity Level (Auto = automatic contact, otherwise draw N cards for a Contact icon). Defense missions clear unresolved PCs in Cleanup (8.2.2); event PCs keep highest letter (8.2.3).' },
+  '8.3': { title: '8.3 Determining Enemy Contact Type', body: 'Determines enemy package, Spotted vs Unspotted status, whether VOF/PDF is placed immediately (otherwise at end of Cleanup), and tracks original PC letter and ammo.' },
   '8.4': { title: '8.4 Enemy Contact Placement', body: 'Places enemies by Range (8.4.1) and Random Direction (8.4.2) at farthest legal LOS card (8.4.3), removes intervening same-elevation PCs (8.4.4), and places VOF on the triggered card.' },
-  '8.5': { title: '8.5 Spotting Enemies', body: 'Friendly units cannot target Unspotted enemies; spend 1 Command pt on the map to draw 2 (± modifiers) cards for a Sight icon to remove Unspotted.' },
+  '8.5': { title: '8.5 Spotting Enemies', body: 'Friendly units cannot target Unspotted enemies; spend 1 Command pt on the map to draw 2 (± modifiers) cards for a Sight icon to remove Unspotted. Spotted + Unspotted enemies sharing a card immediately become Spotted.' },
+  '8.8': { title: '8.8 Enemy Snipers', body: 'Unspotted snipers with no target hold fire; spotted snipers outside fortifications retreat (8.6.3) until out of friendly LOS and regain Unspotted status.' },
+  '8.9': { title: '8.9 Enemy Leaders', body: 'Grants +1 Action Card draw to enemies in comms; flips to a Fire Team if left alone on a card.' },
+  '8.10': { title: '8.10 Enemy Indirect Fire Observers', body: 'Calls fire missions prioritizing Registration Target → Vehicles → Most Steps → Nearest; removed once fire missions are exhausted.' },
+  '8.13': { title: '8.13 Fanatic Enemies', body: 'Never become Litter or Paralyzed teams: L becomes F (Fire Team) and P becomes C (Casualty); still pinned normally.' },
+  '8.14': { title: '8.14 Human Wave', body: 'Never pinned; all Hit Effect letters are treated as C (Casualty).' },
+  '8.15': { title: '8.15 Captures & Enemy Casualties (8.15.1)', body: 'Isolated Paralyzed/Litter teams sharing a card with unpinned opposing infantry are captured (1 step escorts off-map, returning between missions). Uncontested enemy casualties are captured automatically without a guard (8.15.1).' },
   '8': { title: '8 Cover, Casualties & Rally', body: 'Covers seeking cover, rallying pinned units, and recording/evacuating casualties.' },
   '8.6': { title: '8.6 Enemy Activity Priority', body: 'Check Pinned/Limited Action Teams first, then Normal units, then Leaders. Execute the first matching condition on the priority table.' },
   '8.6.2': { title: '8.6.2 Enemy Activity Execution', body: 'Resolve each enemy unit\'s action (No Action, Move/Seek Cover, Rally, Grenade Attack, or Retreat) per the Enemy Activity Table.' },
