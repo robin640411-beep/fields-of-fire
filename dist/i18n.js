@@ -481,7 +481,25 @@ const EXACT = {
   '自動掩蔽': 'Automatic Cover',
   '自動集中射擊': 'Automatic Concentrate Fire',
   '自動滲透': 'Automatic Infiltration',
-  '自動榴彈': 'Automatic Grenade'
+  '自動榴彈': 'Automatic Grenade',
+  '城鎮戰演練（第 13 章）': 'Urban Operations (Chapter 13)',
+  '順化街廓與圍院攻堅（13.0–13.9）': 'Hue City Block & Compound Assault (13.0–13.9)',
+  '順化街廓與圍院攻堅（城鎮戰 13.0）': 'Hue City Block & Compound Assault (Urban 13.0)',
+  '3 × 3 城鎮街廓・相連建築／路障破障／圍院／多層屋頂': '3 × 3 Urban Blocks · Connected Bldgs / Breaching / Compound / Rooftops',
+  '城鎮牌內移動（1 點・13.2 / 13.3）': 'Urban Intra-Card Move (1 pt · 13.2 / 13.3)',
+  '城鎮牌內移動（13.2 / 13.3 / 13.4）': 'Urban Intra-Card Movement (13.2 / 13.3 / 13.4)',
+  '選擇進入城鎮區域（13.2）': 'Select Urban Entry Sector (13.2)',
+  '爆破包開闢突破口（1 點・13.6.1）': 'Breach with Demo Charge (1 pt · 13.6.1)',
+  '重武器破障開突破口（1 點・13.6.2）': 'Heavy Weapon Breach (1 pt · 13.6.2)',
+  '重武器破障射擊（13.6.2）': 'Heavy Weapon Breaching Shot (13.6.2)',
+  '城鎮手榴彈攻擊（1 點・13.9）': 'Urban Hand Grenade (1 pt · 13.9)',
+  '城鎮手榴彈攻擊（13.9）': 'Urban Hand Grenade Attack (13.9)',
+  '城鎮投擲煙霧／白磷（1 點・13.9）': 'Urban Throw Smoke / WP (1 pt · 13.9)',
+  '城鎮投擲煙霧／白磷（13.9）': 'Urban Throw Smoke / WP (13.9)',
+  '火焰噴射器攻堅建築（1 點・13.1 / 7.14）': 'Flamethrower vs Building (1 pt · 13.1 / 7.14)',
+  '車輛繞行相鄰街道（13.2.2）': 'Vehicle Move to Adjacent Street (13.2.2)',
+  '車輛牌內街道移動（13.2.2）': 'Vehicle Intra-Card Street Move (13.2.2)',
+  '啟用城鎮街廓區域（13.1）': 'Enable Urban Block Sectors (13.1)'
 };
 
 const PATTERNS = [

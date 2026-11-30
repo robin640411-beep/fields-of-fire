@@ -8,6 +8,13 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
  function contents(s,c){
   const raw=[],units=[],notes=[];
   const add=(label,art,short,info)=>raw.push({label,art,short,info});
+  if(window.FOF_URBAN?.isUrban(c)){
+   notes.push(window.FOF_URBAN.cardSummary(c));
+   for(const [sk,sv] of Object.entries(c.urban.sectorSmoke||{})){
+    const [z,lv]=sk.split(':');
+    notes.push(window.FOF_URBAN.zoneLabel(c,z,Number(lv||0))+'：'+sv+'（13.9.3）');
+   }
+  }
   const nextPC=c.pc&&!window.FOF_COURSE.has(s.id)&&s.id!=='Q1'&&G.isTable(s)&&G.nextPC(s)===c;
   if(c.pc)add('潛在接敵 '+(c.hidden?'?':c.pc),c.hidden?'pc-hidden':'pc-'+c.pc.toLowerCase(),'PC',nextPC?'下一枚應結算的潛在接敵標記':'');
   if(nextPC)notes.push('下一枚 PC');
@@ -24,7 +31,8 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
    add(label,M.symbol(label,s,c));
   }
   for(const u of G.unitsAt(s,c)){
-   const condition=[u.lessonStatus,u.pinned&&'受壓制',u.exposed&&'暴露',u.covered&&'基本掩蔽',u.casualty&&'傷亡'].filter(Boolean).join('、');
+   const uZone=window.FOF_URBAN?.isUrban(c)&&u.side!=='marker'?(window.FOF_URBAN.ensureUnitZone(c,u,u.side==='enemy'?'B1':'S'),window.FOF_URBAN.zoneLabel(c,u.urbanZone,u.urbanLevel||0)):'';
+   const condition=[uZone,u.lessonStatus,u.pinned&&'受壓制',u.exposed&&'暴露',u.covered&&'基本掩蔽',u.casualty&&'傷亡'].filter(Boolean).join('、');
    const art=u.side==='marker'&&!catalog.has(u.art)?M.symbol(u.name,s,c)||u.art:FOF_COUNTERS.art(s,u);
    const item={...u,art,label:u.name,condition,short:u.abbr||u.name};
    if(u.casualty){

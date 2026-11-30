@@ -378,6 +378,50 @@ const RULES = {
     title: '12.8 戰役勝負模式（標準／生存者／硬派）',
     body: '(1) 標準模式：須在允許重試次數內完成每場非巡邏任務；(2) 生存者模式：追蹤連指揮部是否生還，即使重試耗盡未達成目標仍繼續下一任務（但失敗場次無新兵補充且不得晉升連指揮部）；(3) 硬派模式：同時要求完成每場任務且連指揮部生還（陣亡即戰役結束）。'
   },
+  '13': {
+    title: '13.0 城鎮戰（Urban Operations）',
+    body: '城鎮地形牌分為四側街道與中央建築／庭院區域，不使用一般掩蔽標記（13.1）。涵蓋街廓進入與牌內移動（13.2）、多層上層與屋頂（13.3）、圍院翻牆與破牆（13.4）、路障與突破口（13.5–13.6）、相連建築不暴露穿越（13.7）、城鎮零距離戰鬥與堆疊懲罰（13.8），以及城鎮手榴彈與信號煙火合法目標表（13.9）。'
+  },
+  '13.0': {
+    title: '13.0 城鎮戰概述',
+    body: '密集城鎮地形由多區域街廓牌表示：敵我可同時占據同一區域、區域間移動受限，且視線與通信取決於單位所在區域。'
+  },
+  '13.1': {
+    title: '13.1 城鎮地形牌種類與掩蔽／噴火限制',
+    body: '分為大型室內建築、複雜建築（兩區室內直通）、分離獨立建築（進出須經街道）與圍院（街道＋庭院＋主建築）。敵軍活動檢查與指揮抽牌時，街道與庭院視為「不在掩蔽內」，且街道與庭院不可作為火焰噴射器目標（僅能攻擊建築區）。'
+  },
+  '13.2': {
+    title: '13.2 城鎮移動：進入建築（13.2.2）、牌內移動（13.2.3）與新火力量急停（13.2.5）',
+    body: '從鄰牌進入一律先進最近街道（對角任選其一，13.2.1）；進入無路障建築須已有友軍、無敵且無 PC，或敵軍受榴彈／全受壓制／牌上有煙霧（13.2.2）。車輛僅能於街道移動（同牌繞街須分別結算起終點火力量與反應射擊）。牌內移動即使已暴露仍可多次執行（13.2.3，目視通信限同區），但若移入先前未影響的新火力量必須立即停止（13.2.5）。'
+  },
+  '13.3': {
+    title: '13.3 多層建築與屋頂',
+    body: '須由建築地面層同區上下樓至上層，再上屋頂（不可跨區斜向變換樓層；複雜或相連建築可於同層水平移動）。上層單位承受 H 火力量或來襲砲火時 NCM 另受 −1；屋頂不累加建築掩蔽值（僅用屋頂自身 +1）。'
+  },
+  '13.4': {
+    title: '13.4 圍院（Walled Compounds）',
+    body: '必須先從街道進入庭院（經外牆突破口，或由「未暴露」單位花 1 點翻牆），再由庭院進入建築（13.4.1）。圍院內各區互有視線；由圍院建築上層向庭院射擊時，戰鬥階段自動施加集中火力（13.4.2）。'
+  },
+  '13.5': {
+    title: '13.5 路障（Barricades）',
+    body: '路障阻止單位從外部進入該牌任何建築區域，必須先開闢突破口（13.6）；建築內部各區與相連建築之間的移動不受路障影響。'
+  },
+  '13.6': {
+    title: '13.6 開闢突破口（13.6.1 爆破包／13.6.2 重武器）',
+    body: '外部區域的突破口允許進入設路障建築、進入圍院庭院，或從鄰牌一次行動直入非圍院建築（忽略街道火力量）。工兵於外部安放／投擲爆破包成功即開突破口，並隨機命中一個建築區全部敵軍（爆破圍院外牆則只命中庭院敵軍，13.6.1）；無後座力砲／火箭／戰車砲亦可破障（13.6.2）。'
+  },
+  '13.7': {
+    title: '13.7 相連建築（Connected Buildings）',
+    body: '相連邊無街道；建築內部單位可用移至鄰牌行動直接穿越至相連建築同層內部，且「不標記暴露」！所有相連建築內部區域彼此皆有視線。'
+  },
+  '13.8': {
+    title: '13.8 城鎮零距離戰鬥（13.8.1）、視線（13.8.2）與接敵（13.8.3）',
+    body: '同區敵我交火只影響該區；單方獨占一區則向同牌所有視線內敵方區域施加火力量。致命命中忽略區域掩蔽值（視為 0）；榴彈／爆破未命中仍影響整張牌；建築單一區域每方超過 3 階時，每超額 1 階承受 −1 NCM 堆疊懲罰（13.8.1）。中央建築阻擋對側街道視線（13.8.2）。'
+  },
+  '13.9': {
+    title: '13.9 城鎮手榴彈與信號煙火（13.9.1–13.9.3）',
+    body: '依 13.9 合法目標表投擲（例如街道與屋頂可投向鄰接對街，同區可上下一層投擲）。城鎮煙霧只影響部署區域：可向煙霧區取得視線，但區內不能向外取得視線；街道煙霧阻擋所有高度穿街視線，建築內煙霧則只留在該區不影響其他高度（13.9.3）。'
+  },
   'PC': {
     title: '術語：潛在接敵（PC）',
     body: '代表該地形卡上可能藏有敵軍。友軍進入後於雙方戰鬥階段依活動等級抽牌檢查，若抽到接敵圖示就會出現敵軍；未抽到則安全移除。'
@@ -480,6 +524,17 @@ const RULES_EN = {
   '12.6': { title: '12.6 Experience Levels of Multi-Step Units', body: '2-step: VV=Vet, V+L/G or LL=Line, else Green. 3-step: VVV or VVL=Vet; VVG, LL*, or GGV=Line; else Green. 4-step: ≥3V=Vet; 2V**, ≥3L, or LLVG=Line; ≥3G*=Green.' },
   '12.7': { title: '12.7 Purchasing Skills (Max 3 per HQ/Staff)', body: 'Platoon HQ skills may be used by any unit in that platoon; CO HQ & Staff skills may only be used by themselves (unused skills expire at mission end). Free (0 cmd pt): General Initiative (2 XP, +1 GI pt), Create Team (1 XP, detach 1-step team from 3–4 step squad), Extra Card Draw (1 XP, +1 card on next check). 1 cmd pt: Paralyzed→Assault (2 XP) / Fire Team (1 XP), Auto Spot / Cover / Infiltrate (1 XP each), Auto Concentrate Fire* / Auto Grenade* (1 XP each; still draw cards for Critical Hit, Jam, and Counterattack).' },
   '12.8': { title: '12.8 Campaign Victory Modes (Standard / Survivor / Hardcore)', body: '(1) Standard: complete every non-patrol mission within allowed retries; (2) Survivor: campaign continues even after failing all retries as long as CO HQ survives (failed mission grants 0 Green replacements and bars CO HQ promotion); (3) Hardcore: requires both completing every mission and CO HQ survival.' },
+  '13': { title: '13.0 Urban Operations', body: 'Urban terrain cards divide blocks into 4 Street sectors and central Building/Courtyard sectors without standard Cover markers (13.1). Covers Urban Entry & Intra-Card Movement (13.2), Multi-Story Upper Floors & Rooftops (13.3), Walled Compounds (13.4), Barricades & Breaches (13.5–13.6), Connected Buildings (13.7), Point-Blank Sector Combat & Over-Stacking (13.8), and the Urban Hand Grenade & Pyrotechnics Table (13.9).' },
+  '13.0': { title: '13.0 Urban Operations Overview', body: 'Opposing units may share the same urban sector, movement between sectors is restricted, and LOS/comms depend on exact sector and floor.' },
+  '13.1': { title: '13.1 Urban Terrain Cards, Cover & Flamethrowers', body: 'Includes Large Interior, Complex (2 linked sectors), Separate (must exit via Street), and Walled Compound (Streets + Courtyard + Building). Streets and Courtyards count as NOT in cover for HQ Command draws and Enemy Activity, and CANNOT be targeted by Flamethrowers.' },
+  '13.2': { title: '13.2 Urban Movement, Building Entry (13.2.2) & New-VOF Stop (13.2.5)', body: 'Enter nearest Street from adjacent card (13.2.1). Enter unbarricaded Building only if friendly present, unoccupied & no PC, or enemy under Grenade / All Pinned / Smoke on card (13.2.2). Vehicles use Streets only (intra-card street move resolves both start & end VOF + Reaction Fire). Intra-card moves allowed multiple times while Exposed (13.2.3; visual comms per sector), but entering previously unapplied VOF forces an immediate stop for the turn (13.2.5).' },
+  '13.3': { title: '13.3 Multi-Story Buildings & Rooftops', body: 'Climb/descend within the same sector (Ground ↔ Upper ↔ Roof; horizontal moves at Upper level allowed in Complex/Connected buildings). Upper Floor suffers −1 NCM vs H VOF or Incoming fire; Roof cover (+1) does not stack with Building cover.' },
+  '13.4': { title: '13.4 Walled Compounds', body: 'Must enter Courtyard from Street first via Outer-Wall Breach or Scaling Wall (unexposed units only, 13.4.1), then enter Compound Building. Upper Floor firing into Courtyard automatically applies Concentrate Fire in Combat (13.4.2).' },
+  '13.5': { title: '13.5 Barricades', body: 'Prevents all external entry into Building sectors on that card until Breached (13.6); internal & Connected Building movement is unaffected.' },
+  '13.6': { title: '13.6 Creating Breaches (13.6.1 Demo / 13.6.2 Heavy Weapons)', body: 'A Breach allows entry into Barricaded buildings, Compound courtyards, or 1-action direct entry from an adjacent card into a non-Compound building (ignoring street VOF). Demo Breach hits all enemies in 1 random building sector (or Courtyard if breaching outer wall, 13.6.1); RCLs/Rockets/Tank Guns may also breach (13.6.2).' },
+  '13.7': { title: '13.7 Connected Buildings', body: 'No street along connected edge; units inside Buildings cross directly to the adjacent Connected Building in 1 action WITHOUT becoming Exposed! All connected building sectors have mutual LOS.' },
+  '13.8': { title: '13.8 Urban Point-Blank Combat (13.8.1), LOS (13.8.2) & PCs (13.8.3)', body: 'Units sharing a sector fire only within that sector; unshared sectors fire at all opposing LOS sectors on the card. Critical Hits reduce sector cover to 0; Grenade/Demo Misses affect the whole card; Building sectors suffer −1 NCM per step over 3 per side (13.8.1). Central buildings block LOS to opposite streets (13.8.2).' },
+  '13.9': { title: '13.9 Hand Grenades & Pyrotechnics in Urban Terrain (13.9.1–13.9.3)', body: 'Uses the 13.9 Legal Target Table (including Street/Roof → Adjacent Card Street and up/down 1 floor in same sector). Urban Smoke affects only its sector: LOS can trace INTO smoke, never OUT; Street Smoke blocks all elevations across that street, while Building Smoke stays in its single sector/floor (13.9.3).' },
   'PC': { title: 'Glossary: Potential Contact (PC)', body: 'Indicates possible hidden enemies on a terrain card. Checked during Mutual Combat by drawing Action Cards.' },
   'NCM': { title: 'Glossary: Net Combat Modifier (NCM)', body: 'Total modifier applied to incoming fire (Terrain Cover + Cover Marker - Exposed -2). Higher values protect the target.' },
   'VOF': { title: 'Glossary: Volume of Fire (VOF)', body: 'Firepower affecting a card: S (Small Arms), A (Automatic), H (Heavy), P (Pinned).' },

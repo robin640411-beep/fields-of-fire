@@ -131,8 +131,9 @@ function tabletop(id,previous=null,deferMoonlight=false,options={}){
  const s=base(id,m.cols,m.rows,false);s.phase='setup';
  s.vis=m.mode==='patrol'&&(!m.book||m.book==='N')&&!deferMoonlight?1+draw(s,1,'月光能見度')[0].rand[4]:0;
  s.patrolHistory=[];s.visits={way:0,primary:false,returned:false};s.xpCards={};s.attempt=1;
+ if(m.urbanScenario&&window.FOF_URBAN)return window.FOF_URBAN.setupScenario(s,m);
  const campaign=window.FOF_CAMPAIGNS;
- if(campaign&&m.book!=='N'){
+ if(campaign&&m.book&&m.book!=='N'){
    campaign.init(s,m,previous,options);note(s,'已依任務書設置地形與起始編組。');return s;
  }
  const retained=new Set((previous?.map||[]).filter(c=>c.x<m.cols&&c.y<=m.rows&&c.y>0).flatMap(c=>[c.t,...hillLayers(c).map(id=>id??1)]));
@@ -328,6 +329,9 @@ function effectiveVisFor(s,targetCell,shooter=null,dist=0,fromCell=null){
 }
 function canSeeInVis(s,fromCell,toCell,observerUnit=null){
  if(!fromCell||!toCell||toCell.faceDown)return false;
+ if(window.FOF_URBAN&&(window.FOF_URBAN.isUrban(fromCell)||window.FOF_URBAN.isUrban(toCell))){
+  if(!window.FOF_URBAN.canSeeCells(s,fromCell,toCell,observerUnit))return false;
+ }
  const dist=Math.max(Math.abs(fromCell.x-toCell.x),Math.abs(fromCell.y-toCell.y));
  if(dist===0)return true;
  if(dist>3)return false;
@@ -365,6 +369,7 @@ function advanceTable(s){
  }
  if(s.phase==='cleanup'){
   window.FOF_MARKERS?.cleanup(s);
+  window.FOF_URBAN?.cleanup(s);
   // 8.2.2 Defense missions remove all unresolved PC markers during Cleanup
   if(m?.mode==='defense'){
    for(const c of s.map)if(c.pc){c.pc='';c.hidden=false;c.pending=false;}
@@ -551,6 +556,12 @@ function autoDeployContact(s,c,item,rollNote){
   const u=piece(id,name,abbr,steps,ec.x,ec.y,'enemy',art);
   u.originPC=originGrade;
   u.experience=scenario(s.id)?.enemy?.experience||'line';
+  if(window.FOF_URBAN?.isUrban(ec)){
+   // 13.8.3 Urban PC placement: patrols/vehicles deploy in Street; defenders/snipers deploy in Building / Upper Floor
+   const inSt=/巡邏|機動|街口|反戰車砲/.test(name+t);
+   u.urbanZone=inSt?'S':'B1';
+   u.urbanLevel=(!inSt&&/狙擊|觀測/.test(name)&&window.FOF_URBAN.maxLevelFor(ec,'B1')>=1)?1:0;
+  }
   Object.assign(u,extra);
   s.units.push(u);
   spawned.push(name);
@@ -711,5 +722,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1')window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,unitsAt,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,canSeeInVis});
 })();

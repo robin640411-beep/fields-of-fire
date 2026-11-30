@@ -441,7 +441,7 @@ function inComms(hq,u){
   if(hq.y===0&&u.y===0)return true;
   return hasRadio(hq);
  }
- if(hq.x===u.x&&hq.y===u.y)return true;
+ if(hq.x===u.x&&hq.y===u.y&&(!window.FOF_URBAN?.isUrban(G.at(s,u))||window.FOF_URBAN.sameUrbanComms(G.at(s,u),hq,u)))return true;
  if(hq.y===0&&u.y===0)return true;
  if(hasRadio(hq)&&hasRadio(u))return true;
  const runnerHere=s.units.some(r=>r.side==='friendly'&&!r.casualty&&/runner|傳令兵/i.test((r.id||'')+(r.name||''))&&((r.x===hq.x&&r.y===hq.y)||(r.x===u.x&&r.y===u.y)));
@@ -474,7 +474,8 @@ function weaponFireBlockReason(u,c,sameCardTarget=false){
  if(!u||!c)return null;
  if(u.ammo===0&&!/彈藥耗盡/.test(u.condition||'')&&FOF_COUNTERS.isVehicle(s,u))return '戰車彈藥耗盡，已失去戰鬥能力（7.18.1G）。';
  if(isTripodMG(u)&&u.exposed)return '三腳架機槍處於暴露狀態時完全不能射擊（7.2.1）。';
- const enclosed=c.marks.some(m=>/建築|掩體|洞穴|碉堡/.test(m))&&u.covered;
+ const urbanInBldg=window.FOF_URBAN?.isUrban(c)&&(window.FOF_URBAN.ensureUnitZone(c,u),window.FOF_URBAN.isBuildingZone(u.urbanZone)&&!window.FOF_URBAN.isRoofLevel(c,u.urbanZone,u.urbanLevel||0));
+ const enclosed=urbanInBldg||(c.marks.some(m=>/建築|掩體|洞穴|碉堡/.test(m))&&u.covered);
  if(isMortarUnit(u)){
   if(u.exposed)return '迫擊砲處於暴露狀態時完全不能射擊（7.3.1）。';
   if(sameCardTarget)return '迫擊砲不能在零距離（自身所在牌）射擊（7.3.1）。';
@@ -538,11 +539,12 @@ function unitBlockReason(u,action='move'){
   }
  }
  if(u.minePinned&&action==='move')return '本回合觸發地雷標記（7.9.1），不可移動。';
+ if(u.urbanStoppedTurn===s.turn&&(action==='move'||action==='urbanIntra'))return '依規則 (13.2.5)，本回合移入新火力量區域後已強制停止，不可再牌內移動或移至鄰牌。';
  const tag=(u.art||'')+(u.name||'');
  if(/paralyzed|癱瘓/i.test(tag))return '處於癱瘓狀態（6.7），不可移動或行動，須先重整。';
  if(/litter|擔架/i.test(tag)&&action!=='move')return '擔架組（6.7），僅能執行後送移動，不可尋找掩蔽或作戰。';
  if(u.pinned&&action!=='rally'&&action!=='atActivate')return '受壓制（6.5），不可移動或尋找掩蔽，僅可嘗試移除壓制（4.2.3a）。';
- if(u.exposed&&action==='move')return '本回合已暴露（4.2.2a），本回合不可再次移動。';
+ if(u.exposed&&action==='move')return '本回合已暴露（4.2.2a），不可移往鄰牌（城鎮地形仍可執行 13.2.3 牌內移動）。';
  if(isTable()&&conf()?.mode==='patrol'&&action==='move'){
   const uPlt=unitPlatoon(u);
   if(uPlt&&/^[1-4]$/.test(uPlt)&&s.patrol&&Number(uPlt)!==Number(s.patrol)){
@@ -581,10 +583,17 @@ function canMoveToCell(u,c){
    if(vehCount>=4)return false;
   }
  }
- // Same-card enemy engagement restriction for infantry in orders phase (4.2.2)
+ // Same-card enemy engagement & Chapter 13 Urban exit restrictions for infantry in orders phase (4.2.2 / 13.3 / 13.4.1)
  if(s.phase==='orders'&&!isVeh){
   const cur=G.at(s,u);
-  const engaged=cur&&G.unitsAt(s,cur).some(e=>e.side==='enemy'&&!e.casualty);
+  if(window.FOF_URBAN?.isUrban(cur)){
+   window.FOF_URBAN.ensureUnitZone(cur,u);
+   // 13.4.1 Units inside a Walled Compound (CY or B1) must exit to a Street before moving to an adjacent card (unless Connected Building 13.7!)
+   if(cur.urban.kind==='compound'&&!window.FOF_URBAN.isStreetZone(u.urbanZone)&&!window.FOF_URBAN.areConnectedBuildings(cur,c))return false;
+   // 13.3 Units on Upper Floor or Roof cannot exit directly to an adjacent card EXCEPT via Connected Building Upper Floor (13.7)!
+   if((u.urbanLevel||0)>=1&&!(window.FOF_URBAN.areConnectedBuildings(cur,c)&&window.FOF_URBAN.isUpperFloor(cur,u.urbanZone,u.urbanLevel||0)))return false;
+  }
+  const engaged=cur&&G.unitsAt(s,cur).some(e=>e.side==='enemy'&&!e.casualty&&(!window.FOF_URBAN?.isUrban(cur)||e.urbanZone===u.urbanZone&&(e.urbanLevel||0)===(u.urbanLevel||0)));
   if(engaged&&c.y>u.y)return false;
  }
  return true;
@@ -800,19 +809,43 @@ function tablePanel(){
   const spottedOnMap=s.map.find(c=>!isUnspottedCell(c)&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
   const anyFriendSpotted=s.map.find(c=>!G.same(u,c)&&!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty)&&s.units.some(f=>f.side==='friendly'&&!f.casualty&&canObserveCell(f,c)));
   const canResupply=typeof u.ammo==='number'&&(u.y===0||G.unitsAt(s,uc).some(x=>x.side==='friendly'&&!x.casualty&&/co-hq|first-sgt|連指揮部|士官長|truck|jeep/i.test((x.id||'')+(x.name||'')))||uc.marks.some(m=>/彈藥/.test(m)));
+  const URB=window.FOF_URBAN,isUrbCard=!!URB?.isUrban(uc);
+  if(isUrbCard)URB.ensureUnitZone(uc,u,'S');
   // 10.1.2 Only non-vehicle units use infantry orders in Command phase
   if(inOrders&&!isVeh&&!blockCover&&u.y>0){
    const unspottedTarget=s.map.find(c=>isUnspottedCell(c)&&canObserveCell(u,c));
    if(unspottedTarget)uActs+=button('tableSpot','嘗試發現敵軍（1 點・8.5）','tiny primary',u.id,!hasPts);
-   if(!u.covered&&!AT?.isImmobileGun(s,u))uActs+=button('tableDigIn','挖掘散兵坑（1 點・4.2.2c）','tiny secondary',u.id,!hasPts);
+   if(isUrbCard){
+    // 13.2.3 Intra-card urban movement (allowed even while Exposed, unless stopped by 13.2.5!)
+    if(u.urbanStoppedTurn!==s.turn){
+     uActs+=button('tableUrbanIntra','城鎮牌內移動（1 點・13.2 / 13.3）','tiny primary',u.id,!hasPts);
+    }
+    if(isEngineerOrDemo(u)&&(URB.isStreetZone(u.urbanZone)||u.urbanZone==='CY')){
+     uActs+=button('tableUrbanBreachDemo','爆破包開闢突破口（1 點・13.6.1）','tiny primary',u.id,!hasPts);
+    }
+    const gTargets=URB.legalGrenadeOrPyroTargets(s,u,false);
+    if(gTargets.length)uActs+=button('tableUrbanGrenade','城鎮手榴彈攻擊（1 點・13.9）','tiny primary',u.id,!hasPts);
+    const sTargets=URB.legalGrenadeOrPyroTargets(s,u,true);
+    if(sTargets.length)uActs+=button('tableUrbanSmoke','城鎮投擲煙霧／白磷（1 點・13.9）','tiny secondary',u.id,!hasPts);
+    // 13.1 Flamethrower cannot target Streets or Courtyards, and 7.14 cannot fire from inside Buildings!
+    if(isFlameUnit(u)&&!URB.isBuildingZone(u.urbanZone)&&!isUnspottedCell(uc)&&G.unitsAt(s,uc).some(e=>e.side==='enemy'&&!e.casualty&&URB.isBuildingZone(e.urbanZone))){
+     uActs+=button('tableUrbanFlame','火焰噴射器攻堅建築（1 點・13.1 / 7.14）','tiny primary',u.id,!hasPts);
+    }
+   }else{
+    if(!u.covered&&!AT?.isImmobileGun(s,u))uActs+=button('tableDigIn','挖掘散兵坑（1 點・4.2.2c）','tiny secondary',u.id,!hasPts);
+    uActs+=button('tableSmoke','投擲煙霧彈（1 點・4.2.4b）','tiny secondary',u.id,!hasPts);
+    if((engaged&&!isUnspottedCell(uc))||(isRclOrRocket(u)&&!engaged&&!fireBlock&&spottedOnMap))uActs+=button('tableGrenade',(engaged?'同牌':'遠距')+'榴彈攻擊（1 點・7.10）','tiny primary',u.id,!hasPts);
+    if(isEngineerOrDemo(u)&&engaged&&!isUnspottedCell(uc))uActs+=button('tableDemo','爆破包攻擊（1 點・7.13）','tiny primary',u.id,!hasPts);
+    if(isFlameUnit(u)&&engaged&&!isUnspottedCell(uc))uActs+=button('tableFlame','火焰噴射器攻擊（1 點・7.14）','tiny primary',u.id,!hasPts);
+   }
+   // 13.6.2 Heavy Weapon (RCL / Rocket) Breaching against adjacent/LOS urban card
+   if(isRclOrRocket(u)&&!fireBlock&&!(typeof u.ammo==='number'&&u.ammo<1)&&s.map.some(c=>URB?.isUrban(c)&&(c.urban.barricaded||c.urban.kind==='compound')&&(G.same(uc,c)||G.near(uc,c)))){
+    uActs+=button('tableUrbanBreachHeavy','重武器破障開突破口（1 點・13.6.2）','tiny secondary',u.id,!hasPts);
+   }
    if(!fireBlock)uActs+=button('tableVof','建立火力網 VOF（1 點・4.2.4a）','tiny secondary',u.id,!hasPts);
    if(!fireBlock&&spottedOnMap)uActs+=button('tableConcFire','集中火力攻擊（1 點・7.11）','tiny secondary',u.id,!hasPts);
    if(isMortarUnit(u)&&(u.steps||1)>1&&!u.exposed&&anyFriendSpotted)uActs+=button('tableMortarIndirect','迫砲間接瞄準（1 點・7.3.2）','tiny primary',u.id,!hasPts);
-   uActs+=button('tableSmoke','投擲煙霧彈（1 點・4.2.4b）','tiny secondary',u.id,!hasPts);
    if(G.lightVis(s)>=1)uActs+=button('tableIllum','發射照明彈（1 點・9.2）','tiny primary',u.id,!hasPts);
-   if((engaged&&!isUnspottedCell(uc))||(isRclOrRocket(u)&&!engaged&&!fireBlock&&spottedOnMap))uActs+=button('tableGrenade',(engaged?'同牌':'遠距')+'榴彈攻擊（1 點・7.10）','tiny primary',u.id,!hasPts);
-   if(isEngineerOrDemo(u)&&engaged&&!isUnspottedCell(uc))uActs+=button('tableDemo','爆破包攻擊（1 點・7.13）','tiny primary',u.id,!hasPts);
-   if(isFlameUnit(u)&&engaged&&!isUnspottedCell(uc))uActs+=button('tableFlame','火焰噴射器攻擊（1 點・7.14）','tiny primary',u.id,!hasPts);
    if(hasRadio(u)){
     uActs+=button('tableFireMission','呼叫間接火力任務（1 點・7.16）','tiny secondary',u.id,!hasPts);
     if(conf()?.book==='V')uActs+=button('tableCallAttackHeli','呼叫攻擊直升機（1 點・10.8.5）','tiny secondary',u.id,!hasPts);
@@ -856,13 +889,15 @@ function tablePanel(){
    const atTargets=AT?.validTargetsFor(s,u)||[];
    const canShootAfterMove=!u.atMoved||up?.moveShoot!==null;
    if(atTargets.length&&canShootAfterMove)uActs+=button('vehAtFire',(u.atMoved?'移動後':'')+'反戰車射擊（10.6）','tiny primary',u.id,waitEnemy);
+   if(isVeh&&isUrbCard&&!u.atStopped&&up?.targetClass==='V')uActs+=button('vehUrbanStreet','車輛繞行相鄰街道（13.2.2）','tiny secondary',u.id,waitEnemy);
    if(isVeh&&riders.length)uActs+=button('vehDisembark','乘員下車（'+riders.length+' 單位・10.2.2）','tiny primary',u.id,waitEnemy);
    if(isVeh&&!u.atMoved&&!u.pinned&&spottedOnMap&&(!up?.tankRider||!riders.length))uActs+=button('vehConcFire','車輛集中火力（10.5.2B）','tiny secondary',u.id,waitEnemy);
    const unspForVeh=isVeh&&!u.atMoved&&!u.pinned?s.map.find(c=>isUnspottedCell(c)&&canObserveCell(u,c)):null;
    if(unspForVeh)uActs+=button('vehSpot','車輛發現敵軍（10.5.2E）','tiny secondary',u.id,waitEnemy);
    uActs+=button('vehFinishAct',u.atMoved?'結束本車移動（翻至已移動／射擊）':'略過行動（翻至已移動／射擊）','tiny secondary',u.id,waitEnemy);
   }
-  h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+(typeof u.ammo==='number'?'　<small>彈藥 '+u.ammo+'</small>':'')+(u.skills?.length?'　<small>持有技能：'+esc(u.skills.join('、'))+'</small>':'')+(s.skillBonusDraws>0?'　<small><b>額外抽卡 +'+s.skillBonusDraws+' 待生效（12.7）</b></small>':'')+
+  const urbBadge=isUrbCard?'　<small><b>['+esc(URB.zoneLabel(uc,u.urbanZone,u.urbanLevel||0))+']</b>（'+esc(URB.cardSummary(uc))+'）</small>':'';
+  h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+urbBadge+(typeof u.ammo==='number'?'　<small>彈藥 '+u.ammo+'</small>':'')+(u.skills?.length?'　<small>持有技能：'+esc(u.skills.join('、'))+'</small>':'')+(s.skillBonusDraws>0?'　<small><b>額外抽卡 +'+s.skillBonusDraws+' 待生效（12.7）</b></small>':'')+
    (riders.length?'　<small>搭載：'+esc(riders.map(r=>r.name).join('、'))+'</small>':'')+
    (up?.tankRider&&riders.length?'<p class="rule-block-note">戰車搭載步兵中（10.8.2）：乘員下車前戰車無法射擊；若遭爆燃／擊毀／壓制，乘員自動承受命中！</p>':'')+
    (blockMove?'<p class="rule-block-note">'+esc(blockMove)+'</p>':'')+
@@ -1052,6 +1087,7 @@ function missionMenu(tab='quick'){
  if(tab==='quick'){
   body+='<h3>野戰手冊 1</h3>'+button('courses','基礎訓練・六次逐步演練','primary wide','1')+
    '<h3>野戰手冊 2</h3>'+button('courses','進階作戰・七堂逐步教學','primary wide','2')+
+   '<h3>城鎮戰演練（第 13 章）</h3>'+missionChoice('U1','U1','順化街廓與圍院攻堅（13.0–13.9）','3 × 3 城鎮街廓・相連建築／路障破障／圍院／多層屋頂')+
    '<h3>自由演練</h3>'+missionChoice('T1','01','啟動與移動','固定地圖・七枚算子・自動判定')+
    '<h3>單人快戰</h3>'+missionChoice('Q1','Q1','特雷維耶爾快戰','六個班・十回合・接敵與戰鬥自動結算');
  }else{
@@ -1078,9 +1114,12 @@ function dismissPanel(){
  else close();
 }
 function missionInfo(id,atTable=false,formation){
- const m=G.scenario(id);let body=m?campaignUI.missionBriefing(m):'<p>全體七枚算子從 B0 出發。全部抵達第 3 列即完成演練，沒有回合上限。</p><ol><li>抽取命令牌，依大數字取得排部命令。</li><li>點選編組中的單位，再點選相鄰地形。單位移動耗 1 點，同牌全排移動耗 2 點。</li><li>結束排部命令後，讀取下一張牌的小數字，折半捨去，作為一般主動點。</li></ol><p class="tagline">《野戰手冊 1》頁 7–14。手冊牌序重現前五回合，另可選擇隨機開局。</p>';
+ const m=G.scenario(id);
+ let body=m?.urbanScenario
+  ? '<p>'+esc(m.brief)+'</p><h3>勝利條件</h3><p>'+esc(m.objective)+'</p><h3>城鎮戰規則與設置（13.0–13.9）</h3><ul>'+m.setupNotes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>'
+  : m?campaignUI.missionBriefing(m):'<p>全體七枚算子從 B0 出發。全部抵達第 3 列即完成演練，沒有回合上限。</p><ol><li>抽取命令牌，依大數字取得排部命令。</li><li>點選編組中的單位，再點選相鄰地形。單位移動耗 1 點，同牌全排移動耗 2 點。</li><li>結束排部命令後，讀取下一張牌的小數字，折半捨去，作為一般主動點。</li></ol><p class="tagline">《野戰手冊 1》頁 7–14。手冊牌序重現前五回合，另可選擇隨機開局。</p>';
  if(id==='Q1')body=quickIntro();
- else if(m){
+ else if(m&&m.book){
   body+=button('camRef','查看任務書設置圖','secondary',m.id+'|'+m.mapPage);
   if(atTable){
    body+='<div class="buttonrow">'+button('close','返回棋桌','primary')+button('camHistory','閱讀戰役背景','',m.book)+'</div>';
@@ -1088,10 +1127,13 @@ function missionInfo(id,atTable=false,formation){
   }
   if(slots[id])body+='<p class="hint">已存進度・第 '+slots[id].turn+' 回合</p>';
   body+=campaignUI.form(m.book,formation);
+ }else if(m&&atTable){
+  body+='<div class="buttonrow">'+button('close','返回棋桌','primary')+'</div>';
+  dialog('missionInfo',title(id),body,id);return;
  }
  if(slots[id])body+='<div class="buttonrow">'+button('resume',m&&id!=='Q1'?'進入棋桌':id===s.id&&!s.series?'返回棋桌':'繼續已存進度','primary',id)+button('restart','重新設置','',id)+'</div>';
  else body+='<div class="buttonrow">'+button('start',id==='Q1'?'開始快戰':m?'進入棋桌':'使用示範牌序','primary',id)+(m?'':button('start','隨機開局','','random'))+'</div>';
- body+='<div class="buttonrow">'+(m&&id!=='Q1'?button('camMissions','返回'+campaigns.labels[m.book]+'戰役','flat tiny',m.book):button('missions','任務選單','flat tiny'))+'</div>';
+ body+='<div class="buttonrow">'+(m&&m.book&&id!=='Q1'?button('camMissions','返回'+campaigns.labels[m.book]+'戰役','flat tiny',m.book):button('missions','任務選單','flat tiny'))+'</div>';
  dialog('missionInfo',m&&id!=='Q1'?'任務簡報・'+m.id+' '+title(id):title(id),body,id);
 }
 function quickIntro(){return '<p>以諾曼第第一項任務的 4 × 3 地圖、十回合時限與原版行動牌，進行可獨立完成的快戰改編。</p><h3>目標</h3><p>十回合結束時，肅清第 1、2 列，並讓友軍留在已肅清的 A3 和 D3。</p><h3>本模式的改編規則</h3><ul><li>六枚班算子各有三階。全連共用鋼盔命令點，每回合最多 6 點，下回合最多保留 3 點；另抽一張讀左上角的小數字取得主動點。</li><li>移動一格、嘗試尋找掩蔽或重整各花 1 點。每個班每回合至多移動一次。掩蔽成功給予 +2，移動後失去。</li><li>雙方戰鬥時自動檢查有友軍的 PC，接敵以同格的一階敵方算子表示。每枚未壓制友軍提供 −1 敵方檢定修正，最多 −3。友軍檢定採地形值、掩蔽與暴露（−2）。</li><li>HIT 減一階並壓制，PIN 壓制，MISS 無效果。無敵軍同牌時於整理階段恢復。全體退場或回合用盡時結算。</li></ul><p class="tagline">正式任務的編制、命令鏈、事件、射界與特殊兵種另收在「諾曼第戰役」輔助棋桌。</p>';}
@@ -1428,12 +1470,18 @@ function selectCell(v){
      if(startMsg)notes.push(startMsg);
     }
     if(!u.casualty&&s.units.includes(u)){
-     const fromName=G.nameAt(u),toName=c.faceDown?'未揭開地形':(G.terrain(c.t)?.name||'地形');
+     const fromCell=G.at(s,u),fromName=G.nameAt(u),toName=c.faceDown?'未揭開地形':(G.terrain(c.t)?.name||'地形');
+     let stTag='';
+     if(window.FOF_URBAN?.isUrban(c)){
+      const uOpts=window.FOF_URBAN.entryOptions(s,fromCell,c,u);
+      u.urbanZone=uOpts[0]?.zone||'S';u.urbanLevel=0;
+      stTag='・進入'+window.FOF_URBAN.zoneLabel(c,u.urbanZone,0)+'（13.2.2 車輛僅限街道）';
+     }else{delete u.urbanZone;delete u.urbanLevel;}
      M.onMove(s,u,p);
      u.x=p.x;u.y=p.y;u.atMoved=true;u.atActedThisPhase=true;
-     for(const r of AT.passengers(s,u)){r.x=p.x;r.y=p.y;r.exposed=true;}
+     for(const r of AT.passengers(s,u)){r.x=p.x;r.y=p.y;r.exposed=true;if(u.urbanZone){r.urbanZone=u.urbanZone;r.urbanLevel=0;}else{delete r.urbanZone;delete r.urbanLevel;}}
      window.FOF_TERRAIN_VISIBILITY?.refresh(s);
-     notes.push(u.name+' 從 '+fromName+' 駛入 '+G.nameAt(c)+'（'+toName+'，途經 PC 忽略・10.5.2C）');
+     notes.push(u.name+' 從 '+fromName+' 駛入 '+G.nameAt(c)+'（'+toName+stTag+'，途經 PC 忽略・10.5.2C）');
      const destMsg=AT.resolveVofAgainstVehicle(s,u,true);
      if(destMsg)notes.push(destMsg);
      if(!u.casualty&&s.units.includes(u)){
@@ -1470,16 +1518,52 @@ function selectCell(v){
    if(u.exposed||u.pinned){tell('已暴露或受壓制的單位不可執行一般移動（4.2.2a）。');mode='';render();return;}
    if(!G.near(u,c)){tell('依規則 (4.2.2a) 每次移動僅能移往相鄰的地形卡。');return;}
    if(!campaigns.canMove(s,u,c)){tell('此任務的地圖移動限制不允許這個目的地。');return;}
+   const URB=window.FOF_URBAN,fromCell=G.at(s,u);
+   if(URB?.isUrban(c)){
+    const opts=URB.entryOptions(s,fromCell,c,u);
+    if(!opts.length){tell('依城鎮戰規則（13.2 / 13.7），目前無法從此方向直接進入該城鎮牌。');return;}
+    if(opts.length>1){
+     const body='<p class="hint">選擇 <b>'+esc(u.name)+'</b> 進入城鎮牌 <b>'+G.nameAt(c)+'</b> 的目標區域（13.2.1 / 13.6 / 13.7）：</p>'+
+      opts.map((o,idx)=>button('chooseUrbanEntry',o.label,'primary wide',u.id+'|'+c.x+','+c.y+'|'+idx)).join('')+
+      '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+     dialog('chooseUrbanEntry','選擇進入城鎮區域（13.2）',body);
+     return;
+    }
+    const chosen=opts[0];
+    runWithCommandCost(u,'移往 '+G.nameAt(c)+' '+chosen.label,pool=>{
+     edit(()=>{
+      const wasVof=URB.isUnitUnderVof(s,fromCell,u);
+      deductPool(pool.id,1);
+      const fromCoord=G.nameAt(u);
+      recordPatrol(u,{x:u.x,y:u.y},p);
+      if(u.side!=='marker')M.onMove(s,u,p);
+      u.x=p.x;u.y=p.y;u.urbanZone=chosen.zone;u.urbanLevel=chosen.level||0;
+      if(chosen.expose!==false)u.exposed=true;
+      window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+      const nowVof=!chosen.ignoreStreetVof&&URB.isUnitUnderVof(s,c,u);
+      let stopMsg='';
+      if(nowVof&&!wasVof){u.urbanStoppedTurn=s.turn;stopMsg='（依 13.2.5 移入新火力量區域，強制停止！）';}
+      const mineNote=checkMineEntry(u,c);
+      G.updateActivityLevel?.(s);
+      lastNotice=u.name+' 從 '+fromCoord+' 移入 '+G.nameAt(c)+'「'+chosen.label+'」，消耗 '+pool.label+' 1 點命令'+(chosen.expose===false?'（13.7 相連建築穿越不標暴露）':'並標為暴露')+stopMsg+'。'+mineNote;
+      G.note(s,lastNotice);
+     });
+     focus=c;mode='';selected=null;render();
+    });
+    return;
+   }
    runWithCommandCost(u,'移往 '+G.nameAt(c),pool=>{
     const fromCoord=G.nameAt(u),toCoord=G.nameAt(c),toName=c.faceDown?'未揭開地形':(G.terrain(c.t)?.name||'地形');
     const moveMsg=u.name+' 從 '+fromCoord+' 移至 '+toCoord+'（'+toName+'），消耗 '+pool.label+' 1 點命令並標為暴露（§4.2.2a）。';
     lastNotice=moveMsg;
     edit(()=>{
+     const wasVof=URB?URB.isUnitUnderVof(s,fromCell,u):false;
      deductPool(pool.id,1);
      recordPatrol(u,{x:u.x,y:u.y},p);
      if(u.side!=='marker')M.onMove(s,u,p);
-     u.x=p.x;u.y=p.y;
+     u.x=p.x;u.y=p.y;delete u.urbanZone;delete u.urbanLevel;
      if(s.phase!=='setup'&&u.side!=='marker'&&(fromCoord!==toCoord))u.exposed=true;
+     if(URB&&URB.isUnitUnderVof(s,c,u)&&!wasVof)u.urbanStoppedTurn=s.turn;
      const mineNote=checkMineEntry(u,c);
      G.updateActivityLevel?.(s);
      G.note(s,moveMsg+mineNote);
@@ -1823,6 +1907,18 @@ document.addEventListener('click',ev=>{
     if(isWave(e)&&!hasFriend&&e.y>1){
      const nextCell=G.at(s,{x:e.x,y:e.y-1});
      if(nextCell){e.y=nextCell.y;e.exposed=true;notes.push(e.name+' 依 (8.14) 人海衝鋒推進至 '+G.nameAt(nextCell));continue;}
+    }
+    // 13.1 & 13.2.3 In urban terrain, Streets & Courtyards count as uncovered: unpinned enemies move into available Building cover!
+    if(window.FOF_URBAN?.isUrban(c)){
+     window.FOF_URBAN.ensureUnitZone(c,e,'B1');
+     if(!window.FOF_URBAN.inCoverForCmdOrAi(c,e)&&!isATGun(e)){
+      const bMove=window.FOF_URBAN.intraMovesFor(s,c,e).find(m=>!m.blocked&&window.FOF_URBAN.isBuildingZone(m.zone));
+      if(bMove){
+       e.urbanZone=bMove.zone;e.urbanLevel=bMove.level||0;e.exposed=true;
+       notes.push(e.name+' 位於街道／庭院視為無掩蔽（13.1），依 (13.2.3) 牌內移入 '+window.FOF_URBAN.zoneLabel(c,e.urbanZone,e.urbanLevel));
+       continue;
+      }
+     }
     }
     // 8.6.2 / 8.6.4 General enemy behavior
     if(hasFriend){
@@ -2274,6 +2370,13 @@ document.addEventListener('click',ev=>{
     }
     return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+'，剩 '+target.steps+' 階'+(target.pinned?'並壓制':'')+'）';
    };
+   // 13.8.1 Dedicated Urban Point-Blank & Sector Combat Resolution
+   if(window.FOF_URBAN?.isUrban(c)){
+    const uSum=window.FOF_URBAN.resolveUrbanCombatCell(s,c,{weaponFireBlockReason,consumeAmmo,applyHitEffect});
+    G.updateActivityLevel?.(s);
+    G.note(s,G.nameAt(c)+' 城鎮雙方戰鬥同時結算（13.8.1）：'+(uSum.join('；')||'本牌各區域無有效火力。'));
+    return;
+   }
    // 7.13 Demolition & 7.14 Flamethrower resolve before general combat
    const summary=[];
    if(c.marks.some(m=>/^爆破攻擊/.test(m))){
@@ -3225,18 +3328,293 @@ document.addEventListener('click',ev=>{
   const nm=hqUnit?.name||v;
   const hqCell=hqUnit?G.at(s,hqUnit):null;
   const underSniper=!!(hqCell&&hqCell.marks.some(m=>/VOF\s+S!/i.test(m)));
+  // 4.1.2A & 13.1: +1 command draw bonus when HQ is inside an Urban Building sector (NOT Streets/Courtyards!) or under Cover!
+  const inUrbanOrCover=!!(hqCell&&(window.FOF_URBAN?.isUrban(hqCell)?window.FOF_URBAN.inCoverForCmdOrAi(hqCell,hqUnit):hqUnit?.covered));
   edit(()=>{
    const card=G.draw(s,1,nm+' 啟動命令（3.3）')[0];
    const rawPts=Number(card?.command||0);
-   const pts=Math.max(0,rawPts-(underSniper?3:0)); // 7.15 Sniper target card imposes -3 command draw penalty
+   const pts=Math.max(1,rawPts-(underSniper?3:0)+(inUrbanOrCover?1:0)); // 3.3.1 min 1 pt on activation; 7.15 -3 sniper; 4.1.2A / 13.1 +1 in building/cover
    s.tracks[v]=Math.max(0,Number(s.tracks[v]||0)+pts);
    s.commandAreas=s.commandAreas||{};
    s.commandAreas[v]=s.tracks[v]>0?'available':'done';
    s.activatedHqs=[...(s.activatedHqs||[]),v];
    s.activeCmd=v;
-   G.note(s,nm+' 依規則 (3.3) 抽牌啟動，鋼盔數字 '+rawPts+(underSniper?'（受狙擊手 7.15 懲罰 −3）':'')+'，獲得 '+pts+' 點命令（目前共 '+s.tracks[v]+' 點）。');
+   G.note(s,nm+' 依規則 (3.3) 抽牌啟動，鋼盔數字 '+rawPts+(inUrbanOrCover?'（建築／掩蔽內 +1・4.1.2A/13.1）':'')+(underSniper?'（受狙擊手 7.15 懲罰 −3）':'')+'，獲得 '+pts+' 點命令（目前共 '+s.tracks[v]+' 點）。');
   });
   if(nextDrawTier())openTierDrawModal();else close();
+  break;
+ }
+ case 'chooseUrbanEntry':{
+  const URB=window.FOF_URBAN,[uid,pos,idxStr]=v.split('|'),idx=Number(idxStr);
+  const u=s.units.find(x=>x.id===uid),tc=G.at(s,readPos(pos));
+  close();
+  if(!URB||!u||!tc||s.phase!=='orders')break;
+  const fromCell=G.at(s,u),opts=URB.entryOptions(s,fromCell,tc,u),chosen=opts[idx];
+  if(!chosen)break;
+  runWithCommandCost(u,'移往 '+G.nameAt(tc)+' '+chosen.label,pool=>{
+   edit(()=>{
+    const wasVof=URB.isUnitUnderVof(s,fromCell,u);
+    deductPool(pool.id,1);
+    const fromCoord=G.nameAt(u),dest={x:tc.x,y:tc.y};
+    recordPatrol(u,{x:u.x,y:u.y},dest);
+    if(u.side!=='marker')M.onMove(s,u,dest);
+    u.x=tc.x;u.y=tc.y;u.urbanZone=chosen.zone;u.urbanLevel=chosen.level||0;
+    if(chosen.expose!==false)u.exposed=true;
+    window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+    const nowVof=!chosen.ignoreStreetVof&&URB.isUnitUnderVof(s,tc,u);
+    let stopMsg='';
+    if(nowVof&&!wasVof){u.urbanStoppedTurn=s.turn;stopMsg='（依 13.2.5 移入新火力量區域，強制停止！）';}
+    const mineNote=checkMineEntry(u,tc);
+    G.updateActivityLevel?.(s);
+    lastNotice=u.name+' 從 '+fromCoord+' 移入 '+G.nameAt(tc)+'「'+chosen.label+'」，消耗 '+pool.label+' 1 點命令'+(chosen.expose===false?'（13.7 相連建築穿越不標暴露）':'並標為暴露')+stopMsg+'。'+mineNote;
+    G.note(s,lastNotice);
+   });
+   focus=tc;mode='';selected=null;render();
+  });
+  break;
+ }
+ case 'tableUrbanIntra':{
+  const URB=window.FOF_URBAN,u=s.units.find(x=>x.id===v);
+  if(!URB||!u||s.phase!=='orders')break;
+  const c=G.at(s,u);if(!URB.isUrban(c))break;
+  if(u.urbanStoppedTurn===s.turn)return tell('依規則 (13.2.5)，本回合移入新火力量區域後已強制停止，不可再移動！');
+  const moves=URB.intraMovesFor(s,c,u);
+  if(!moves.length)return tell('目前所在位置沒有可移動的相鄰區域（13.2）。');
+  const body='<p class="hint">選擇 <b>'+esc(u.name)+'</b> 在 <b>'+G.nameAt(c)+'</b>（目前：'+esc(URB.zoneLabel(c,u.urbanZone,u.urbanLevel||0))+'）的牌內移動目標（1 點命令，即使已暴露仍可多次執行・13.2.3）：</p>'+
+   moves.map((m,i)=>m.blocked
+    ?'<div class="rule-block-note"><b>'+esc(m.label)+'</b>：'+esc(m.blocked)+'</div>'
+    :button('chooseUrbanIntra',m.label,'primary wide',u.id+'|'+i)).join('')+
+   '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+  dialog('chooseUrbanIntra','城鎮牌內移動（13.2 / 13.3 / 13.4）',body);
+  break;
+ }
+ case 'chooseUrbanIntra':{
+  const URB=window.FOF_URBAN,[uid,idxStr]=v.split('|'),idx=Number(idxStr);
+  const u=s.units.find(x=>x.id===uid),c=u&&G.at(s,u);
+  close();
+  if(!URB||!u||!URB.isUrban(c)||s.phase!=='orders')break;
+  const m=URB.intraMovesFor(s,c,u)[idx];
+  if(!m||m.blocked)break;
+  runWithCommandCost(u,G.nameAt(c)+' 牌內'+m.label,pool=>{
+   edit(()=>{
+    const wasVof=URB.isUnitUnderVof(s,c,u);
+    deductPool(pool.id,1);
+    const oldLoc=URB.zoneLabel(c,u.urbanZone,u.urbanLevel||0);
+    u.urbanZone=m.zone;u.urbanLevel=m.level||0;u.exposed=true;
+    window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+    const nowVof=URB.isUnitUnderVof(s,c,u);
+    let stopMsg='';
+    if(nowVof&&!wasVof){u.urbanStoppedTurn=s.turn;stopMsg='（依 13.2.5 移入先前未影響的新火力量區域，必須立即停止，本回合不可再移動！）';}
+    G.updateActivityLevel?.(s);
+    lastNotice=u.name+' 於 '+G.nameAt(c)+' 消耗 '+pool.label+' 1 點命令，由「'+oldLoc+'」'+m.label+' 並標為暴露（13.2.3）'+stopMsg+'。';
+    G.note(s,lastNotice);
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableUrbanBreachDemo':{
+  const URB=window.FOF_URBAN,u=s.units.find(x=>x.id===v);
+  if(!URB||!u||s.phase!=='orders')break;
+  const c=G.at(s,u);if(!URB.isUrban(c))break;
+  runWithCommandCost(u,'使用爆破包開闢突破口（13.6.1）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const res=URB.resolveDemoBreach(s,u,expDrawMod(u),consumeSkillBonusDraws());
+    if(res?.log){lastNotice=res.log;G.note(s,res.log);}
+    G.updateActivityLevel?.(s);
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableUrbanBreachHeavy':{
+  const URB=window.FOF_URBAN,u=s.units.find(x=>x.id===v);
+  if(!URB||!u||s.phase!=='orders')break;
+  const uc=G.at(s,u);
+  const cands=s.map.filter(c=>URB.isUrban(c)&&(c.urban.barricaded||c.urban.kind==='compound')&&(G.same(uc,c)||G.near(uc,c)));
+  if(!cands.length)return tell('射程內沒有設路障或圍院的城鎮地形牌（13.6.2）。');
+  const rows=[];
+  for(const tc of cands){
+   const zones=G.same(uc,tc)?[URB.isStreetZone(u.urbanZone)?u.urbanZone:'S']:URB.entryOptions(s,uc,tc,u).filter(o=>URB.isStreetZone(o.zone)).map(o=>o.zone);
+   for(const z of [...new Set(zones.length?zones:['S'])]){
+    if(!(tc.urban.breaches||[]).includes(z))rows.push({tc,z,label:G.nameAt(tc)+'・'+URB.zoneLabel(tc,z,0)+'（'+URB.cardSummary(tc)+'）'});
+   }
+  }
+  if(!rows.length)return tell('目標方向已開闢突破口（13.6）。');
+  const body='<p class="hint">選擇 <b>'+esc(u.name)+'</b> 要以重武器轟開突破口的目標牆面（消耗 1 點命令與 1 點彈藥・13.6.2）：</p>'+
+   rows.map(r=>button('chooseUrbanBreachHeavy',r.label,'primary wide',u.id+'|'+r.tc.x+','+r.tc.y+'|'+r.z)).join('')+
+   '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+  dialog('chooseUrbanBreachHeavy','重武器破障射擊（13.6.2）',body);
+  break;
+ }
+ case 'chooseUrbanBreachHeavy':{
+  const URB=window.FOF_URBAN,[uid,pos,z]=v.split('|');
+  const u=s.units.find(x=>x.id===uid),tc=G.at(s,readPos(pos));
+  close();
+  if(!URB||!u||!URB.isUrban(tc)||s.phase!=='orders')break;
+  runWithCommandCost(u,'對 '+G.nameAt(tc)+' 重武器破障射擊（13.6.2）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const ammoMsg=consumeAmmo(u,1);
+    const res=URB.resolveHeavyWeaponBreach(s,u,tc,z,expDrawMod(u),consumeSkillBonusDraws());
+    if(res?.log){lastNotice=res.log+ammoMsg;G.note(s,lastNotice);}
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableUrbanGrenade':{
+  const URB=window.FOF_URBAN,u=s.units.find(x=>x.id===v);
+  if(!URB||!u||s.phase!=='orders')break;
+  const targets=URB.legalGrenadeOrPyroTargets(s,u,false);
+  if(!targets.length)return tell('依城鎮手榴彈合法目標表（13.9），目前位置視線內沒有可投擲手榴彈的已發現敵軍區域。');
+  const body='<p class="hint">依規則 (13.9.1 / 13.9.2) 城鎮手榴彈合法目標表，選擇投擲目標區域（致命命中將忽略該區域建築掩蔽值・13.8.1）：</p>'+
+   targets.map((t,i)=>button('chooseUrbanGrenade',t.label,'primary wide',u.id+'|'+i)).join('')+
+   '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+  dialog('chooseUrbanGrenade','城鎮手榴彈攻擊（13.9）',body);
+  break;
+ }
+ case 'chooseUrbanGrenade':{
+  const URB=window.FOF_URBAN,[uid,idxStr]=v.split('|'),idx=Number(idxStr);
+  const u=s.units.find(x=>x.id===uid);
+  close();
+  if(!URB||!u||s.phase!=='orders')break;
+  const tgt=URB.legalGrenadeOrPyroTargets(s,u,false)[idx];
+  if(!tgt)break;
+  runWithCommandCost(u,'城鎮手榴彈攻擊 '+tgt.label+'（13.9）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const draws=Math.max(1,2+expDrawMod(u)+consumeSkillBonusDraws());
+    const cards=G.draw(s,draws,'城鎮手榴彈 '+u.name+' → '+tgt.label+'（13.9 / 7.10）');
+    const gHits=cards.filter(x=>x.grenade).length;
+    const tk=URB.zoneKey(tgt.zone,tgt.level);
+    tgt.cell.urban.sectorMarks=tgt.cell.urban.sectorMarks||{};
+    const arr=tgt.cell.urban.sectorMarks[tk]||(tgt.cell.urban.sectorMarks[tk]=[]);
+    const notes=[];
+    if(gHits>=2){
+     arr.push('致命榴彈 −8');
+     notes.push(u.name+' 抽 '+draws+' 張出現 '+gHits+' 個榴彈達成「致命命中」（13.8.1 忽略區域掩蔽值，以 −8 結算）');
+    }else if(gHits===1){
+     arr.push('友軍榴彈 −4');
+     notes.push(u.name+' 抽 '+draws+' 張命中 '+tgt.label+'（放置區域榴彈 −4，現可依 13.2.2 衝入該建築區域！）');
+    }else{
+     if(!tgt.cell.marks.includes('榴彈未命中'))tgt.cell.marks.push('榴彈未命中');
+     notes.push(u.name+' 抽 '+draws+' 張未命中，依 (13.8.1) 放置影響全牌的「榴彈未命中（−1）」');
+    }
+    // 7.10.5 Free grenade counterattack by unpinned enemies in target sector if they can throw back per 13.9!
+    const uc=G.at(s,u);
+    if(URB.canThrowUrban(tgt.cell,tgt.zone,tgt.level,uc,u.urbanZone,u.urbanLevel||0)){
+     const eInSec=G.unitsAt(s,tgt.cell).filter(e=>e.side==='enemy'&&!e.casualty&&!e.pinned&&e.urbanZone===tgt.zone&&(e.urbanLevel||0)===tgt.level);
+     const uk=URB.zoneKey(u.urbanZone,u.urbanLevel||0);
+     for(const e of eInSec){
+      const eCards=G.draw(s,Math.max(1,2+(e.experience==='veteran'?1:e.experience==='green'?-1:0)),'敵軍城鎮榴彈反擊 '+e.name+'（7.10.5 / 13.9）');
+      const eh=eCards.filter(x=>x.grenade).length;
+      if(eh>=1){
+       uc.urban.sectorMarks=uc.urban.sectorMarks||{};
+       (uc.urban.sectorMarks[uk]??=[]).push('敵軍榴彈 −'+(eh>=2?8:4));
+       notes.push(e.name+' 依 (7.10.5 / 13.9) 回擲榴彈反擊命中（−'+(eh>=2?8:4)+'）');
+      }
+     }
+    }
+    lastNotice='依規則 (13.9) 城鎮手榴彈結算：'+notes.join('；')+'。';
+    G.note(s,lastNotice);
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableUrbanSmoke':{
+  const URB=window.FOF_URBAN,u=s.units.find(x=>x.id===v);
+  if(!URB||!u||s.phase!=='orders')break;
+  const targets=URB.legalGrenadeOrPyroTargets(s,u,true);
+  if(!targets.length)return tell('目前位置沒有合法煙霧投擲區域（13.9）。');
+  const body='<p class="hint">依規則 (13.9.1–13.9.3) 選擇投擲煙霧的區域（街道煙霧阻擋所有高度穿街視線；建築煙霧僅留在該區且阻擋區內向外視線；牌上有煙霧即可依 13.2.2 進入敵占建築！）：</p>'+
+   targets.map((t,i)=>button('chooseUrbanSmoke',t.label,'primary wide',u.id+'|'+i)).join('')+
+   '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+  dialog('chooseUrbanSmoke','城鎮投擲煙霧／白磷（13.9）',body);
+  break;
+ }
+ case 'chooseUrbanSmoke':{
+  const URB=window.FOF_URBAN,[uid,idxStr]=v.split('|'),idx=Number(idxStr);
+  const u=s.units.find(x=>x.id===uid);
+  close();
+  if(!URB||!u||s.phase!=='orders')break;
+  const tgt=URB.legalGrenadeOrPyroTargets(s,u,true)[idx];
+  if(!tgt)break;
+  runWithCommandCost(u,'向 '+tgt.label+' 投擲煙霧（13.9）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    tgt.cell.urban.sectorSmoke=tgt.cell.urban.sectorSmoke||{};
+    tgt.cell.urban.sectorSmoke[URB.zoneKey(tgt.zone,URB.isStreetZone(tgt.zone)?0:tgt.level)]='煙霧';
+    window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+    lastNotice=u.name+' 消耗 '+pool.label+' 1 點命令，依 (13.9.1–13.9.3) 向 '+tgt.label+' 投擲煙霧（阻斷該區向外視線'+(URB.isStreetZone(tgt.zone)?'及全高度穿街視線':'')+'）！';
+    G.note(s,lastNotice);
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableUrbanFlame':{
+  const URB=window.FOF_URBAN,u=s.units.find(x=>x.id===v);
+  if(!URB||!u||s.phase!=='orders')break;
+  const c=G.at(s,u);if(!URB.isUrban(c))break;
+  URB.ensureUnitZone(c,u);
+  if(URB.isBuildingZone(u.urbanZone))return tell('依規則 (7.14)，不能從建築內部使用火焰噴射器！');
+  const bZone=Object.keys(URB.specOf(c).zones).find(z=>URB.isBuildingZone(z)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty&&e.urbanZone===z));
+  if(!bZone)return tell('依規則 (13.1)，街道與庭院不能成為火焰噴射器目標，僅能針對有敵軍的建築區域發動！');
+  runWithCommandCost(u,'對 '+URB.zoneLabel(c,bZone,0)+' 發動火焰噴射器攻堅（13.1 / 7.14）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const ammoMsg=consumeAmmo(u,1);
+    c.urban.flameTargetZone=bZone;
+    lastNotice=u.name+' 消耗 '+pool.label+' 1 點命令，依 (13.1 / 7.14) 自外部向 '+G.nameAt(c)+'「'+URB.zoneLabel(c,bZone,0)+'」噴射火焰（戰鬥階段自動命中該建築區敵軍）！'+ammoMsg;
+    G.note(s,lastNotice);
+   });
+   render();
+  });
+  break;
+ }
+ case 'vehUrbanStreet':{
+  const URB=window.FOF_URBAN,AT=window.FOF_AT,u=s.units.find(x=>x.id===v);
+  if(!URB||!AT||!u||s.phase!=='vehicles')break;
+  const c=G.at(s,u);if(!URB.isUrban(c))break;
+  URB.ensureUnitZone(c,u,'S');
+  const curZ=URB.isStreetZone(u.urbanZone)?u.urbanZone:'S';
+  const adjStreets=URB.DIRS[curZ].adj;
+  const body='<p class="hint">依規則 (13.2.2)，地面車輛只能進入或穿越街道區域，且於同牌街道間移動時須<b>分別結算起點街道與終點街道的火力量（即使來自同一來源）與反應射擊</b>：</p>'+
+   adjStreets.map(st=>button('chooseVehUrbanStreet','駛往 '+G.nameAt(c)+'・'+URB.zoneLabel(c,st,0),'primary wide',u.id+'|'+st)).join('')+
+   '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+  dialog('chooseVehUrbanStreet','車輛牌內街道移動（13.2.2）',body);
+  break;
+ }
+ case 'chooseVehUrbanStreet':{
+  const URB=window.FOF_URBAN,AT=window.FOF_AT,[uid,st]=v.split('|');
+  const u=s.units.find(x=>x.id===uid),c=u&&G.at(s,u);
+  close();
+  if(!URB||!AT||!u||!URB.isUrban(c)||!URB.isStreetZone(st)||s.phase!=='vehicles')break;
+  edit(()=>{
+   const notes=[];
+   const oldLabel=URB.zoneLabel(c,u.urbanZone||'S',0);
+   // 13.2.2 Resolve start street VOF AND destination street VOF separately (even if same VOF!), plus Reaction Fire!
+   const startMsg=AT.resolveVofAgainstVehicle(s,u,false);if(startMsg)notes.push('起點街道：'+startMsg);
+   if(!u.casualty&&s.units.includes(u)){
+    u.urbanZone=st;u.urbanLevel=0;u.atMoved=true;u.atActedThisPhase=true;
+    for(const r of AT.passengers(s,u)){r.urbanZone=st;r.urbanLevel=0;r.exposed=true;}
+    notes.push(u.name+' 於 '+G.nameAt(c)+' 由 '+oldLabel+' 繞行至 '+URB.zoneLabel(c,st,0)+'（13.2.2）');
+    const destMsg=AT.resolveVofAgainstVehicle(s,u,true);if(destMsg)notes.push('終點街道：'+destMsg);
+    if(!u.casualty&&s.units.includes(u))notes.push(...AT.triggerReactionFire(s,u,true));
+   }
+   if(u.casualty||!s.units.includes(u)){
+    selected=null;mode='';
+    const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+    s.atTurnSide='friendly';
+   }
+   G.updateActivityLevel?.(s);
+   lastNotice=notes.join('；');
+   G.note(s,lastNotice);
+  });
+  render();
   break;
  }
  case 'autoDraw':armDraw({type:'batch',n:Math.max(1,Math.min(12,Number(v)||1))});break;

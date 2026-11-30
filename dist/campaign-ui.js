@@ -152,7 +152,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   dialog('fieldPromote','重試／巡邏間經驗晉升（3.9 / 12.1）',html);
  }
  function setupPanel(s){const m=G.scenario(s.id);if(!m||s.id==='Q1')return '';
-  let controls=action('Ref','翻閱任務書',s.id+'|'+m.mapPage);
+  let controls=m.book?action('Ref','翻閱任務書',s.id+'|'+m.mapPage):'';
   if(s.series)controls+=action('Status','戰役紀錄','');
   if(s.phase==='setup'&&m.katusa?.standalone&&!s.series)controls+=action('Katusa','選擇韓籍班','');
   if(s.phase==='setup'&&m.book==='V'&&!s.deploymentConfirmed&&s.attempt===1&&s.id!=='VN8')controls+=action('Form','連隊編制','');
@@ -161,7 +161,8 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   if(s.planes?.length&&s.phase!=='setup')controls+=action('Flight','飛行管制卡','');
   if(s.phase==='setup'&&m.book==='V')controls+=action('Deploy','編組與登場','');
   if(s.series&&m.patrol?.optionalInCampaign&&s.phase==='setup')controls+=action('Skip','略過本排巡邏','');
-  if(m.book==='H'&&m.maxAdditionalRows||['K3','K4','VN5'].includes(s.id)||['N6','N7','K6','K7'].includes(s.id))controls+=action('MapTools','任務地圖調整','');
+  const hasTown=s.map.some(c=>c.y&&!c.faceDown&&!c.urban&&['village','church','farm'].includes(String(G.terrain(c.t)?.type||'').toLowerCase()));
+  if(m.book==='H'&&m.maxAdditionalRows||['K3','K4','VN5'].includes(s.id)||['N6','N7','K6','K7'].includes(s.id)||hasTown)controls+=action('MapTools','任務地圖調整','');
   let facing='';
   if(s.phase==='setup'){
    const total=s.rows*s.cols,backs=s.map.filter(c=>c.faceDown).length;
@@ -319,7 +320,13 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     break;
    }
    case 'camMapTools':mapTools(s);break;
-   case 'camMapApply':{if(edit(()=>C.adjustMap(s,v))){close();}else tell('此地圖已達範圍上限。');break;}
+   case 'camMapApply':{
+    if(v==='urbanize'){
+     if(edit(()=>{const n=window.FOF_URBAN?.urbanizeMapCards(s)||0;if(!n)return false;G.note(s,'已依第 13 章（13.1）將地圖上 '+n+' 張村莊／教堂／農場牌轉換為多區域城鎮地形牌！');return true;}))close();
+     else tell('地圖上沒有可轉換的村莊／教堂／農場地形牌。');
+     break;
+    }
+    if(edit(()=>C.adjustMap(s,v))){close();}else tell('此地圖已達範圍上限。');break;}
    default:return false;
   }return true;
  }
@@ -328,6 +335,8 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    if(m.maxAdditionalRows&&s.rows===m.rows)html+=action('MapApply','新增前方一列','row');
    if(['K3','K4','VN5'].includes(s.id))html+='<p>主抵抗線在第 '+(s.mlr||2)+' 列上方。</p>'+action('MapApply','前移主抵抗線','mlr+')+action('MapApply','後移主抵抗線','mlr-');
    if(['K6','K7','N6','N7'].includes(s.id))html+=action('MapApply','新增左側縱欄','left')+action('MapApply','新增右側縱欄','right');
+   const hasTown=s.map.some(c=>c.y&&!c.faceDown&&!c.urban&&['village','church','farm'].includes(String(G.terrain(c.t)?.type||'').toLowerCase()));
+   if(hasTown)html+='<p>城鎮街廓選項（13.1）：將地圖上的村莊、教堂與農場轉為具四側街道、建築與圍院的城鎮戰地形牌。</p>'+action('MapApply','啟用城鎮街廓區域（13.1）','urbanize','primary');
    dialog('mapTools','任務地圖',html);
  }
  return {directory,missionBriefing,reader,setupPanel,status,handle,form};
