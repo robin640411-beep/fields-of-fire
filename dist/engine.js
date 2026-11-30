@@ -227,6 +227,20 @@ function skipReason(s,p){
  if(p==='combat')return '自動略過雙方戰鬥（3.7）：目前沒有待判定 PC 或交火中敵軍。';
  return '';
 }
+function updatePendingFireMissions(s){
+ const flipped=[];
+ for(const c of s.map){
+  const idx=c.marks.findIndex(m=>/^待發\s*[−-](\d+)/.test(m));
+  if(idx>=0){
+   const val=RegExp.$1;
+   c.marks.splice(idx,1);
+   const inc='來襲 −'+val;
+   if(!c.marks.includes(inc))c.marks.push(inc);
+   flipped.push(nameAt(c)+'（'+inc+'）');
+  }
+ }
+ if(flipped.length)note(s,'依規則 (7.16.3) 火力任務更新步驟：待發火力翻面生效 → '+flipped.join('、')+'。');
+}
 function advanceTable(s){
  const m=scenario(s.id);
  if(s.outcome)return false;
@@ -240,15 +254,15 @@ function advanceTable(s){
    if(m.mode==='patrol'){s.phase='patrolresult';note(s,'請依任務書登錄本次巡邏結果。');return true;}
    const gs=goals(s);s.outcome=gs.length&&gs.every(g=>g.done)?'win':'loss';note(s,s.outcome==='win'?'任務目標全部達成。':'回合用盡，尚有未達成的目標。');return true;
   }
-  for(const u of s.units){u.exposed=false;u.moved='';}
-  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.generalPoints=0;s.activeCmd=null;note(s,'依規則 (3.8) 清理階段自動移除暴露標記、清除未用完之一般主動點，進入第 '+s.turn+' 回合。');return true;
+  for(const u of s.units){u.exposed=false;u.moved='';u.minePinned=false;}
+  s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.generalPoints=0;s.activeCmd=null;note(s,'依規則 (3.8 / 7.10.6 / 7.11.5) 清理階段自動移除暴露、榴彈、集中火力、煙霧與已結算來襲標記，進入第 '+s.turn+' 回合。');return true;
  }
  let idx=phases.indexOf(s.phase);if(idx<0||idx>=phases.length-1)return false;
  const skipped=[];
  do{
   idx++;
   s.phase=phases[idx];
-  if(s.phase==='combat')revealPCs(s);
+  if(s.phase==='combat'){revealPCs(s);updatePendingFireMissions(s);}
   if(s.phase!=='cleanup'&&s.phase!=='orders'&&isPhaseEmpty(s,s.phase)){
    skipped.push(skipReason(s,s.phase));
   }else{
@@ -359,10 +373,20 @@ function autoDeployContact(s,c,item,rollNote){
  const addTargetMark=m=>{
   if(!c.marks.includes(m)){c.marks.push(m);addedTargetMarks.push(m);}
  };
- if(/地雷/.test(t)){addTargetMark('地雷');}
+ if(/地雷/.test(t)){
+  addTargetMark('地雷');
+  for(const u of unitsAt(s,c).filter(x=>!x.casualty&&x.side!=='marker')){
+   const mCards=draw(s,3,'地雷觸發檢查 '+u.name+'（7.9.1 / 8.7.1）');
+   if(mCards.some(x=>x.bursts>0||x.short)){
+    u.minePinned=true;
+    if(!c.marks.includes('地雷命中 −4'))c.marks.push('地雷命中 −4');
+   }
+  }
+ }
+ if(/詭雷/.test(t)){addTargetMark('詭雷 −4');}
  if(/來襲砲火|砲擊|迫擊砲火力/.test(t)){addTargetMark('來襲砲火');addTargetMark('VOF H');}
  if(/照明/.test(t)){addTargetMark('照明彈');}
- if(/狙擊手/.test(t)){addEnemy('德軍狙擊手','Sniper','de-sniper',1);addEnemyMark('未發現');}
+ if(/狙擊手/.test(t)){addEnemy('德軍狙擊手','Sniper','de-sniper',1);addEnemyMark('未發現');addTargetMark('VOF S');addTargetMark('VOF S!');}
  if(/重機槍/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addTargetMark('VOF A');}
  else if(/輕機槍|機槍巢/.test(t)){addEnemy('德軍輕機槍組','1/LMG','de-lmg',2);addTargetMark('VOF A');}
  if(/碉堡/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addEnemyMark('碉堡 +4');addTargetMark('VOF A');}

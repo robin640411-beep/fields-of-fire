@@ -42,7 +42,7 @@ function symbol(label,state,cell){
   [/VOF\s+S!/i,'vof-sniper'],[/VOF\s+([PSAH])\b|^([PSAH]) 火力量/i,m=>'vof-'+(m[1]||m[2]).toLowerCase()],
   [/^(待發|來襲).*?([34567])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
   [/來襲|砲火|轟擊/,'incoming-4'],
-  [/^PDF\b|^主要射向/i,'pdf'],[/^雷區/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],[/集中火力/,'conc'],[/榴彈未命中/,'grenade-miss'],
+  [/^PDF\b|^主要射向/i,'pdf'],[/^雷區|^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],[/集中火力/,'conc'],[/榴彈未命中/,'grenade-miss'],[/榴彈/,'grenade'],[/爆破未命中/,'grenade-miss'],[/爆破/,'grenade'],[/火焰/,'incoming-4'],[/校射目標/,'concentration-arty-211'],
   [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體/,'bunker'],[/堅固建築/,'strongbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],
   [/未(?:被)?發現/,'unspotted'],[/主要目標/,'obj1'],[/次要目標/,'obj2'],[/已確保/,'secure'],[/傷亡收集點/,'ccp']
  ]){
@@ -91,7 +91,12 @@ function cleanup(s){
   const c=FOF.at(s,m);
   if(!c.marks.some(v=>symbol(v)==='mines')&&!FOF.unitsAt(s,c).some(v=>v.art==='mines'))c.marks.push('雷區');
  }
- for(const c of s.map)c.marks=c.marks.filter(m=>!temporary.has(symbol(m)));
+ for(const c of s.map){
+  c.marks=c.marks.filter(m=>{
+   if(/榴彈|集中火力|爆破|火焰|煙霧|照明彈|間接迫砲|來襲\s*[−-]\d+/.test(m))return false;
+   return !temporary.has(symbol(m));
+  });
+ }
  s.units=s.units.filter(m=>m.side!=='marker'||(!temporary.has(m.art)&&!(m.art==='claymore'&&m.scope==='unit')));
 }
 function onMove(s,u,p){

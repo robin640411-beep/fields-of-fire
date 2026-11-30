@@ -110,21 +110,93 @@ const RULES = {
     title: '§6.1 自動開火與更新射向',
     body: '當單位發現敵軍且符合射擊條件時會自動開火，不需花費命令點。系統直接為其標記主要射向（PDF）並對目標牌施加對應火力量（VOF），於戰鬥階段自動結算。'
   },
+  '6.4': {
+    title: '6.4 戰鬥判定與淨戰鬥修正值（NCM）',
+    body: 'NCM = 影響該單位的最佳（最低）火力量 + 火力量修正（集中火力 −1、交叉火力 −1、榴彈未命中 −1、爆破未命中 −2）+ 能見度修正 + 防守狀態／地形與掩蔽修正（範圍 −4 至 +6）。所有戰鬥同時結算（6.4.1）；MISS 會解除已受壓制單位的壓制（6.4.2A）；HIT 則再抽一張牌依經驗等級讀取 C/P/L/F/A 命中效果並壓制倖存者（6.4.3）。'
+  },
+  '7': {
+    title: '7.0 武器與火力支援',
+    body: '涵蓋輕武器（7.1）、三腳架機槍（7.2）、迫擊砲直／間接瞄準（7.3）、火箭與無後座力砲（7.4）、地雷（7.9）、榴彈攻擊與免費反擊（7.10）、集中火力（7.11）、卡彈（7.12）、爆破包（7.13）、火焰噴射器（7.14）、狙擊手（7.15）、間接火力任務與落短彈（7.16）及彈藥管理（7.18）。'
+  },
+  '7.1': {
+    title: '7.1 輕武器與 A/S 火力量',
+    body: '步槍與輕機槍產生 S（0）火力量；配備突擊步槍／衝鋒槍的 A/S 單位在同牌（零距離）使用 A（−1），其他距離使用 S（0）。'
+  },
+  '7.2.1': {
+    title: '7.2.1 三腳架機槍',
+    body: '三腳架機槍具掠射、超越射擊與建立 FPL 能力；嘗試集中火力時多抽 1 張牌（7.11），但處於暴露狀態時完全不能射擊，且不可滲透移動。'
+  },
   '7.2.4': {
-    title: '§7.2.4 最後防護線（FPL）',
-    body: '火力量上方印有箭頭的機槍算子可配置「最後防護線（FPL）」標記。配置後會等待連部發出信號，啟動時沿斜箭頭方向施加 H（重武器）火力量。若改下「轉移射擊」命令，則移除 FPL 並恢復一般主要射向處理。'
+    title: '7.2.4 最終防護射線（FPL）',
+    body: '防禦任務中三腳架機槍可設定對角線 FPL；由連指揮部下令啟動後，對射線上所有牌施加 H（−3）火力量（忽略能見度限制），每回合消耗 2 點彈藥。'
+  },
+  '7.3.1': {
+    title: '7.3.1 迫擊砲射擊限制',
+    body: '迫擊砲不能在零距離（同牌）射擊、不能從建築／掩體／洞穴／碉堡或樹林／叢林內射擊，且暴露時完全不能射擊；但可越過己方占據牌射擊。'
+  },
+  '7.3.2': {
+    title: '7.3.2 迫擊砲直接與間接瞄準',
+    body: '多階迫擊砲分隊與合格指揮部保持通信且指揮部看見目標時，可受命執行間接瞄準：無須抽牌，直接在射程內目標牌放置重武器火力量（−3，地形效果視同來襲砲火），消耗 1 點彈藥並於清理階段移除。'
+  },
+  '7.4': {
+    title: '7.4 火箭發射器與無後座力砲',
+    body: '巴祖卡與無後座力砲不能從建築、掩體、洞穴或碉堡內射擊；H 級重型無後座力砲暴露時不能射擊。'
+  },
+  '7.9.1': {
+    title: '7.9.1 地雷（Mines）',
+    body: '任何步兵或車輛進入地雷牌時抽 3 張行動牌，任一牌出現爆炸圖示即被命中（本回合不可再移動，並於戰鬥效果步驟承受地雷攻擊）。不受能見度影響。'
   },
   '7.9.2': {
-    title: '§7.9.2 闊劍地雷（Claymore Mine）',
-    body: '闊劍地雷平時留在任務指定的地形卡上；當指定同牌敵軍引爆時，對該目標單位直接施加 −4 火力量攻擊，並於整理階段移除該地雷標記。'
+    title: '7.9.2 闊刀地雷（Claymore）',
+    body: '對同牌指定敵軍施加 −4 火力量攻擊（不受能見度影響），清理階段移除。'
+  },
+  '7.10': {
+    title: '7.10 榴彈攻擊（Grenade Attack）',
+    body: '抽 2 張牌（依經驗修正）：1 張榴彈圖示放置 −4 榴彈火力量（可累加、忽略能見度）；2 張以上達成致命命中（7.10.3，剝奪掩蔽或 −8）；失敗則放「榴彈未命中 −1」（7.10.4）。同牌正常敵軍會自動免費榴彈反擊（7.10.5）。同牌手榴彈不耗彈藥，遠距 G! 消耗 1 點彈藥。'
+  },
+  '7.11': {
+    title: '7.11 集中火力攻擊（Concentrate Fire）',
+    body: '抽 2 張牌（依經驗修正，三腳架機槍 +1 張）：出現 1 張準星放置「集中火力 −1」（須計彈藥者扣 1 點彈藥）；2 張以上準星達成致命命中（剝奪掩蔽或 −2）；失敗無副作用。'
+  },
+  '7.12': {
+    title: '7.12 卡彈（Malfunction）',
+    body: 'A、G!、H 武器組或機槍班在嘗試集中火力或遠距榴彈時若抽到卡彈圖示，抵銷該次所有成功牌，並將該武器組降轉為通用火力組（越戰榴彈發射器班免疫）。'
+  },
+  '7.13': {
+    title: '7.13 爆破包攻擊（Demolition Charge）',
+    body: '牌上無火力量時直接安放必中；有火力量時須投擲抽牌（失敗放「爆破未命中 −2」）。命中後於戰鬥步驟將目標掩蔽內敵軍全數轉為傷亡，並將掩體／碉堡炸毀降為散兵坑。'
+  },
+  '7.14': {
+    title: '7.14 火焰噴射器攻擊（Flamethrower）',
+    body: '無須抽牌直接命中（消耗 1 發燃料），於一般戰鬥前自動命中目標、摧毀掩體／碉堡，並將倖存敵軍逼出掩蔽標記暴露。不可從建築或掩體／碉堡內部發射。'
+  },
+  '7.15': {
+    title: '7.15 狙擊手（Sniper）',
+    body: '對目標牌同時放置輕武器（0）與單一目標狙擊（−3，優先選暴露單位）；且狙擊目標牌上的指揮部與幕僚抽取啟動命令時承受 −3 懲罰。'
+  },
+  '7.16': {
+    title: '7.16 間接火力任務（Indirect Fire Missions）',
+    body: '觀測員抽行動牌檢查爆炸圖示（有校射目標 +1 張，7.16.5）：成功放「待發」標記並於戰鬥階段翻為「來襲」生效（忽略能見度）；抽到三連爆可波及兩張鄰牌（營級任務 7.16.2B）；抽到 Short 則優先觸發落短彈偏差（7.16.4）。'
   },
   '7.16.2': {
-    title: '§7.16.2 白磷火力任務（Incoming WP）',
-    body: '白磷砲擊／迫擊砲來襲生效時，依標記上所印的火力量修正（−3 或 −4）對該牌單位進行特殊火力攻擊，並於攻擊後在該牌留下對應的煙霧效果。'
+    title: '7.16.2 火力任務種類（HE / 營級 / WP / FPF / 照明 / 空襲）',
+    body: '包含高爆彈、三連爆營級任務、可攻擊未發現敵軍的白磷煙霧（WP）、防禦最終防護射擊（FPF）、夜間照明與需標示目標的空襲。'
   },
   '7.17': {
-    title: '§7.17 白磷特殊火力結算',
-    body: '白磷彈藥對無頂蓋掩蔽或暴露目標具高度殺傷力，結算時區分承受特殊火力攻擊的目標與僅受煙霧遮蔽保護的單位。'
+    title: '7.17 白磷煙霧與 CS 氣體',
+    body: '白磷兼具爆炸火力量與煙霧遮蔽效果，並可用於標示空襲目標或攻擊未發現敵軍所在牌。'
+  },
+  '7.18': {
+    title: '7.18 彈藥消耗、耗盡與補給',
+    body: '機槍、迫砲、無後座力砲、火箭與戰車射擊消耗彈藥（7.18.4）。耗盡時戰車撤離退場（7.18.1G），1 階武器組翻至火力組面，多階單位放彈藥耗盡標記降為 S 火力量（7.18.2）；與彈藥同牌時可花 1 點拾取補給並標記暴露（7.18.3）。'
+  },
+  '8.4': {
+    title: '8.4 敵軍接觸位置',
+    body: '依距離（8.4.1）與隨機方向（8.4.2）沿射線尋找最遠合法地形牌放置敵軍與掩蔽（8.4.3 / 8.4.6），將 VOF 置於觸發牌，並移除射線穿過之同高度中間 PC（8.4.4）。'
+  },
+  '8.5': {
+    title: '8.5 發現敵軍（Spotting）',
+    body: '友軍不能直接攻擊「未發現」敵軍；須由地圖上有視線的友軍花 1 點命令抽 2 張牌（套用發現修正表），抽到準星圖示即移除「未發現」標記。'
   },
   '8': {
     title: '§8 掩蔽、傷亡與重整',
@@ -190,7 +262,23 @@ const RULES_EN = {
   '4.2.2e': { title: '4.2.2e Attempt to Seek Cover (Cost: 1)', body: 'Spend 1 Command Point. Draw Action Cards equal to the card\'s Cover Draw value (+1 Veteran, -1 Green) looking for a Cover icon. On success, place under Cover and mark Exposed.' },
   '4.2.3a': { title: '4.2.3a Attempt to Remove Pinned (Cost: 1)', body: 'Spend 1 Command Point. Automatic if no VOF marker is on the card; otherwise draw 2 (± Experience) Action Cards looking for a Rally icon.' },
   '5': { title: '5 Potential Contacts (PC)', body: 'When friendly units occupy a card with a PC marker (A/B/C), draw Action Cards during Mutual Combat based on Activity Level to check for enemy contact.' },
-  '6': { title: '6 Fire & Combat', body: 'Units with LOS to spotted enemies automatically establish PDF and VOF (S/A/H) and resolve fire during Mutual Combat using NCM.' },
+  '6': { title: '6 Fire & Combat', body: 'Units with LOS to spotted enemies establish PDF and VOF (S/A/H) and resolve fire simultaneously using NCM (6.4). MISS unpins pinned targets (6.4.2A); HIT draws a second card for Experience Hit Effect (6.4.3).' },
+  '7': { title: '7.0 Weapons & Fire Support', body: 'Covers Small Arms (7.1), Tripod MGs (7.2), Mortar Direct/Indirect Fire (7.3), Rockets/RCLs (7.4), Mines (7.9), Grenades & Free Counterattack (7.10), Concentrate Fire (7.11), Jams (7.12), Demo Charges (7.13), Flamethrowers (7.14), Snipers (7.15), Indirect Fire Missions & Short Rounds (7.16), and Ammunition (7.18).' },
+  '7.2.1': { title: '7.2.1 Tripod Machine Guns', body: 'Capable of Grazing Fire, Overhead Fire, and FPL; +1 card on Concentrate Fire (7.11), but cannot fire at all while Exposed.' },
+  '7.3.1': { title: '7.3.1 Mortar Restrictions', body: 'Mortars cannot fire at Point-Blank (same card), while Exposed, from Woods/Jungle, or from inside buildings, bunkers, caves, or pillboxes.' },
+  '7.3.2': { title: '7.3.2 Mortar Direct & Indirect Lay', body: 'Multi-step mortar sections in comms with a spotting HQ can place H VOF (−3, treated as Incoming) on a spotted target within range without drawing cards (costs 1 ammo).' },
+  '7.4': { title: '7.4 Rocket Launchers & RCLs', body: 'Cannot fire from inside buildings, bunkers, caves, or pillboxes; H-VOF heavy RCLs cannot fire while Exposed.' },
+  '7.9.1': { title: '7.9.1 Mines', body: 'Units entering a mined card draw 3 Action Cards; any explosion icon triggers a mine hit and prevents further movement this turn.' },
+  '7.10': { title: '7.10 Grenade Attacks', body: 'Draw 2 (± Exp) cards for Grenade icons: 1 hit places −4 Grenade VOF (ignores visibility); 2+ hits score a Critical Hit (7.10.3, strips cover or −8); 0 hits places Grenade Miss (−1, 7.10.4). Unpinned same-card enemies make a free Grenade Counterattack (7.10.5).' },
+  '7.11': { title: '7.11 Concentrate Fire', body: 'Draw 2 (± Exp, +1 Tripod MG) cards for Sight icons: 1 hit places Concentrate Fire (−1, +1 ammo if tracked); 2+ hits score a Critical Hit (7.11.4).' },
+  '7.12': { title: '7.12 Weapon Malfunction (Jam)', body: 'Crew-served A/G!/H weapons drawing a Jam icon during Concentrate Fire or ranged Grenade cancel all hits and flip/convert to a Fire Team.' },
+  '7.13': { title: '7.13 Demolition Charge Attack', body: 'Placed automatically if not under VOF, or thrown like a grenade under VOF (miss places −2 Demo Miss). Eliminates occupants and reduces bunkers/pillboxes to foxholes.' },
+  '7.14': { title: '7.14 Flamethrower Attack', body: 'Hits automatically (1 fuel), resolves before normal combat, destroys bunkers/pillboxes, and forces survivors outside Exposed.' },
+  '7.15': { title: '7.15 Snipers', body: 'Places both S (0) and single-target Sniper (−3, prioritizing Exposed units); HQs on a Sniper target card suffer −3 to Command draws.' },
+  '7.16': { title: '7.16 Indirect Fire Missions', body: 'Draw cards for Explosion icons (+1 with Registration Target, 7.16.5): places Pending marker which flips to Incoming on Combat Update; 3-burst allows Battalion Mission on 2 adjacent cards (7.16.2B); Short icon drifts 1 card toward observer (7.16.4).' },
+  '7.18': { title: '7.18 Ammunition & Resupply', body: 'Tracked weapons spend 1 ammo when firing (7.18.4). Out-of-ammo tanks withdraw (7.18.1G), 1-step weapons flip to S Fire Teams, multi-step units mark Out of Ammo (7.18.2). Resupply costs 1 pt and marks Exposed (7.18.3).' },
+  '8.4': { title: '8.4 Enemy Contact Placement', body: 'Places enemies by Range (8.4.1) and Random Direction (8.4.2) at farthest legal LOS card (8.4.3), removes intervening same-elevation PCs (8.4.4), and places VOF on the triggered card.' },
+  '8.5': { title: '8.5 Spotting Enemies', body: 'Friendly units cannot target Unspotted enemies; spend 1 Command pt on the map to draw 2 (± modifiers) cards for a Sight icon to remove Unspotted.' },
   '8': { title: '8 Cover, Casualties & Rally', body: 'Covers seeking cover, rallying pinned units, and recording/evacuating casualties.' },
   '8.6': { title: '8.6 Enemy Activity Priority', body: 'Check Pinned/Limited Action Teams first, then Normal units, then Leaders. Execute the first matching condition on the priority table.' },
   '8.6.2': { title: '8.6.2 Enemy Activity Execution', body: 'Resolve each enemy unit\'s action (No Action, Move/Seek Cover, Rally, Grenade Attack, or Retreat) per the Enemy Activity Table.' },
