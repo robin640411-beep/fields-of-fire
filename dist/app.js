@@ -1274,20 +1274,127 @@ document.addEventListener('click',ev=>{
    s.enemyActedTurn=s.enemyActedTurn||{};
    s.enemyActedTurn[s.turn]=true;
    const notes=[];
-   for(const e of enemies){
+   const isLeader=u=>/領隊|leader/i.test((u.name||'')+(u.art||''));
+   const isSniper=u=>/狙擊|sniper/i.test((u.name||'')+(u.art||''));
+   const isFO=u=>/觀測|observer|fo\b/i.test((u.name||'')+(u.art||''));
+   const isATGun=u=>/反戰車砲|75mm|高射砲|at-gun/i.test((u.name||'')+(u.art||''));
+   const isMortar=u=>/迫擊砲|mortar|mtr/i.test((u.name||'')+(u.art||''));
+   const isWave=u=>/人海|wave/i.test((u.name||'')+(u.art||''));
+   const enemyRetreat=(e,fromCell)=>{
+    if(isATGun(e))return e.name+' 為固定反戰車砲，不可移動（8.12）';
+    const nextY=e.y+1;
+    if(nextY>s.rows){
+     e.casualty=true;
+     return e.name+' 依 (8.6.3) 退至地圖外並移出遊戲';
+    }
+    const cands=[e.x,e.x-1,e.x+1].map(nx=>G.at(s,{x:nx,y:nextY})).filter(Boolean);
+    cands.sort((a,b)=>(Number(G.terrain(b.t)?.cover||0))-(Number(G.terrain(a.t)?.cover||0)));
+    const dest=cands[0];
+    if(!dest)return e.name+' 無可後退地形牌，留守原地（8.6.3）';
+    e.x=dest.x;e.y=dest.y;e.exposed=true;
+    return e.name+' 依 (8.6.3) 後退至 '+G.nameAt(dest)+' 並標記暴露（8.6.1C）';
+   };
+   // 8.6.2 Order: Pinned/LAT first -> Normal units -> Leaders
+   const ordered=[...enemies].sort((a,b)=>{
+    const rank=u=>u.pinned?0:isLeader(u)?2:1;
+    return rank(a)-rank(b);
+   });
+   for(const e of ordered){
+    if(e.casualty)continue;
     const c=G.at(s,e);
-    const hasFriend=c&&G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty);
+    const sameUnits=c?G.unitsAt(s,c):[];
+    const hasFriend=sameUnits.some(u=>u.side==='friendly'&&!u.casualty);
+    const otherEnemies=sameUnits.filter(u=>u.side==='enemy'&&!u.casualty&&u.id!==e.id);
+    const hasLeader=otherEnemies.some(u=>isLeader(u)&&!u.pinned);
+    // 8.14 Human Wave is never pinned
+    if(isWave(e)&&e.pinned)e.pinned=false;
+    // 8.6.5 Isolated 1-step mortar flips to Fire Team when sharing card with friendly
+    if(isMortar(e)&&e.steps===1&&!otherEnemies.length&&hasFriend){
+     e.name='敵軍火力組（迫砲翻面）';
+     notes.push(e.name+' 依 (8.6.5) 孤立迫砲翻至火力組面開火');
+     continue;
+    }
+    // 8.9 Enemy Leader alone on card flips to Fire Team
+    if(isLeader(e)&&!otherEnemies.length){
+     e.name='敵軍火力組（領隊翻面）';
+     notes.push(e.name+' 依 (8.9) 單獨留牌翻至火力組面');
+     continue;
+    }
+    // 8.6.2 Pinned enemy rally check (8.9 +1 card if Leader present)
     if(e.pinned){
-     const card=G.draw(s,1,'敵軍受壓制重整檢查 '+e.name+'（§8.6.2）')[0];
-     if(card.rally){e.pinned=false;notes.push(e.name+' 抽到 Rally，解除壓制');}
-     else notes.push(e.name+' 未抽到 Rally，維持受壓制');
-    }else if(hasFriend){
-     notes.push(e.name+' 與友軍交火中，維持射擊不行動（§8.6.2）');
+     const draws=hasLeader?2:1;
+     const cards=G.draw(s,draws,'敵軍受壓制重整 '+e.name+'（8.6.2'+(hasLeader?' / 8.9':'')+'）');
+     if(cards.some(x=>x.rally)){
+      e.pinned=false;
+      notes.push(e.name+' 抽 '+draws+' 張出現 Rally，解除壓制（8.6.2'+(hasLeader?' / 8.9 領隊加成':'')+'）');
+     }else{
+      notes.push(e.name+' 抽 '+draws+' 張未出現 Rally，維持受壓制');
+     }
+     continue;
+    }
+    // 8.8 Enemy Sniper dedicated behavior
+    if(isSniper(e)){
+     const unspotted=c&&c.marks.includes('未發現');
+     const fortified=c&&c.marks.some(m=>/碉堡|掩體|洞穴|圍院/.test(m));
+     if(!unspotted&&!fortified){
+      const msg=enemyRetreat(e,c);
+      const nc=G.at(s,e);
+      if(nc&&!e.casualty&&!nc.marks.includes('未發現'))nc.marks.push('未發現');
+      notes.push(msg+'，脫離視線後恢復未發現（8.8）');
+     }else{
+      notes.push(e.name+(unspotted?' 維持未發現潛伏（8.8）':' 位於工事內留守原地射擊（8.8）'));
+     }
+     continue;
+    }
+    // 8.10 Enemy Indirect Fire Observer
+    if(isFO(e)){
+     const fCells=s.map.filter(cell=>G.unitsAt(s,cell).some(u=>u.side==='friendly'&&!u.casualty));
+     fCells.sort((a,b)=>{
+      const av=G.unitsAt(s,a).some(u=>u.side==='friendly'&&FOF_COUNTERS.isVehicle(s,u))?1:0;
+      const bv=G.unitsAt(s,b).some(u=>u.side==='friendly'&&FOF_COUNTERS.isVehicle(s,u))?1:0;
+      if(bv!==av)return bv-av;
+      const as=G.unitsAt(s,a).filter(u=>u.side==='friendly'&&!u.casualty).reduce((sum,u)=>sum+(u.steps||1),0);
+      const bs=G.unitsAt(s,b).filter(u=>u.side==='friendly'&&!u.casualty).reduce((sum,u)=>sum+(u.steps||1),0);
+      return bs-as;
+     });
+     const tgt=fCells[0];
+     if(tgt){
+      const card=G.draw(s,1,'敵軍觀測員呼叫火力（8.10）')[0];
+      if(card.hq||(card.rand?.[10]||10)<=5){
+       if(!tgt.marks.includes('來襲 −4'))tgt.marks.push('來襲 −4');
+       notes.push(e.name+' 依 (8.10) 成功呼叫間接火力至 '+G.nameAt(tgt)+'（來襲 −4）');
+      }else{
+       notes.push(e.name+' 依 (8.10) 嘗試呼叫火力未果');
+      }
+     }else{
+      notes.push(e.name+' 無視線內友軍目標，待命（8.10）');
+     }
+     continue;
+    }
+    // 8.11.1 Out-of-ammo 1-step weapon team retreats
+    if(e.ammo===0&&e.steps===1){
+     notes.push(enemyRetreat(e,c)+'（彈藥耗盡 8.11.1）');
+     continue;
+    }
+    // 8.14 Human Wave advances toward player edge
+    if(isWave(e)&&!hasFriend&&e.y>1){
+     const nextCell=G.at(s,{x:e.x,y:e.y-1});
+     if(nextCell){e.y=nextCell.y;e.exposed=true;notes.push(e.name+' 依 (8.14) 人海衝鋒推進至 '+G.nameAt(nextCell));continue;}
+    }
+    // 8.6.2 / 8.6.4 General enemy behavior
+    if(hasFriend){
+     notes.push(e.name+' 與友軍同牌交戰中，維持射擊（8.6.1A / 8.6.2）');
     }else{
-     notes.push(e.name+' 維持警戒位置（§8.6.2）');
+     const card=G.draw(s,1,'敵軍活動檢查 '+e.name+'（8.6.2）')[0];
+     const r=card?.rand?.[10]||5;
+     if(r<=2&&!isATGun(e)){
+      notes.push(enemyRetreat(e,c));
+     }else{
+      notes.push(e.name+' 依 (8.6.2 / 8.6.4) 維持射擊警戒');
+     }
     }
    }
-   G.note(s,'依規則 §3.4.2 與 §8.6.2 完成敵軍活動檢查：'+notes.join('；')+'。');
+   G.note(s,'依規則 (3.4.2 / 8.6–8.14) 完成敵軍活動檢查：'+notes.join('；')+'。');
   });
   break;
  }
