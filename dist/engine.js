@@ -299,7 +299,7 @@ function autoDeployContact(s,c,item,rollNote){
  const spawned=[],addedMarks=[];
  const addEnemy=(name,abbr,art,steps=2)=>{
   const id='auto-'+s.turn+'-'+(s.units.length+1)+'-'+Math.random().toString(36).slice(2,5);
-  s.units.push(piece(id,name,abbr,art,'enemy',c.x,c.y,steps));
+  s.units.push(piece(id,name,abbr,steps,c.x,c.y,'enemy',art));
   spawned.push(name);
  };
  const addMark=m=>{
