@@ -294,41 +294,96 @@ function choosePC(s){
  }
  s.pcOrder=nameAt(list[index]);note(s,'同級候選依序為 '+list.map(nameAt).join('、')+'。下一枚 PC 為 '+s.pcOrder+'。');return true;
 }
+function resolveContactPlacement(s,c,maxRange,allowSame){
+ const dirs=[
+  {dx:0,dy:1,label:'前方'},
+  {dx:-1,dy:1,label:'左前方'},
+  {dx:1,dy:1,label:'右前方'},
+  {dx:-1,dy:0,label:'左側'},
+  {dx:1,dy:0,label:'右側'}
+ ];
+ const rCard=draw(s,1,'敵軍接觸方向 '+nameAt(c)+'（8.4.2）')[0];
+ const startIdx=((rCard?.rand?.[5]||1)-1)%dirs.length;
+ const order=[...dirs.slice(startIdx),...dirs.slice(0,startIdx)];
+ const isLegal=cell=>{
+  if(!cell)return false;
+  const us=unitsAt(s,cell);
+  if(us.some(u=>u.side==='enemy'&&!u.casualty))return false;
+  if(us.some(u=>u.side==='friendly'&&!u.casualty))return false;
+  if(cell.marks.some(m=>/^VOF\b/i.test(m)))return false;
+  return true;
+ };
+ for(const dir of order){
+  let best=null,bestDist=0;
+  for(let d=1;d<=maxRange;d++){
+   const cell=at(s,{x:c.x+dir.dx*d,y:c.y+dir.dy*d});
+   if(!cell)break;
+   // Cannot fire through other friendly units on intermediate cards (8.4.3)
+   if(d>1){
+    const prev=at(s,{x:c.x+dir.dx*(d-1),y:c.y+dir.dy*(d-1)});
+    if(prev&&unitsAt(s,prev).some(u=>u.side==='friendly'&&!u.casualty))break;
+   }
+   if(isLegal(cell)){best=cell;bestDist=d;}
+  }
+  if(best){
+   // 8.4.4 Remove intervening same-elevation PC markers along line of fire
+   const removedPCs=[];
+   for(let d=1;d<bestDist;d++){
+    const mid=at(s,{x:c.x+dir.dx*d,y:c.y+dir.dy*d});
+    if(mid&&mid.pc&&(mid.h||0)<=(c.h||0)){
+     removedPCs.push(nameAt(mid)+' (PC '+mid.pc+')');
+     mid.pc='';mid.hidden=false;mid.pending=false;
+    }
+   }
+   if(best.faceDown)best.faceDown=false;
+   return {cell:best,dirLabel:dir.label,dist:bestDist,removedPCs};
+  }
+ }
+ return {cell:c,dirLabel:'同牌（零距離）',dist:0,removedPCs:[]};
+}
 function autoDeployContact(s,c,item,rollNote){
  const t=item.title||'';
- const spawned=[],addedMarks=[];
+ const spawned=[],addedEnemyMarks=[],addedTargetMarks=[];
+ const isHazardOnly=/地雷|來襲砲火|砲擊|迫擊砲火力|照明/.test(t)&&!/狙擊|機槍|碉堡|據點|陣地|指揮|反戰車|高射砲|巡邏|機動|火力基地/.test(t);
+ const maxRange=/狙擊手|重機槍|高射砲|反戰車|迫擊砲|火力基地/.test(t)?3:/巡邏|機動/.test(t)?1:2;
+ const place=isHazardOnly?{cell:c,dirLabel:'同牌',dist:0,removedPCs:[]}:resolveContactPlacement(s,c,maxRange,false);
+ const ec=place.cell;
  const addEnemy=(name,abbr,art,steps=2)=>{
   const id='auto-'+s.turn+'-'+(s.units.length+1)+'-'+Math.random().toString(36).slice(2,5);
-  s.units.push(piece(id,name,abbr,steps,c.x,c.y,'enemy',art));
+  s.units.push(piece(id,name,abbr,steps,ec.x,ec.y,'enemy',art));
   spawned.push(name);
  };
- const addMark=m=>{
-  if(!c.marks.includes(m)){c.marks.push(m);addedMarks.push(m);}
+ const addEnemyMark=m=>{
+  if(!ec.marks.includes(m)){ec.marks.push(m);addedEnemyMarks.push(m);}
  };
- if(/地雷/.test(t)){addMark('地雷');}
- if(/來襲砲火|砲擊|迫擊砲火力/.test(t)){addMark('來襲砲火');addMark('VOF H');}
- if(/照明/.test(t)){addMark('照明彈');}
- if(/狙擊手/.test(t)){addEnemy('德軍狙擊手','Sniper','de-sniper',1);addMark('未發現');}
- if(/重機槍/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addMark('VOF A');}
- else if(/輕機槍|機槍巢/.test(t)){addEnemy('德軍輕機槍組','1/LMG','de-lmg',2);addMark('VOF A');}
- if(/碉堡/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addMark('碉堡 +4');addMark('VOF A');}
- else if(/強化防禦|堅固據點/.test(t)){addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',3);addEnemy('德軍輕機槍組','1/LMG','de-lmg',2);addMark('掩體 +3');addMark('VOF A');}
- else if(/防禦陣地/.test(t)){addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addMark('戰壕 +2');addMark('VOF S');}
- if(/指揮所/.test(t)){addEnemy('德軍領隊','Leader','de-leader',1);addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addMark('散兵坑 +1');}
- if(/迫擊砲/.test(t)){addEnemy('德軍迫擊砲班','81mm Mtr','de-mtr',2);addMark('散兵坑 +1');}
- if(/高射砲|反戰車|重武器/.test(t)){addEnemy('德軍反戰車砲','75mm AT','de-75',2);addMark('掩體 +3');addMark('VOF H');}
- if(/巡邏|機動/.test(t)){addEnemy('德軍突擊組','Assault','de-assault',2);addMark('VOF S');}
- if(/火力基地/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addEnemy('德軍火力組','Fire','de-fire',2);addMark('戰壕 +2');addMark('VOF A');}
- if(!spawned.length&&!addedMarks.length){
-  addEnemy('敵軍火力組','Enemy','de-fire',2);addMark('VOF S');
+ const addTargetMark=m=>{
+  if(!c.marks.includes(m)){c.marks.push(m);addedTargetMarks.push(m);}
+ };
+ if(/地雷/.test(t)){addTargetMark('地雷');}
+ if(/來襲砲火|砲擊|迫擊砲火力/.test(t)){addTargetMark('來襲砲火');addTargetMark('VOF H');}
+ if(/照明/.test(t)){addTargetMark('照明彈');}
+ if(/狙擊手/.test(t)){addEnemy('德軍狙擊手','Sniper','de-sniper',1);addEnemyMark('未發現');}
+ if(/重機槍/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addTargetMark('VOF A');}
+ else if(/輕機槍|機槍巢/.test(t)){addEnemy('德軍輕機槍組','1/LMG','de-lmg',2);addTargetMark('VOF A');}
+ if(/碉堡/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addEnemyMark('碉堡 +4');addTargetMark('VOF A');}
+ else if(/強化防禦|堅固據點/.test(t)){addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',3);addEnemy('德軍輕機槍組','1/LMG','de-lmg',2);addEnemyMark('掩體 +3');addTargetMark('VOF A');}
+ else if(/防禦陣地/.test(t)){addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addEnemyMark('戰壕 +2');addTargetMark('VOF S');}
+ if(/指揮所/.test(t)){addEnemy('德軍領隊','Leader','de-leader',1);addEnemy('德軍第 1 擲彈兵班','1/Gp','de-gr1',2);addEnemyMark('散兵坑 +1');}
+ if(/迫擊砲/.test(t)){addEnemy('德軍迫擊砲班','81mm Mtr','de-mtr',2);addEnemyMark('散兵坑 +1');}
+ if(/高射砲|反戰車|重武器/.test(t)){addEnemy('德軍反戰車砲','75mm AT','de-75',2);addEnemyMark('掩體 +3');addTargetMark('VOF H');}
+ if(/巡邏|機動/.test(t)){addEnemy('德軍突擊組','Assault','de-assault',2);addTargetMark('VOF S');}
+ if(/火力基地/.test(t)){addEnemy('德軍重機槍組','1/HMG','de-hmg',2);addEnemy('德軍火力組','Fire','de-fire',2);addEnemyMark('戰壕 +2');addTargetMark('VOF A');}
+ if(!spawned.length&&!addedEnemyMarks.length&&!addedTargetMarks.length){
+  addEnemy('敵軍火力組','Enemy','de-fire',2);addTargetMark('VOF S');
  }
  c.pending=false;
  let actNote='';
- if(s.activity===0){s.activity=1;actNote='；活動等級依 §5 由未接敵自動升為低';}
+ if(s.activity===0){s.activity=1;actNote='；活動等級依 (5) 由未接敵自動升為低';}
  const parts=[];
- if(spawned.length)parts.push('算子：'+spawned.join('、'));
- if(addedMarks.length)parts.push('標記：'+addedMarks.join('、'));
- const reason='依規則 §5 抽中「'+t+'」'+rollNote+'，系統自動配置 '+parts.join('；')+'（同時依 §6 建立對應火力／標記'+actNote+'）。';
+ if(spawned.length)parts.push('敵軍配置於 '+nameAt(ec)+'（方向：'+place.dirLabel+(place.dist?'・距離 '+place.dist+' 格':'')+'）：'+spawned.join('、')+(addedEnemyMarks.length?'（'+addedEnemyMarks.join('、')+'）':''));
+ if(addedTargetMarks.length)parts.push('觸發牌 '+nameAt(c)+' 標記：'+addedTargetMarks.join('、'));
+ if(place.removedPCs.length)parts.push('依 (8.4.4) 移除射線同高度 PC：'+place.removedPCs.join('、'));
+ const reason='依規則 (8.4) 抽中「'+t+'」'+rollNote+'，'+parts.join('；')+'（同時依 (6) 建立對應火力'+actNote+'）。';
  c.contactDetail='組合 '+item.id+'・'+t+rollNote+' — '+reason;
  note(s,nameAt(c)+' '+c.contactDetail);
 }
