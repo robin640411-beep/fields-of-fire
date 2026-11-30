@@ -298,6 +298,27 @@ function canMove(s,u,c){
  if(u?.art==='ccp'&&m?.book==='K'&&s.phase==='setup'&&c.faceDown)return false;
  if(!m||!u||u.side==='marker')return true;
  if(u.side==='friendly'&&m.movementCells&&!m.movementCells.includes(G.nameAt(c)))return false;
+ if(u.side==='friendly'&&m.mode==='defense'&&!m.movementCells){
+  const mlr=s.mlr??m.defense?.mlr??2;
+  const cop=s.objectives?.outpost;
+  const isCop=Boolean(cop&&G.same(cop,c));
+  if(s.phase==='setup'){
+   // 2.3.5 & 2.4.1B Defense setup: deploy at/behind MLR (including Staging y===0) or inside Combat Outpost (single platoon, <=16 steps)
+   if(c.y>mlr&&!isCop)return false;
+   if(isCop){
+    const uPlt=u.taskPlatoon||u.platoon;
+    const copUnits=G.livingUnitsAt(s,c,'friendly').filter(x=>x.id!==u.id);
+    if(copUnits.some(x=>(x.taskPlatoon||x.platoon)&&uPlt&&String(x.taskPlatoon||x.platoon)!==String(uPlt)))return false;
+   }
+   return true;
+  }
+  // 2.4.1B Defense play: may only cross ahead of MLR to/from COP, OR Assault Team scouting 1 row ahead of MLR (mlr + 1)!
+  if(c.y>mlr){
+   const fromCop=Boolean(cop&&G.same(cop,u));
+   const isAssault=u.latType==='assault'||/(?:^|\b)(?:us-(?:kr-|vn-)?(?:eng-)?)?assault|突擊組/i.test((u.art||'')+' '+(u.name||''));
+   if(!isCop&&!(fromCop&&c.y<=mlr)&&!(isAssault&&c.y===mlr+1))return false;
+  }
+ }
  if(s.phase==='setup'||u.side==='enemy')return true;
  if(m.orthogonal)return Math.abs(c.x-u.x)+Math.abs(c.y-u.y)===1;
  return true;

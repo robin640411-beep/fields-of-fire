@@ -94,7 +94,7 @@ function cleanup(s){
  }
  for(const c of s.map){
   c.marks=c.marks.filter(m=>{
-   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|照明|間接迫砲|來襲\s*[−-]\d+/.test(m)&&!/燃燒殘骸/.test(m))return false;
+   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|照明|信號彈|間接迫砲|來襲\s*[−-]\d+/.test(m)&&!/燃燒殘骸/.test(m))return false;
    return !temporary.has(symbol(m));
   });
  }

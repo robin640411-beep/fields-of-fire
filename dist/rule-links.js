@@ -51,8 +51,64 @@ const RULES = {
     body: '需要 1 至 N 的隨機數或於同等優先選項間抉擇時，抽 1 張行動牌查看底部隨機數字列對應欄位（R2–R12）讀取結果。'
   },
   '2': {
-    title: '§2 遊戲配件與地形卡',
-    body: '說明地形卡、行動牌組、單位算子與各類標記的基本讀法。地形卡標示基本掩蔽與隱蔽修正、來襲修正、掩蔽潛力、尋找掩蔽張數以及八個方向的視線（LOS）邊界。'
+    title: '2.0–2.9 任務準備（Mission Preparation）',
+    body: '涵蓋戰役與任務類型選擇（2.1）、地圖與丘陵／PC／行動牌組設置（2.2）、連隊任務編組與配屬排級指揮及信號煙火預設（2.3）、戰術管制標記 LOD/PL/LOA/MLR/COP（2.4）、主要與突擊集結區（2.5）、戰鬥巡邏設置與跨次準備（2.6）、空中／兩棲突擊規劃（2.7）與行動牌組五大分區讀法（2.8）。'
+  },
+  '2.0': {
+    title: '2.0 任務準備總覽',
+    body: '開戰前須依任務書完成連隊與配屬部隊編組、分配裝備與預設信號煙火指示、排列地形牌與戰術管制標記，並洗混 51 張行動牌組。'
+  },
+  '2.1': {
+    title: '2.1 選擇戰役與任務類型（2.1.1）',
+    body: '任務分為進攻任務、防禦任務與戰鬥巡邏三種基本類型；若任務書專用規則與系列規則看似矛盾，一律以任務書為準。'
+  },
+  '2.2': {
+    title: '2.2 設置地圖、丘陵疊放與初始標記（2.2.1–2.2.2）',
+    body: '依直欄與橫列排列地形牌（集結區須使用其他戰役牌背），翻出丘陵牌時再抽地形牌疊於其上增加一層高度；所有任務開始時活動程度均為「未接敵」，進攻與巡邏於設置時放 PC，防禦則於敵軍活動步驟放 PC。'
+  },
+  '2.2.3': {
+    title: '2.2.3 洗混行動牌組與重洗牌規則',
+    body: '即使提早抽到所需圖示，仍須抽滿指定張數以維持機率分布；抽到重洗牌時不計入本次要求張數，先抽滿本次張數後再將全副 51 張連同重洗牌一起洗混。'
+  },
+  '2.3': {
+    title: '2.3 編組連隊、配屬部隊與信號預設（2.3.1–2.3.5）',
+    body: '開戰前可將配屬部隊（預設一般級，不累積戰役經驗・2.3.2）與尚未隸屬排之連屬武器／車輛指派給特定排指揮部（2.3.3，開戰後鎖定不得改派），並預先指定信號煙火指示（2.3.4，開戰後不得更改）。'
+  },
+  '2.3.2': {
+    title: '2.3.2–2.3.3 任務編組與排級指揮鎖定',
+    body: '配屬部隊與連屬武器／吉普車可於任務設置階段分配給各排指揮部，整場任務均視為該排一部分且不得中途改派；未指派給排的單位由連指揮部與連部幕僚指揮。'
+  },
+  '2.3.4': {
+    title: '2.3.4 分配裝備與預設信號煙火指示',
+    body: '信號煙火的戰術指示必須在任務開始前設定完成，開戰後不得更改；戰鬥中施放信號煙火（4.2.1c / 4.4.1）即觸發預先指定的協調行動。'
+  },
+  '2.4': {
+    title: '2.4 戰術參考點與戰術管制標記（2.4.1）',
+    body: '劃定作戰區（AO）：進攻任務使用出發線（LOD）、最多 2 條階段線（PL）、左右邊界、前進界限（LOA）及目標／攻擊位置（2.4.1A）；防禦任務使用主抵抗線（MLR）與戰鬥前哨（COP，2.4.1B）；巡邏使用主抵抗線、目標與路線點（2.4.1C）。'
+  },
+  '2.4.1': {
+    title: '2.4.1A/B 邊界、前進界限與主抵抗線限制',
+    body: '進攻時友軍絕不可跨越左右邊界與前進界限（敵軍可在界外出現與移動，友軍可越界射擊但不可越界移動）；防禦時友軍除往返戰鬥前哨（COP，限單一排）或由突擊組向前偵察 1 列外，不得跨越主抵抗線（MLR）。'
+  },
+  '2.5': {
+    title: '2.5 主要集結區與突擊集結區（2.5A / 2.5B）',
+    body: '集結區無堆疊上限，區內單位不得射擊、呼叫地圖外火力或發現敵軍，也不會受射擊。主要集結區（2.5A）牌間移動不標記暴露，區內互有視線與電話連接，並與第 1 列相鄰牌具無線電視線與電話連接；突擊集結區（2.5B）不鄰接地圖且無任何視線進出。'
+  },
+  '2.6': {
+    title: '2.6 戰鬥巡邏設置、目標與跨次準備（2.6.1–2.6.3）',
+    body: '單一排可配屬武器組、觀測員與幕僚執行巡邏；駐守工事或戰鬥前哨（不放 PC）的其他單位不可主動移動，但其指揮部仍抽命令點以火力支援（2.6.1）。目標與路線點只需任一單位到過（2.6.2）；同地圖跨次巡邏間放置新 PC 並依 3.9 清理暫時標記（2.6.3）。'
+  },
+  '2.7': {
+    title: '2.7 空中／兩棲突擊規劃',
+    body: '搭乘直升機或兩棲登陸車進場的任務，須在任務開始前擬定各波機位／載具裝載與抵達順序（詳見第 11 節）。'
+  },
+  '2.8': {
+    title: '2.8 認識行動牌組五大分區（2.8.1–2.8.5）',
+    body: '(2.8.1) 命令區：鋼盔啟動點／星形主動點；(2.8.2) 行動嘗試區：接敵、掩蔽、重整、準星、滲透、榴彈、單／三爆、落短彈、HQ、AT 與卡彈（卡彈不計發現成功）；(2.8.3) 戰鬥判定區：−4..+6 對應 HIT/PIN/MISS；(2.8.4) 命中效果區：老／般／新轉換碼；(2.8.5) 底部 R# 隨機數字區。'
+  },
+  '2.9': {
+    title: '2.9 開始遊戲與規則架構',
+    body: '完成單位部署、任務紀錄表與洗牌後，嚴格依第 3 節回合流程執行任務。'
   },
   '2–6': {
     title: '§2–§6 核心規則總覽',
@@ -501,7 +557,21 @@ const RULES_EN = {
   '1.2.5': { title: '1.2.5 Command Display & Holding Boxes (1.2.5C)', body: 'Tracks turns, phases, and HQ Available/Saved Command Points, with holding boxes for equipment, Prisoners of War (and guards), and Casualties/Evacuation.' },
   '1.2.6': { title: '1.2.6 Glossary: Convert, Reconstitute & Card States', body: 'Convert swaps a unit to a LAT (4.2.3b–e); Reconstitute merges LATs or steps back into an eliminated squad or HQ (4.2.3i / 6.5.2). Card states: Unoccupied (no living units and no PC), Occupied, Cleared (started with PC, now no PC and no living enemies, ignoring casualties & VOF), and Secured (Cleared + occupied by friendly unit).' },
   '1.2.7': { title: '1.2.7 Random Number Generator (R#)', body: 'To pick a random number from 1 to N or break equal-priority ties, draw 1 Action Card and read column N (R2–R12) along the bottom Random Number bar.' },
-  '2': { title: '2 Components & Terrain Cards', body: 'Terrain cards display base Cover/Concealment modifiers, Incoming modifiers, Cover Potential, Cover Draw count, and 8-direction Line of Sight (LOS) borders.' },
+  '2': { title: '2.0–2.9 Mission Preparation', body: 'Covers Campaign & Mission Types (2.1), Map/Hill/PC/Action Deck Setup (2.2), Company Task Organization & Pyrotechnic Plans (2.3), Tactical Control Measures LOD/PL/LOA/MLR/COP (2.4), Primary & Assault Staging Areas (2.5), Combat Patrols (2.6), Air/Amphibious Planning (2.7), and Action Card 5-Zone Anatomy (2.8).' },
+  '2.0': { title: '2.0 Mission Preparation Overview', body: 'Organize company & attached units, assign gear and pre-designate pyrotechnic signals, lay out terrain cards and tactical control markers, and shuffle the 51-card Action Deck before play.' },
+  '2.1': { title: '2.1 Choosing a Campaign & Mission Types (2.1.1)', body: 'Three mission types: Attack, Defense, and Combat Patrol. Mission Book special rules always take precedence over series rules.' },
+  '2.2': { title: '2.2 Map Setup, Hills & Initial Markers (2.2.1–2.2.2)', body: 'Lay out terrain columns/rows (Staging uses a different theater card back); stack another terrain card atop each drawn Hill card (+1 elevation per hill). All missions begin at No Contact.' },
+  '2.2.3': { title: '2.2.3 Shuffling the Action Deck & Reshuffle Card', body: 'Always draw the full required number of cards even if an early card succeeds; the Reshuffle card does not count toward the draw—finish the current draw first, then reshuffle all 51 cards.' },
+  '2.3': { title: '2.3 Organizing Your Company & Signals (2.3.1–2.3.5)', body: 'Assign attached units (default Line, no campaign XP · 2.3.2) and unassigned company weapons/vehicles to Platoon HQs before start (locked during mission · 2.3.3), and pre-set pyrotechnic meanings (locked during mission · 2.3.4).' },
+  '2.3.2': { title: '2.3.2–2.3.3 Task Organization & Platoon Lock', body: 'Attached units and company weapons/jeeps assigned to a Platoon HQ count as part of that platoon for all rules during the mission and cannot be reassigned mid-mission.' },
+  '2.3.4': { title: '2.3.4 Assigning Equipment & Pyrotechnic Directives', body: 'Pyrotechnic signal meanings must be designated before the mission begins and cannot be changed afterward; firing a pyrotechnic (4.2.1c / 4.4.1) triggers its pre-assigned directive.' },
+  '2.4': { title: '2.4 Tactical Reference Points & TCMs (2.4.1)', body: 'Attack uses LOD, up to 2 Phase Lines (PL), Left/Right Boundaries, LOA, AP, and OBJ 1/2 (2.4.1A); Defense uses MLR and Combat Outpost (COP, 2.4.1B); Patrol uses MLR, OBJ 1, and Waypoints (2.4.1C).' },
+  '2.4.1': { title: '2.4.1A/B Boundaries, LOA & MLR Restrictions', body: 'In Attack, friendly units may never cross Boundaries or LOA (enemies may appear/move outside; friendlies may fire across). In Defense, friendly units may only cross ahead of the MLR to/from a COP (single platoon) or as an Assault Team scouting 1 row ahead.' },
+  '2.5': { title: '2.5 Primary & Assault Staging Areas (2.5A / 2.5B)', body: 'Unlimited stacking; units in Staging cannot shoot, call off-map fire, spot enemies, or be shot at. Primary Staging (2.5A) lateral moves do not mark Exposed, share LOS/phone within Staging, and connect to adjacent Row 1 cards; Assault Staging (2.5B) is not adjacent and blocks all LOS.' },
+  '2.6': { title: '2.6 Combat Patrol Setup, Objectives & Next Patrol (2.6.1–2.6.3)', body: 'Single-platoon patrol with optional attachments; non-patrol units in fortifications/COP (no PC on COP) cannot move except 3.5.2 retreat, but their HQs draw commands to support by fire (2.6.1). One unit visiting each point suffices (2.6.2); between same-map patrols, place new PCs and adjust map per 3.9 (2.6.3).' },
+  '2.7': { title: '2.7 Air / Amphibious Assault Planning', body: 'Pre-plan helicopter or LVT waves, loads, and arrival order before starting the mission (Chapter 11).' },
+  '2.8': { title: '2.8 Action Card 5-Zone Anatomy (2.8.1–2.8.5)', body: '(2.8.1) Command: Helmet activated / Star initiative; (2.8.2) Action Attempt: Contact, Cover, Rally, Sight, Infiltrate, Grenade, 1/3 Bursts, Short, HQ, AT & Jam (Jam never counts as Spot); (2.8.3) Combat -4..+6; (2.8.4) Hit Effect Vet/Line/Green; (2.8.5) R# Random Number bar.' },
+  '2.9': { title: '2.9 Starting the Game', body: 'Once units are deployed, records set, and Action Deck shuffled, follow the Chapter 3 Sequence of Play strictly.' },
   '2–6': { title: '2–6 Core Rules Overview', body: 'Covers Fields of Fire Deluxe 3rd Edition core flow: (2) Components & Terrain, (3) Sequence of Play, (4) Command & Orders, (5) Potential Contacts, and (6) Fire & Combat.' },
   '3': { title: '3 Sequence of Play', body: 'Each turn proceeds in order: 3.1 Friendly HQ Events → 3.3 Friendly Command (Activations then Initiative) → 3.4 Enemy Activity → 3.5 Mutual Captures & Retreats → 3.6 AT Combat & Vehicle Movement → 3.7 Mutual Combat → 3.8 Cleanup.' },
   '3.1': { title: '3.1 Friendly Higher HQ Event Phase (Turn 2+)', body: 'Draw 1 Action Card; if it shows an HQ icon, consult the Friendly Higher HQ Event Table. Skipped on Turn 1.' },

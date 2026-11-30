@@ -156,6 +156,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   if(s.series)controls+=action('Status','戰役紀錄','');
   if(s.phase==='setup'&&m.katusa?.standalone&&!s.series)controls+=action('Katusa','選擇韓籍班','');
   if(s.phase==='setup'&&m.book==='V'&&!s.deploymentConfirmed&&s.attempt===1&&s.id!=='VN8')controls+=action('Form','連隊編制','');
+  if(m.mode!=='patrol')controls+=action('TaskOrg',s.phase==='setup'?'任務編組與信號（2.3）':'查看編組與信號（2.3）','');
   if(m.mode==='patrol'&&s.phase==='setup'&&!s.deploymentConfirmed&&s.company?.length)controls+=action('Attach','巡邏配屬','');
   if(s.phase==='setup'&&(s.attempt>1||m.mode==='patrol'&&s.patrol>1))controls+=action('FieldPromote','經驗晉升（12.1）','');
   if(s.planes?.length&&s.phase!=='setup')controls+=action('Flight','飛行管制卡','');
@@ -164,12 +165,87 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   const hasTown=s.map.some(c=>c.y&&!c.faceDown&&!c.urban&&['village','church','farm'].includes(String(G.terrain(c.t)?.type||'').toLowerCase()));
   if(m.book==='H'&&m.maxAdditionalRows||['K3','K4','VN5'].includes(s.id)||['N6','N7','K6','K7'].includes(s.id)||hasTown)controls+=action('MapTools','任務地圖調整','');
   let facing='';
+  const tcmParts=[];
+  if(m.mode==='defense'){
+   const mlr=s.mlr??m.defense?.mlr??2;
+   tcmParts.push('主抵抗線 MLR：第 '+mlr+' 列上緣（2.4.1B）');
+   if(s.objectives?.outpost)tcmParts.push('戰鬥前哨 COP：'+G.nameAt(s.objectives.outpost));
+  }else if(m.mode==='patrol'){
+   tcmParts.push('主抵抗線 MLR：第 1 列下緣（2.4.1C）');
+   if(s.objectives?.outpost)tcmParts.push('戰鬥前哨 COP：'+G.nameAt(s.objectives.outpost)+'（無 PC・2.6.1）');
+  }else{
+   if(m.staging)tcmParts.push('出發線 LOD：集結區與第 1 列間');
+   tcmParts.push('左右邊界：A–'+String.fromCharCode(64+s.cols)+' 欄外緣');
+   tcmParts.push('前進界限 LOA：第 '+s.rows+' 列上緣（2.4.1A）');
+   if(s.phaseLines?.length)tcmParts.push('階段線：'+s.phaseLines.map((r,i)=>'PL'+(i+1)+'（第 '+r+' 列）').join('、'));
+  }
+  const tcmHtml=tcmParts.length?'<p class="hint" style="margin:4px 0"><b>戰術管制（2.4.1）</b>　'+h(tcmParts.join(' ｜ '))+'</p>':'';
   if(s.phase==='setup'){
    const total=s.rows*s.cols,backs=s.map.filter(c=>c.faceDown).length;
    const rule=m.revealFromStaging?'翻開集結區視線內的牌。':m.terrainSetup?.faceUp==='landingAndNeighbors'?'翻開每個著陸區及其相鄰牌。':'本任務的地形牌正面朝上。';
-   facing='<p class="hint terrain-facing"><b>地形牌</b>　'+(total-backs)+' 張正面・'+backs+' 張背面<br>'+(s.attempt>1?'重試沿用上次的牌面。':rule)+'</p>';
+   facing='<p class="hint terrain-facing"><b>地形牌（2.2.1）</b>　'+(total-backs)+' 張正面・'+backs+' 張背面'+(m.staging?'・集結區使用異戰役牌背（2.5）':'')+'<br>'+(s.attempt>1?'重試沿用上次的牌面。':rule)+'</p>';
   }
-  return facing+'<div class="campaign-tools">'+controls+'</div>';
+  return facing+tcmHtml+'<div class="campaign-tools">'+controls+'</div>';
+ }
+ const PYRO_DIRECTIVES={
+  none:'未指定信號用途',
+  advancePL:'推進跨越階段線（全連獲得 +2 一般主動協調點・2.3.4 / 4.4.1）',
+  shiftSmoke:'施放掩護煙幕推進（目標列前緣鋪設煙霧・2.3.4 / 4.4.1）',
+  finalAssault:'發起總攻信號（同牌／鄰牌友軍解除壓制檢定・2.3.4 / 4.4.1）',
+  rallyWithdraw:'重整收攏信號（受壓制友軍免費重整一次・2.3.4 / 4.4.1）'
+ };
+ function assignableUnits(s){
+  return s.units.filter(u=>{
+   if(u.side!=='friendly'||u.casualty)return false;
+   if(/co-hq|co-xo|first-sgt|連指揮部|副官|士官長|排部|排指揮部|^hq\d*$|^vn-hq4$/i.test((u.id||'')+' '+(u.name||'')+' '+(u.art||'')))return false;
+   // Organic rifle squads & organic VN/KR platoon weapon teams have fixed platoon; company weapons & attachments are assignable (2.3.2 & 2.3.3)!
+   const meta=(s.company||[]).find(c=>c.id===u.rosterId);
+   if(meta?.platoon)return false;
+   if(!s.company&&/^(?:p[234])?s[123]$/.test(u.id||''))return false;
+   return true;
+  });
+ }
+ function taskOrgDialog(s){
+  const m=G.scenario(s.id),locked=s.phase!=='setup';
+  const hasPlt4=s.units.some(u=>u.side==='friendly'&&(/第\s*4\s*排|vn-hq4|4 PLT/i.test((u.name||'')+' '+(u.id||''))));
+  const plts=hasPlt4?[1,2,3,4]:[1,2,3];
+  const list=assignableUnits(s);
+  const pls=s.phaseLines||[];
+  const pyro=s.pyroPlan||{red:'advancePL',green:'shiftSmoke',white:'rallyWithdraw'};
+  let html='<p class="hint">'+(locked?'任務已開始：依規則 (2.3.3 / 2.3.4)，排級配屬關係與信號煙火指示於任務進行中<b>鎖定不得更改</b>。':'任務開始前，可依 (2.3.2 / 2.3.3) 將配屬部隊與連屬武器／車輛指派給特定排指揮部（未指派者維持連直屬，由連指揮部與幕僚指揮），並依 (2.3.4 / 2.4.1A) 設定階段線與信號煙火指示。')+'</p>';
+  html+='<h3>排級任務編組（2.3.2–2.3.3）</h3>';
+  if(!locked&&list.length)html+='<div class="buttonrow">'+action('TaskOrgEven','一鍵平均分配至各排（2.3.2 建議方案）','','tiny secondary')+'</div>';
+  if(!list.length)html+='<p class="hint">本任務無額外連屬武器或配屬部隊可供指派。</p>';
+  else html+='<div class="formation-grid">'+list.map(u=>{
+   const cur=String(u.taskPlatoon||'');
+   const tag=u.attached?'配屬部隊（一般級・2.3.2）':'連屬單位（2.3.3）';
+   if(locked){
+    const pTxt=cur?'第 '+cur+' 排指揮部管轄':'連直屬（連部／幕僚管轄）';
+    return '<div class="detailrow"><label>'+h(u.name)+' <small>['+tag+']</small></label><b>'+h(pTxt)+'</b></div>';
+   }
+   return '<label>'+h(u.name)+' <small>['+tag+']</small><select class="task-org-plt" data-unit="'+h(u.id)+'">'+
+    opt('','連直屬（未配屬排）',!cur)+
+    plts.map(p=>opt(String(p),'配屬第 '+p+' 排',cur===String(p))).join('')+
+    '</select></label>';
+  }).join('')+'</div>';
+  if(m.mode!=='defense'&&m.mode!=='patrol'){
+   html+='<h3>進攻階段線設置（2.4.1A，最多 2 條）</h3>';
+   if(locked){
+    html+='<p>'+(pls.length?pls.map((r,i)=>'階段線 PL'+(i+1)+'：第 '+r+' 列上緣').join('　｜　'):'未設置階段線')+'</p>';
+   }else{
+    const rowOpts=sel=>opt('0','不設置',!sel)+Array.from({length:s.rows},(_,i)=>i+1).map(r=>opt(String(r),'第 '+r+' 列上緣',Number(sel)===r)).join('');
+    html+='<div class="formation-grid"><label>階段線 PL 1 <select id="plLine1">'+rowOpts(pls[0]||0)+'</select></label><label>階段線 PL 2 <select id="plLine2">'+rowOpts(pls[1]||0)+'</select></label></div>';
+   }
+  }
+  html+='<h3>信號煙火預設指令（2.3.4 / 4.4.1）</h3>';
+  const colors=[['red','紅色星簇信號彈'],['green','綠色星簇信號彈'],['white','白色星簇信號彈']];
+  if(locked){
+   html+=colors.map(([k,n])=>'<div class="detailrow"><label>'+h(n)+(s.pyroFired?.[k]?'（已施放）':'')+'</label><small><b>'+h(PYRO_DIRECTIVES[pyro[k]]||PYRO_DIRECTIVES.none)+'</b></small></div>').join('');
+  }else{
+   html+='<div class="formation-grid">'+colors.map(([k,n])=>'<label>'+h(n)+'<select class="pyro-plan-sel" data-color="'+k+'">'+Object.entries(PYRO_DIRECTIVES).map(([dk,dn])=>opt(dk,dn,(pyro[k]||'none')===dk)).join('')+'</select></label>').join('')+'</div>';
+  }
+  html+='<div class="buttonrow">'+(!locked?action('ApplyTaskOrg','確認任務編組與信號（2.3）','','primary'):'')+b('close','返回棋桌','secondary')+'</div>';
+  dialog('taskOrg',m.id+' 任務編組、階段線與信號（2.3 / 2.4）',html);
  }
  function deployment(s){
   const m=G.scenario(s.id),all=s.units.filter(u=>u.side==='friendly'),cap=m.airlift?.oneLift?m.airlift.count*3:null;
@@ -256,6 +332,36 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     const selected=[...document.querySelectorAll('.patrol-extra:checked')].map(el=>choices[Number(el.value)]);
     edit(()=>{s.patrolAttached=selected.map(u=>u.id);(s.patrolAttachedBy??={})[s.patrol]=selected.map(u=>u.id);s.units=s.units.filter(u=>!choices.some(z=>u.id==='company-'+z.id));
      const pos=s.units.find(u=>u.side==='friendly')||s.map[0];for(const u of selected)s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,pos.x,pos.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience,ammo:u.ammo,skills:structuredClone(u.skills||[])});});close();break;
+   }
+   case 'camTaskOrg':taskOrgDialog(s);break;
+   case 'camTaskOrgEven':{
+    if(s.phase!=='setup')break;
+    const hasPlt4=s.units.some(u=>u.side==='friendly'&&(/第\s*4\s*排|vn-hq4|4 PLT/i.test((u.name||'')+' '+(u.id||''))));
+    const plts=hasPlt4?[1,2,3,4]:[1,2,3];
+    edit(()=>{
+     assignableUnits(s).forEach((u,idx)=>{u.taskPlatoon=String(plts[idx%plts.length]);});
+     s.pyroPlan||={red:'advancePL',green:'shiftSmoke',white:'rallyWithdraw'};
+     G.note(s,'已依 (2.3.2) 將連屬武器與配屬部隊平均指派至各步槍排指揮部。');
+    });
+    taskOrgDialog(s);break;
+   }
+   case 'camApplyTaskOrg':{
+    if(s.phase!=='setup'){tell('依規則 (2.3.3 / 2.3.4)，任務進行中不得更改排級編組或信號煙火指示。');break;}
+    edit(()=>{
+     for(const sel of document.querySelectorAll('.task-org-plt')){
+      const u=s.units.find(x=>x.id===sel.dataset.unit);
+      if(u){if(sel.value)u.taskPlatoon=sel.value;else delete u.taskPlatoon;}
+     }
+     const pl1=Number($('plLine1')?.value||0),pl2=Number($('plLine2')?.value||0);
+     const pls=[...new Set([pl1,pl2].filter(r=>r>=1&&r<=s.rows))].sort((a,b)=>a-b);
+     s.phaseLines=pls;
+     const plan={};
+     for(const sel of document.querySelectorAll('.pyro-plan-sel'))plan[sel.dataset.color]=sel.value;
+     if(Object.keys(plan).length)s.pyroPlan=plan;
+     const assignedCnt=assignableUnits(s).filter(u=>u.taskPlatoon).length;
+     G.note(s,'已完成任務編組（2.3.2–2.3.4）：指派 '+assignedCnt+' 個單位隸屬各排'+(pls.length?'，設置階段線 '+pls.map((r,i)=>'PL'+(i+1)+'(第'+r+'列)').join('、'):'')+'，並鎖定信號煙火計畫。');
+    });
+    close();break;
    }
    case 'camFieldPromote':fieldPromote(s);break;
    case 'camApplyFieldPromote':{

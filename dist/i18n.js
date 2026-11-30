@@ -524,7 +524,19 @@ const EXACT = {
   '有人牌：敵方佔據（1.2.6）': 'Occupied: Enemy (1.2.6)',
   '有人牌：雙方共同佔據（1.2.6）': 'Occupied: Contested (1.2.6)',
   '集結區（無堆疊上限・1.2.6）': 'Staging Area (Unlimited Stacking · 1.2.6)',
-  '正面為指揮／觀測／傳令正常面，無火力量與射程（1.2.3B/C/I）；須先「翻至具名火力組面（4.2.3j）」才可投射基本火力或集中火力。': 'Normal HQ / FO / Runner face has no printed VOF or Range (1.2.3B/C/I) — flip to Named Fire Team face (4.2.3j) first to project basic VOF or Concentrate Fire.'
+  '正面為指揮／觀測／傳令正常面，無火力量與射程（1.2.3B/C/I）；須先「翻至具名火力組面（4.2.3j）」才可投射基本火力或集中火力。': 'Normal HQ / FO / Runner face has no printed VOF or Range (1.2.3B/C/I) — flip to Named Fire Team face (4.2.3j) first to project basic VOF or Concentrate Fire.',
+  '任務編組與信號（2.3）': 'Task Org & Signals (2.3)',
+  '查看編組與信號（2.3）': 'View Task Org & Signals (2.3)',
+  '排級任務編組（2.3.2–2.3.3）': 'Platoon Task Organization (2.3.2–2.3.3)',
+  '一鍵平均分配至各排（2.3.2 建議方案）': 'Auto-Distribute Evenly Across Platoons (2.3.2)',
+  '進攻階段線設置（2.4.1A，最多 2 條）': 'Phase Lines Setup (2.4.1A, max 2)',
+  '信號煙火預設指令（2.3.4 / 4.4.1）': 'Pre-Designated Pyrotechnic Directives (2.3.4 / 4.4.1)',
+  '確認任務編組與信號（2.3）': 'Confirm Task Org & Signals (2.3)',
+  '施放預設信號煙火（1 點・2.3.4 / 4.2.1c）': 'Fire Pre-Set Pyrotechnic Signal (1 pt · 2.3.4 / 4.2.1c)',
+  '施放預設信號煙火（2.3.4 / 4.2.1c）': 'Fire Pre-Set Pyrotechnic Signal (2.3.4 / 4.2.1c)',
+  '行動牌組與牌面五區指南（2.2.3 / 2.8）': 'Action Deck & 5-Zone Card Guide (2.2.3 / 2.8)',
+  '開啟行動牌與 R# 工具（1.2.7）': 'Open Action Card & R# Tool (1.2.7)',
+  '依規則 (2.5)，集結區內的單位不得射擊、呼叫地圖外火力或發現敵軍，也不會受到射擊。': 'Per (2.5), units in the Staging Area cannot shoot, call off-map fire, spot enemies, or be shot at.'
 };
 
 const PATTERNS = [

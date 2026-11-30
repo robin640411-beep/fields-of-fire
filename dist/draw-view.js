@@ -4,9 +4,16 @@
 const dialog=document.getElementById('drawViewer'), pictures=document.getElementById('drawFaces');
 const count=document.getElementById('drawCount'), finish=document.getElementById('drawFinish');
 const back=document.getElementById('drawPrev'), forward=document.getElementById('drawNext');
-let entries=[],offset=0,enlarged=null,onClose=null;
+let entries=[],offset=0,enlarged=null,onClose=null,baseDesc='';
 const spreadSize=12;
 const pad=id=>String(id).padStart(2,'0');
+function cardZoneSummary(id){
+ if(id===51)return '重洗牌（2.2.3）：不計入本次要求抽牌張數；完成當次抽牌後將全副 51 張洗混。';
+ const c=window.FOF?.card?.(id);
+ if(!c)return '';
+ const icons=[c.contact&&'Contact',c.cover&&'Cover',c.rally&&'Rally',c.spot&&'準星',c.infiltrate&&'滲透',c.grenade&&'榴彈',c.bursts>0&&('爆炸×'+c.bursts),c.short&&'Short',c.hq&&'HQ',(c.jam||c.id===38||c.id===49)&&'卡彈Jam'].filter(Boolean).join('・')||'無圖示';
+ return '2.8 判讀｜命令 '+c.command+'/'+c.initiative+' ｜ 嘗試區：'+icons+'（AT +'+c.at+'）｜ 命中 老'+c.hitEffect.veteran+'/般'+c.hitEffect.line+'/新'+c.hitEffect.green+' ｜ R6='+c.rand[6]+'・R10='+c.rand[10];
+}
 function render(){
  const zoom=enlarged!==null;
  const list=zoom?[entries[enlarged]]:entries.slice(offset,offset+spreadSize);
@@ -33,6 +40,9 @@ function render(){
  count.textContent=(index+1)+(last===index?'':'–'+(last+1))+' / '+entries.length+' 張';
  back.disabled=index===0;forward.disabled=last===entries.length-1;
  finish.textContent=onClose&&last<entries.length-1?'繼續看牌':onClose?'讀畢，繼續':'返回棋桌';
+ const hint=document.getElementById('drawHint');
+ const autoHint=baseDesc||(list.length===1?cardZoneSummary(list[0].id):'');
+ if(hint){hint.textContent=autoHint;hint.hidden=!autoHint;}
  // The interpretation can wrap to several lines. Keep both it and the footer in view.
  for(let i=0;i<3&&dialog.scrollHeight>dialog.clientHeight+1;i++){
   width=Math.max(65,width-Math.ceil((dialog.scrollHeight-dialog.clientHeight+3)*5/(7*rows)));
@@ -52,9 +62,9 @@ function show(groups,heading,description,done){
  if(dialog.open)return;
  entries=groups.flatMap(group=>group.ids.map(id=>({id,why:group.why})));
  if(!entries.length)return;
- offset=0;enlarged=null;onClose=done||null;
+ offset=0;enlarged=null;onClose=done||null;baseDesc=description||'';
  document.getElementById('drawHeading').textContent=heading;
- const hint=document.getElementById('drawHint');hint.textContent=description||'';hint.hidden=!description;
+ const hint=document.getElementById('drawHint');hint.textContent=baseDesc;hint.hidden=!baseDesc;
  dialog.showModal();render();finish.focus({preventScroll:true});
 }
 finish.onclick=()=>{if(onClose&&!forward.disabled)change(1);else dismiss();};

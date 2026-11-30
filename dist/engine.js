@@ -353,6 +353,7 @@ function effectiveVisFor(s,targetCell,shooter=null,dist=0,fromCell=null){
 }
 function canSeeInVis(s,fromCell,toCell,observerUnit=null){
  if(!fromCell||!toCell||toCell.faceDown)return false;
+ if(fromCell.y===0||toCell.y===0)return false; // 2.5 Staging Area units cannot spot/shoot or be targeted
  if(window.FOF_URBAN&&(window.FOF_URBAN.isUrban(fromCell)||window.FOF_URBAN.isUrban(toCell))){
   if(!window.FOF_URBAN.canSeeCells(s,fromCell,toCell,observerUnit))return false;
  }

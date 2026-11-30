@@ -219,7 +219,14 @@ function nextPatrol(s,skipped=false){
  const newLoss=Math.max(0,s.company.reduce((n,u)=>n+u.steps,0)-company.reduce((n,u)=>n+u.steps,0)-latLeft-(s.escortSteps||0));
  const fresh=C.create(s.id,{company,series:s.series,form:s.startingForm,patrol:s.patrol+1,previous:m.patrol?.freshMap?null:s});
  if(!m.patrol?.freshMap){
-  for(const c of fresh.map){const old=G.at(s,c);c.marks=[...old.marks];if(old.pc){c.pc=old.pc;c.hidden=old.hidden;}}
+  // 2.6.3 Same-map patrol: keep newly generated PC markers on fresh.map, preserve 3.9(7)/(9) Cover/Fortifications/Mines/Wrecks, and clear temporary VOF/Smoke/Illum!
+  for(const c of fresh.map){
+   const old=G.at(s,c);
+   if(!old)continue;
+   const kept=(old.marks||[]).map(mk=>mk==='殘骸（燃燒・阻擋視線）'?'殘骸 +1 掩蔽':mk).filter(mk=>/掩蔽|散兵坑|戰壕|掩體|碉堡|雷區|地雷|^殘骸/.test(mk)&&!/地雷命中/.test(mk));
+   c.marks=[...new Set([...(c.marks||[]),...kept])];
+  }
+  // 2.6.1 Combat Outpost card never receives a PC marker
   if(s.objectives.outpost)G.placeObjective(fresh,'outpost',s.objectives.outpost);
  }
  fresh.patrolLosses=(s.patrolLosses||0)+newLoss;fresh.patrolHistory=history;fresh.patrolAttachedBy=structuredClone(attachedBy);
