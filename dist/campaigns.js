@@ -149,8 +149,17 @@ function deploy(s,m,manifest,patrol=1){
  const eligible=manifest.filter(u=>u.steps>0&&(u.id!=='81mm Sec'||u.steps>=2)&&(!m.excludeFormations?.length||!(u.platoon===4||u.id==='81mm Sec')));
  const list=m.mode==='patrol'?eligible.filter(u=>u.platoon===patrol):eligible;
  const choices=m.deploymentCells||s.landing||[],y=m.patrolStartRow??(m.mode==='patrol'&&m.book==='N'?1:m.mode==='defense'?1:m.staging?0:1);
+ const defMlr=m.mode==='defense'?(m.defense?.mlr||m.mlrRow||m.mlrAfterRow||2):1;
  for(const [i,u] of [...list,...attachments(m).filter(()=>m.mode!=='patrol')].entries()){
-   const p=choices.length?coord(choices[i%choices.length]):{x:i%m.cols,y};
+   let p;
+   if(choices.length){
+     p=coord(choices[i%choices.length]);
+   }else if(m.mode==='defense'&&defMlr>=2){
+     const isRear=/co-hq|co-xo|first-sgt|mtr|迫砲|迫擊砲|觀測|fo\b|fac|truck|jeep/i.test((u.id||'')+' '+(u.name||'')+' '+(u.art||''));
+     p={x:i%m.cols,y:isRear?1:defMlr};
+   }else{
+     p={x:i%m.cols,y};
+   }
    s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,p.x,p.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience||'line',max:u.max??u.steps,ammo:u.ammo,skills:clone(u.skills||[]),attached:!!u.attachment});
  }
  s.company=clone(manifest);
@@ -229,15 +238,42 @@ function goals(s){
  return null;
 }
 function scheduled(s,c){
+ if(!c||!c.y)return null;
  const m=G.scenario(s.id),t=s.turn-1;
- if(m.defense)return m.defense.pcSchedule[c.y-(s.mlr??m.defense.mlr)+m.defense.mlr]?.[t];
- if(m.book==='H')return m.defensePC?.[t];
- return m.defensePC?.find(rule=>rule.cells.includes(G.nameAt(c))&&(!rule.requiresMLRAdvance||s.mlr>2))?.byTurn[t];
+ if(m.defense)return m.defense.pcSchedule[c.y-(s.mlr??m.defense.mlr)+m.defense.mlr]?.[t]||null;
+ if(m.book==='H'){
+  if(Array.isArray(m.defenseMarkerRows)&&!m.defenseMarkerRows.includes(c.y))return null;
+  return m.defensePC?.[t]||null;
+ }
+ const curMlr=s.mlr??m.mlrAfterRow??2;
+ return m.defensePC?.find(rule=>rule.cells.includes(G.nameAt(c))&&(!rule.requiresMLRAdvance||curMlr>2))?.byTurn[t]||null;
 }
-function defense(s){
- for(const c of cells(s,()=>true)){const grade=scheduled(s,c);if(!grade)continue;
-   c.hadPC=true;c.pc=c.pc?[grade,c.pc].sort()[0]:grade;c.hidden=false;c.originalPC||=grade;}
- G.note(s,'已按本回合的任務時程放置 PC。');
+function hasScheduledDefensePC(s){
+ const m=G.scenario(s?.id);
+ if(!m||m.mode!=='defense')return false;
+ return cells(s,()=>true).some(c=>Boolean(scheduled(s,c)));
+}
+function placeDefensePCs(s){
+ const m=G.scenario(s?.id);
+ if(!m||m.mode!=='defense'||s.defPcPlacedTurn===s.turn)return 0;
+ s.defPcPlacedTurn=s.turn;
+ const placed=[];
+ for(const c of cells(s,()=>true)){
+  const grade=scheduled(s,c);
+  if(!grade)continue;
+  c.hadPC=true;
+  c.pc=c.pc?[grade,c.pc].sort()[0]:grade;
+  c.hidden=false;
+  c.originalPC||=grade;
+  placed.push(G.nameAt(c)+'('+c.pc+')');
+ }
+ if(placed.length){
+  const preview=placed.length>8?placed.slice(0,8).join('、')+' 等共 '+placed.length+' 處':placed.join('、');
+  G.note(s,'依規則 (3.2.2 / 8.2.2) 按防禦任務時程放置第 '+s.turn+' 回合潛在接敵（PC）標記：'+preview+'。');
+ }else{
+  G.note(s,'依規則 (3.2.2 / 8.2.2) 本回合防禦任務時程表無新增 PC 標記。');
+ }
+ return placed.length;
 }
 function afterPhase(s,old){
  if(s.planes)FOF_VEHICLE_AUDIT.assignAircraft(G.scenario(s.id),s.planes,s.turn);
@@ -245,14 +281,9 @@ function afterPhase(s,old){
  if(s.outcome||s.phase==='patrolresult')return;
  if(m.scheduledEvents?.some(e=>e.attempt===s.attempt&&e.turn===s.turn&&e.side==='enemy')&&s.phase==='enemy'){
    s.counterUntil=s.turn+2;(s.events||={})[s.turn+'-enemy']='本次嘗試的預定反擊，持續三回合。';G.note(s,'任務時程啟動反擊。');
+   if(m.mode==='defense')placeDefensePCs(s);
  }
  if(m.weather&&s.turn>=1&&old==='cleanup')s.weatherDue=true;
- if(m.mode==='defense'){
-  if(old==='setup'||old==='events'){s.phase='enemy';defense(s);}
-  else if(old==='enemy')s.phase='orders';
-  else if(old==='orders')s.phase='retreat';
-  if(old==='cleanup')for(const c of s.map)c.pc=null;
- }
  if(old==='cleanup'&&m.restorePC)for(const c of cells(s,c=>!G.unitsAt(s,c).some(u=>u.side==='friendly'&&!u.casualty))){c.pc=c.originalPC;c.hidden=false;}
  if(!moon(s)&&!m.weather)s.vis=light(s);
  fog.refresh(s);
@@ -335,5 +366,5 @@ function selectTab(s,c,tabs){
  return grade==='A'&&s.counterUntil>=s.turn&&tabs.counterA?tabs.counterA:tabs[grade];
 }
 function canPlace(m,k,p){return (!m.fixedObjectives?.[k]||G.same(typeof m.fixedObjectives[k]==='string'?coord(m.fixedObjectives[k]):m.fixedObjectives[k],p))&&(k!=='primary'||!m.primaryChoices?.length||m.primaryChoices.includes(G.nameAt(p)));}
-window.FOF_CAMPAIGNS={books,labels,rules,gradeNames,coord,key,turnLimit,moon,light,composite,roster,attachments,init,create,launch,goals,afterPhase,canMove,canPlace,selectTab,katusaArt,adjustMap,switchFormation,restore};
+window.FOF_CAMPAIGNS={books,labels,rules,gradeNames,coord,key,turnLimit,moon,light,composite,roster,attachments,init,create,launch,goals,afterPhase,placeDefensePCs,hasScheduledDefensePC,canMove,canPlace,selectTab,katusaArt,adjustMap,switchFormation,restore};
 })();
