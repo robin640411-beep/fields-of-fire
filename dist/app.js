@@ -426,6 +426,21 @@ function hasRadio(u){
 function inComms(hq,u){
  if(!hq||!u)return false;
  if(hq.id===u.id)return true;
+ const AT=window.FOF_AT,up=AT?.profile(s,u);
+ // 10.1.1 & 10.8.1 Vehicle communication rules
+ if(up&&(up.targetClass==='V'||up.targetClass==='A')){
+  // 10.8.1 Soft-skin Jeep/Truck has no radio: uses same-card visual/verbal or embarked HQ/staff
+  if(up.softSkin){
+   if(hq.embarkedOn===u.id)return true;
+   if(hq.x===u.x&&hq.y===u.y)return true;
+   if(hq.y===0&&u.y===0)return true;
+   return false;
+  }
+  // 10.1.1 Vehicle platoon has dedicated radio net; other vehicles cannot use visual/verbal (except Staging)
+  if(unitPlatoon(hq)==='tank'&&unitPlatoon(u)==='tank')return true;
+  if(hq.y===0&&u.y===0)return true;
+  return hasRadio(hq);
+ }
  if(hq.x===u.x&&hq.y===u.y)return true;
  if(hq.y===0&&u.y===0)return true;
  if(hasRadio(hq)&&hasRadio(u))return true;
@@ -502,12 +517,31 @@ function checkMineEntry(u,c){
 }
 function unitBlockReason(u,action='move'){
  if(!u||u.side!=='friendly')return '非友軍單位。';
- if(u.casualty)return '已傷亡（6.7），不可行動。';
+ if(u.casualty)return '已傷亡／擊毀（6.7 / 10.7），不可行動。';
+ if(u.embarkedOn)return '已搭載於車輛內（10.2.1），須先於車輛階段下車才可獨立行動。';
+ const AT=window.FOF_AT,up=AT?.profile(s,u);
+ // 10.8.4 Immobile AT / AA Guns cannot move or seek cover while on gun face
+ if(AT?.isImmobileGun(s,u)&&(action==='move'||action==='cover'))return '固定式反戰車砲／高射砲（10.8.4），正常狀態面不可移動或尋找掩蔽。';
+ // 10.1.2 & 10.4 Vehicles in Orders phase vs Vehicles phase
+ if(up&&(up.targetClass==='V'||up.targetClass==='A')){
+  if(s.phase==='orders'){
+   if(action==='move'||action==='cover')return '依規則 (10.1.2 / 10.4)，車輛於友軍指揮階段僅能執行「啟動（10.4）」、上下車裝卸（10.2）或重整；實際移動與反戰車射擊於「反戰車戰鬥與車輛移動階段（3.6）」執行。';
+   // Note 10.4: Pinned vehicles MAY be activated!
+  }else if(s.phase==='vehicles'&&action==='move'){
+   if(up.targetClass!=='V')return '航空器不逐牌進行地面移動（10.0）。';
+   if(s.atTurnSide==='enemy'&&s.units.some(e=>e.side==='enemy'&&!e.casualty&&e.atActivated&&!e.atDone))return '依規則 (10.5.1) 防禦／交替順序，請先執行敵方車輛／反戰車行動。';
+   if(u.atDone)return '本階段已完成行動並標記「已移動／射擊（10.4）」。';
+   if(!u.atActivated&&!u.atMoved)return '本回合尚未在指揮階段啟動（10.4），僅能執行被動反應射擊（10.5.4）。';
+   if(u.atStopped)return '已進入 SLOW 緩行地形停下（10.5.2C），不得繼續移動（仍可執行移動並射擊或下車）。';
+   if(up.uncrewed&&AT.passengers(s,u).length===0)return '無車組車輛（10.8.1 / 10.8.8）目前無乘員擔任駕駛，不可移動。';
+   return null;
+  }
+ }
  if(u.minePinned&&action==='move')return '本回合觸發地雷標記（7.9.1），不可移動。';
  const tag=(u.art||'')+(u.name||'');
  if(/paralyzed|癱瘓/i.test(tag))return '處於癱瘓狀態（6.7），不可移動或行動，須先重整。';
  if(/litter|擔架/i.test(tag)&&action!=='move')return '擔架組（6.7），僅能執行後送移動，不可尋找掩蔽或作戰。';
- if(u.pinned&&action!=='rally')return '受壓制（6.5），不可移動或尋找掩蔽，僅可嘗試移除壓制（4.2.3a）。';
+ if(u.pinned&&action!=='rally'&&action!=='atActivate')return '受壓制（6.5），不可移動或尋找掩蔽，僅可嘗試移除壓制（4.2.3a）。';
  if(u.exposed&&action==='move')return '本回合已暴露（4.2.2a），本回合不可再次移動。';
  if(isTable()&&conf()?.mode==='patrol'&&action==='move'){
   const uPlt=unitPlatoon(u);
@@ -525,7 +559,7 @@ function unitBlockReason(u,action='move'){
   });
   if(cappedHq)return cappedHq.name+' 本回合已達命令支出上限 '+cap+' 點（'+(G.totalVis(s)>=2?'9.1 受限能見度上限 4 點':'3.3 每回合上限 6 點')+'），剩餘點數將轉入保留區。';
   return totalCmdPoints()>0
-   ? '失去通訊或不在指揮鏈內（4.1.1）：與合格指揮部不在同牌且無無線電，需同牌指揮部或一般主動點（3.3.2d）。'
+   ? '失去通訊或不在指揮鏈內（4.1.1 / 10.1.1）：車輛需專用無線電網（吉普／卡車需同牌目視通訊 10.8.1）或一般主動點（3.3.2d）。'
    : '目前無可用命令點，請先完成指揮抽牌（3.3）。';
  }
  return null;
@@ -535,13 +569,20 @@ function canMoveToCell(u,c){
  if(s.phase!=='setup'&&unitBlockReason(u,'move'))return false;
  if(!(s.phase==='setup'||G.near(u,c)))return false;
  if(!campaigns.canMove(s,u,c))return false;
- // Vehicle NO-entry terrain restriction (10.x)
- if(FOF_COUNTERS.isVehicle(s,u)){
+ const AT=window.FOF_AT,isVeh=FOF_COUNTERS.isVehicle(s,u)||AT?.isGroundVehicle(s,u);
+ // Vehicle NO-entry & 5.1.5 4-vehicle stacking limit (10.5.2C / 10.7)
+ if(isVeh){
+  if(c.y===0&&s.phase==='vehicles')return false;
   const t=!c.faceDown?G.terrain(c.t):null;
   if(t?.vehicle==='no')return false;
+  if(c.y>0){
+   const isLz=c.marks.some(m=>/著陸區|LZ/.test(m));
+   const vehCount=G.unitsAt(s,c).filter(x=>x.side===u.side&&( (!x.casualty&&(FOF_COUNTERS.isVehicle(s,x)||AT?.isVehicleOrAircraft(s,x))) || (isLz&&x.casualty&&x.vehicleLoss&&x.vehicleLoss!=='retreated') )).length;
+   if(vehCount>=4)return false;
+  }
  }
- // Same-card enemy engagement restriction (4.2.2 / 6.x): cannot advance forward while engaged
- if(s.phase==='orders'){
+ // Same-card enemy engagement restriction for infantry in orders phase (4.2.2)
+ if(s.phase==='orders'&&!isVeh){
   const cur=G.at(s,u);
   const engaged=cur&&G.unitsAt(s,cur).some(e=>e.side==='enemy'&&!e.casualty);
   if(engaged&&c.y>u.y)return false;
@@ -638,7 +679,7 @@ function tablePanel(){
   hintText=evPart+actPart;
  }
  else if(s.phase==='retreat')hintText=hasRetreatables?'依規則 §3.5 處理癱瘓組、擔架組俘虜與撤退。':'目前地圖上沒有癱瘓組、擔架組或可俘虜單位，依規則 §3.5 本階段無事發生，可直接完成此階段。';
- else if(s.phase==='vehicles')hintText=hasVehicles?'依規則 §3.6 進行反戰車射擊與車輛移動。':'目前地圖上沒有已啟動的車輛或反戰車戰鬥目標，依規則 §3.6 本階段無事發生，可直接完成此階段。';
+ else if(s.phase==='vehicles')hintText=hasVehicles?'依規則 (3.6 / 10.5) 攻方先行並交替行動：點選已啟動車輛直接移往金色虛線鄰牌（自動結算 10.5.3 火力量與 10.5.4 反應射擊），或執行反戰車射擊、集中火力、發現敵軍與下車。':'目前地圖上沒有已啟動的車輛或反戰車戰鬥目標，依規則 (3.6) 本階段無事發生，可直接完成此階段。';
  else if(s.phase==='combat'){
   const nextPc=G.nextPC(s),elig=G.pcCandidates(s);
   const fought=new Set(s.foughtCells||[]);
@@ -678,26 +719,41 @@ function tablePanel(){
   (noticeText?'<div class="lesson-feedback"><small>最新結果</small><p id="liveNotice">'+esc(noticeText)+'</p></div>':'<p id="liveNotice" hidden></p>');
  if(next)h+='<div class="selected-info">'+esc(positionHint(next))+'</div>';
  if(selectedUnit()){
+  const AT=window.FOF_AT;
   const u=selectedUnit(),uc=G.at(s,u),ut=uc&&!uc.faceDown?G.terrain(uc.t):null;
+  const up=AT?.profile(s,u),isVeh=!!(up&&(up.targetClass==='V'||up.targetClass==='A'));
   const inOrders=s.phase==='orders'&&!s.outcome&&u.side==='friendly'&&!u.casualty;
-  const blockMove=inOrders?unitBlockReason(u,'move'):null;
+  const inVeh=s.phase==='vehicles'&&!s.outcome&&u.side==='friendly'&&!u.casualty;
+  const blockMove=(inOrders||inVeh)?unitBlockReason(u,'move'):null;
   const blockCover=inOrders?unitBlockReason(u,'cover'):null;
   const hasPts=eligibleCommanders(u).length>0;
-  const canCover=inOrders&&!blockCover&&!u.covered&&u.y>0&&(ut?.coverDraws||0)>0;
+  const canCover=inOrders&&!isVeh&&!blockCover&&!u.covered&&u.y>0&&(ut?.coverDraws||0)>0;
   const canRally=inOrders&&!!u.pinned&&hasPts;
   const coverN=Math.max(1,Number(ut?.coverDraws||1)+expDrawMod(u));
   const engaged=uc&&G.unitsAt(s,uc).some(e=>e.side==='enemy'&&!e.casualty);
+  const riders=isVeh?AT.passengers(s,u):[];
   let uActs='';
+  // 10.4 Activate Vehicle or AT Infantry/Gun in Orders phase (Pinned vehicles CAN activate!)
+  if(inOrders&&!u.embarkedOn&&!u.atActivated&&(isVeh||AT?.isAtCapable(s,u))){
+   uActs+=button('tableAtActivate','啟動車輛／反戰車（1 點・10.4）','tiny primary',u.id,!hasPts);
+  }
+  // 10.2.1 Embark infantry onto vehicle in Orders phase
+  if(inOrders&&isVeh&&(up?.cap||0)>0){
+   const usedSteps=AT.passengerSteps(s,u);
+   const boardable=uc?G.unitsAt(s,uc).filter(x=>x.side==='friendly'&&!x.casualty&&x.id!==u.id&&!x.embarkedOn&&!AT.isVehicleOrAircraft(s,x)&&(x.steps||1)<=(up.cap-usedSteps)):[];
+   if(boardable.length)uActs+=button('tableEmbark','步兵上車搭載（1 點・容量 '+usedSteps+'/'+up.cap+'・10.2.1）','tiny secondary',u.id,!hasPts);
+  }
   if(canCover)uActs+=button('tableCover','尋找掩蔽（1 點・抽 '+coverN+' 張・4.2.2e）','tiny secondary',u.id,!hasPts);
   if(canRally)uActs+=button('tableRally','嘗試移除壓制（1 點・4.2.3a）','tiny primary',u.id,!hasPts);
   const fireBlock=weaponFireBlockReason(u,uc,engaged);
   const spottedOnMap=s.map.find(c=>!isUnspottedCell(c)&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
   const anyFriendSpotted=s.map.find(c=>!G.same(u,c)&&!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty)&&s.units.some(f=>f.side==='friendly'&&!f.casualty&&canObserveCell(f,c)));
   const canResupply=typeof u.ammo==='number'&&(u.y===0||G.unitsAt(s,uc).some(x=>x.side==='friendly'&&!x.casualty&&/co-hq|first-sgt|連指揮部|士官長|truck|jeep/i.test((x.id||'')+(x.name||'')))||uc.marks.some(m=>/彈藥/.test(m)));
-  if(inOrders&&!blockCover&&u.y>0){
+  // 10.1.2 Only non-vehicle units use infantry orders in Command phase
+  if(inOrders&&!isVeh&&!blockCover&&u.y>0){
    const unspottedTarget=s.map.find(c=>isUnspottedCell(c)&&canObserveCell(u,c));
    if(unspottedTarget)uActs+=button('tableSpot','嘗試發現敵軍（1 點・8.5）','tiny primary',u.id,!hasPts);
-   if(!u.covered)uActs+=button('tableDigIn','挖掘散兵坑（1 點・4.2.2c）','tiny secondary',u.id,!hasPts);
+   if(!u.covered&&!AT?.isImmobileGun(s,u))uActs+=button('tableDigIn','挖掘散兵坑（1 點・4.2.2c）','tiny secondary',u.id,!hasPts);
    if(!fireBlock)uActs+=button('tableVof','建立火力網 VOF（1 點・4.2.4a）','tiny secondary',u.id,!hasPts);
    if(!fireBlock&&spottedOnMap)uActs+=button('tableConcFire','集中火力攻擊（1 點・7.11）','tiny secondary',u.id,!hasPts);
    if(isMortarUnit(u)&&(u.steps||1)>1&&!u.exposed&&anyFriendSpotted)uActs+=button('tableMortarIndirect','迫砲間接瞄準（1 點・7.3.2）','tiny primary',u.id,!hasPts);
@@ -706,18 +762,40 @@ function tablePanel(){
    if((engaged&&!isUnspottedCell(uc))||(isRclOrRocket(u)&&!engaged&&!fireBlock&&spottedOnMap))uActs+=button('tableGrenade',(engaged?'同牌':'遠距')+'榴彈攻擊（1 點・7.10）','tiny primary',u.id,!hasPts);
    if(isEngineerOrDemo(u)&&engaged&&!isUnspottedCell(uc))uActs+=button('tableDemo','爆破包攻擊（1 點・7.13）','tiny primary',u.id,!hasPts);
    if(isFlameUnit(u)&&engaged&&!isUnspottedCell(uc))uActs+=button('tableFlame','火焰噴射器攻擊（1 點・7.14）','tiny primary',u.id,!hasPts);
-   if(hasRadio(u))uActs+=button('tableFireMission','呼叫間接火力任務（1 點・7.16）','tiny secondary',u.id,!hasPts);
+   if(hasRadio(u)){
+    uActs+=button('tableFireMission','呼叫間接火力任務（1 點・7.16）','tiny secondary',u.id,!hasPts);
+    if(conf()?.book==='V')uActs+=button('tableCallAttackHeli','呼叫攻擊直升機（1 點・10.8.5）','tiny secondary',u.id,!hasPts);
+   }
   }
-  if(inOrders&&!blockCover&&u.y===0&&hasRadio(u)&&G.lightVis(s)>=1){
+  // 10.8.6 O-2 FAC Aircraft orders in Command phase
+  if(inOrders&&up?.key==='o-2'){
+   uActs+=button('tableFacWp','白磷火箭標示鄰牌（1 點・10.8.6）','tiny primary',u.id,!hasPts);
+   if(conf()?.book==='V')uActs+=button('tableCallAttackHeli','呼叫攻擊直升機（1 點・10.8.5）','tiny secondary',u.id,!hasPts);
+  }
+  if(inOrders&&!isVeh&&!blockCover&&u.y===0&&hasRadio(u)&&G.lightVis(s)>=1){
    uActs+=button('tableIllum','呼叫照明任務（1 點・9.2）','tiny primary',u.id,!hasPts);
   }
-  if(inOrders&&!blockCover&&canResupply&&(u.ammo===0||/彈藥耗盡/.test(u.condition||''))){
+  if(inOrders&&!u.embarkedOn&&canResupply&&(u.ammo===0||/彈藥耗盡/.test(u.condition||''))){
    uActs+=button('tableResupply','彈藥補給（1 點・7.18.3）','tiny primary',u.id,!hasPts);
   }
+  // 10.5.2 Vehicle & AT Unit Action Menu in Phase 3.6 ('vehicles')
+  if(inVeh&&(u.atActivated||u.atMoved)&&!u.atDone){
+   const waitEnemy=s.atTurnSide==='enemy'&&s.units.some(e=>e.side==='enemy'&&!e.casualty&&e.atActivated&&!e.atDone);
+   const atTargets=AT?.validTargetsFor(s,u)||[];
+   const canShootAfterMove=!u.atMoved||up?.moveShoot!==null;
+   if(atTargets.length&&canShootAfterMove)uActs+=button('vehAtFire',(u.atMoved?'移動後':'')+'反戰車射擊（10.6）','tiny primary',u.id,waitEnemy);
+   if(isVeh&&riders.length)uActs+=button('vehDisembark','乘員下車（'+riders.length+' 單位・10.2.2）','tiny primary',u.id,waitEnemy);
+   if(isVeh&&!u.atMoved&&!u.pinned&&spottedOnMap&&(!up?.tankRider||!riders.length))uActs+=button('vehConcFire','車輛集中火力（10.5.2B）','tiny secondary',u.id,waitEnemy);
+   const unspForVeh=isVeh&&!u.atMoved&&!u.pinned?s.map.find(c=>isUnspottedCell(c)&&canObserveCell(u,c)):null;
+   if(unspForVeh)uActs+=button('vehSpot','車輛發現敵軍（10.5.2E）','tiny secondary',u.id,waitEnemy);
+   uActs+=button('vehFinishAct',u.atMoved?'結束本車移動（翻至已移動／射擊）':'略過行動（翻至已移動／射擊）','tiny secondary',u.id,waitEnemy);
+  }
   h+='<div class="selected-info"><b>'+esc(u.name)+'</b>　'+G.nameAt(u)+(typeof u.ammo==='number'?'　<small>彈藥 '+u.ammo+'</small>':'')+
+   (riders.length?'　<small>搭載：'+esc(riders.map(r=>r.name).join('、'))+'</small>':'')+
+   (up?.tankRider&&riders.length?'<p class="rule-block-note">戰車搭載步兵中（10.8.2）：乘員下車前戰車無法射擊；若遭爆燃／擊毀／壓制，乘員自動承受命中！</p>':'')+
    (blockMove?'<p class="rule-block-note">'+esc(blockMove)+'</p>':'')+
-   (fireBlock?'<p class="rule-block-note">'+esc(fireBlock)+'</p>':'')+
-   (engaged&&!blockMove?'<p class="rule-block-note">與敵軍同牌交戰中（4.2.2）：不可向前推進，僅能就地交戰或向後方撤離。</p>':'')+
+   (!isVeh&&fireBlock?'<p class="rule-block-note">'+esc(fireBlock)+'</p>':'')+
+   (engaged&&!isVeh&&!blockMove?'<p class="rule-block-note">與敵軍同牌交戰中（4.2.2）：不可向前推進，僅能就地交戰或向後方撤離。</p>':'')+
    (uActs?'<div class="buttonrow">'+uActs+'</div>':'')+'</div>';
  }
  if(s.turn>=2&&['events','enemy'].includes(s.phase)&&!s.outcome){
@@ -729,6 +807,29 @@ function tablePanel(){
  if(s.phase==='retreat'&&!s.outcome&&!s.retreatDoneTurn?.[s.turn]){
   const hasRetWork=s.units.some(u=>(!u.casualty&&(/paralyzed|litter|癱瘓|擔架/.test((u.art||'')+(u.name||''))||u.latType))||(u.side==='enemy'&&u.casualty&&u.awaitCapture));
   if(hasRetWork)h+=button('autoRetreatPhase','自動執行雙方俘虜與撤退（3.5 / 8.15）','primary wide');
+ }
+ if(s.phase==='vehicles'&&!s.outcome&&window.FOF_AT){
+  const fAct=s.units.filter(u=>u.side==='friendly'&&!u.casualty&&(u.atActivated||u.atMoved)&&!u.atDone);
+  const eAct=s.units.filter(u=>u.side==='enemy'&&!u.casualty&&u.atActivated&&!u.atDone);
+  const pendHelis=s.units.filter(u=>!u.casualty&&u.art==='aircraft-uh1m-pending');
+  const ac47=s.units.find(u=>!u.casualty&&window.FOF_AT.profileKey(s,u)==='ac-47');
+  if(pendHelis.length)h+=button('activateAttackHeli','翻面啟動攻擊直升機編隊（10.8.5）','primary wide');
+  if(ac47&&!ac47.atDone)h+=button('useAc47','部署／執行 AC-47 砲艇機火力與照明（10.8.7）','primary wide',ac47.id);
+  else if(conf()?.book==='V'&&G.lightVis(s)>=2&&conf()?.mode==='defense'&&!ac47&&!s.ac47UsedTurn?.[s.turn]){
+   h+=button('useAc47','召喚 AC-47 幽靈砲艇機進場支援（10.8.7）','secondary wide','spawn');
+  }
+  if(conf()?.book==='V'&&conf()?.mode!=='defense'&&!s.units.some(u=>!u.casualty&&window.FOF_AT.profileKey(s,u)==='o-2')&&!(s.facTotalTurns>=5)){
+   h+=button('deployFac','部署 O-2 前進空中管制機進場（10.8.6）','secondary wide');
+  }
+  if(eAct.length&&(s.atTurnSide==='enemy'||!fAct.length)){
+   h+=button(fAct.length?'enemyAtImpulse':'autoEnemyVehicles',fAct.length?'執行敵方交替車輛／反戰車行動（10.5.1）':'自動結算敵方車輛與反戰車行動（'+eAct.length+' 枚・10.5.1）','primary wide');
+  }
+  if(fAct.length||eAct.length){
+   h+='<div class="sidebox" style="margin:6px 0;padding:8px 10px;background:#eef1e3;border:1px solid var(--line);border-radius:4px"><small><b>本階段待行動單位（10.5.1）：</b></small>'+
+    fAct.map(u=>'<div class="detailrow"><label>友軍：'+esc(u.name)+'（'+G.nameAt(u)+'）</label>'+button('unit','選取','tiny primary',u.id)+'</div>').join('')+
+    (eAct.length?'<div class="detailrow"><label>敵軍已啟動反戰車／車輛</label><b class="mono">'+eAct.length+' 枚</b></div>':'')+
+    '</div>';
+  }
  }
  if(s.phase==='orders'&&!s.outcome){
   const curTier=nextDrawTier();
@@ -932,7 +1033,8 @@ function guide(){
     '<li><b>Exposed (4.2.2a)</b>: Units marked Exposed after moving cannot move again this turn.</li>'+
     '<li><b>Casualty / Paralyzed / Litter (6.7)</b>: Casualties cannot act; Paralyzed units cannot move or act until rallied; Litter Teams may only perform evacuation moves.</li>'+
     '<li><b>Engaged with Enemy (4.2.2)</b>: Units sharing a card with revealed enemies cannot advance forward—fight in place or withdraw rearward.</li>'+
-    '<li><b>Vehicle &amp; Patrol Limits (10.x)</b>: Ground vehicles cannot enter NO terrain and must end movement in SLOW terrain. In Patrol missions, non-patrol platoons may not advance.</li>'+
+    '<li><b>Visibility &amp; Illumination (9.0–9.3)</b>: In Limited Visibility (≥ +2), each HQ spends at most 4 pts/turn (save cap Green 2 / Line 4 / Vet 6) and normal LOS is capped to adjacent cards unless targeting an Illuminated card (9.2.1) or using Passive IR / Thermal (9.3).</li>'+
+    '<li><b>Vehicles, AT Combat &amp; Aircraft (10.0–10.8)</b>: Vehicles activate in Command (10.4) and act in Phase 3.6 (cannot enter NO terrain, must stop in SLOW terrain, ignore en-route PCs), triggering VOF vs Vehicles (10.5.3), Reaction Fire (10.5.4), Rapid Fire (10.6.1), G! checks (10.6.2), and AT Ambush (10.8.3).</li>'+
     '</ul>'
   : '<h3>無法行動與指揮限制（規則速查）</h3><ul>'+
     '<li><b>指揮鏈與通訊（3.3 / 3.4 / 4.1.1）</b>：排指揮部只能指揮自己或本排所屬單位，且發令者與受令單位須在同牌、同在集結區、具備無線電或有傳令兵在場；失去通訊時僅能使用一般主動點（3.3.2d）。</li>'+
@@ -941,9 +1043,9 @@ function guide(){
     '<li><b>傷亡／癱瘓／擔架組（6.7）</b>：傷亡不可行動；癱瘓組須先重整；擔架組僅能執行後送移動，不可尋找掩蔽或作戰。</li>'+
     '<li><b>與敵軍同牌交戰（4.2.2）</b>：與已現身敵軍同牌時不可向前推進，僅能就地交戰或向後方／側翼撤離。</li>'+
     '<li><b>受限能見度與照明（9.0–9.3）</b>：能見度 ≥ +2 時，每指揮部本回最多支出 4 點命令（保留上限 新兵 2／一般 4／老兵 6），一般視線上限為相鄰牌（1 格）；照亮牌（9.2.1）可從正常射程觀察與射擊，但牌上單位向外仍受限於相鄰牌；照明僅抵銷光線（上限至日間 0），不抵銷雨霧或煙霧。</li>'+
-    '<li><b>車輛與巡邏限制（10.x）</b>：地面車輛禁入 NO 地形、進入 SLOW 地形須立刻結束移動；巡邏任務中非本次巡邏排單位不可主動移動。</li>'+
+    '<li><b>車輛、反戰車與航空器（10.0–10.8）</b>：車輛須於指揮階段先「啟動（10.4）」，並於車輛階段（3.6）逐牌移動（禁入 NO、進入 SLOW 即停、途經 PC 忽略）與反戰車射擊；移動或行動均會結算對車輛火力量（10.5.3）與反應射擊（10.5.4）、快速射擊（10.6.1）、G! 檢定（10.6.2）與無步兵掩護戰車伏擊（10.8.3）。</li>'+
     '</ul>';
- dialog('guide','遊戲說明',button('courses','開啟手冊逐步教學','primary wide')+'<h3>第一次遊玩</h3><ol><li>點指揮顯示表上方的行動牌背，抽取啟動命令牌。</li><li>從「第 1 排編組」選擇單位，點選地圖上有金色虛線的目的牌。從集結區出發也可以斜走。</li><li>排部只能命令同牌單位。沒有合適對象時，結束排部命令，把點數留給下一回合。</li><li>使用一般主動點移動分散的單位，再結束回合。</li></ol>'+restrictions+'<h3>牌堆與存檔</h3><p>抽到重洗牌時會先抽滿本次所需張數，再洗混整副牌。每點一次牌背翻一張，放在右側棄牌堆。停留在棄牌上可看完整牌面。可在「最近抽牌」翻閱最近一次操作。每次行動都會存到這個瀏覽器，也可匯出檔案帶往其他裝置。</p><h3>戰役棋桌</h3><p>從棋桌上方選擇戰役名稱，閱讀歷史背景後，可開始連續戰役或選擇該戰役的獨立任務。游標停在地形牌上可看完整牌面與圖示說明。點選地形牌後，可在右側放置算子或檢查 PC。選算子可移動、登記狀態與兵力。在「行動牌工具」依指定修正值讀牌；「命令與紀錄」可記錄各部命令、彈藥與特殊效果。</p><p class="tagline">依《Fields of Fire Deluxe》第三版規則 (2–6)、(8)、(12)、兩冊《野戰手冊》與四本戰役任務書改編。使用者提供之牌面與算子圖樣，原作 GMT Games。</p>');
+ dialog('guide','遊戲說明',button('courses','開啟手冊逐步教學','primary wide')+'<h3>第一次遊玩</h3><ol><li>點指揮顯示表上方的行動牌背，抽取啟動命令牌。</li><li>從「第 1 排編組」選擇單位，點選地圖上有金色虛線的目的牌。從集結區出發也可以斜走。</li><li>排部只能命令同牌單位。沒有合適對象時，結束排部命令，把點數留給下一回合。</li><li>使用一般主動點移動分散的單位，再結束回合。</li></ol>'+restrictions+'<h3>牌堆與存檔</h3><p>抽到重洗牌時會先抽滿本次所需張數，再洗混整副牌。每點一次牌背翻一張，放在右側棄牌堆。停留在棄牌上可看完整牌面。可在「最近抽牌」翻閱最近一次操作。每次行動都會存到這個瀏覽器，也可匯出檔案帶往其他裝置。</p><h3>戰役棋桌</h3><p>從棋桌上方選擇戰役名稱，閱讀歷史背景後，可開始連續戰役或選擇該戰役的獨立任務。游標停在地形牌上可看完整牌面與圖示說明。點選地形牌後，可在右側放置算子或檢查 PC。選算子可移動、登記狀態與兵力。在「行動牌工具」依指定修正值讀牌；「命令與紀錄」可記錄各部命令、彈藥與特殊效果。</p><p class="tagline">依《Fields of Fire Deluxe》第三版規則 (2–12)、兩冊《野戰手冊》與四本戰役任務書改編。使用者提供之牌面與算子圖樣，原作 GMT Games。</p>');
 }
 function cellControls(c){
  let b='';
@@ -1171,7 +1273,54 @@ function selectCell(v){
  }
  if(isTable()&&mode==='move'&&selectedUnit()&&!s.outcome){
   const u=selectedUnit();if(G.same(u,c)){tell('請選擇另一張地形牌。');return;}
-  if(s.phase!=='orders'&&s.phase!=='setup'){tell('僅能在友軍命令階段（§3.3）移動單位。');mode='';render();return;}
+  if(s.phase==='vehicles'&&u.side==='friendly'&&window.FOF_AT?.isGroundVehicle(s,u)){
+   const blk=unitBlockReason(u,'move');
+   if(blk){tell(blk);mode='';render();return;}
+   if(!canMoveToCell(u,c)){tell('此地形對地面車輛為禁止進入（NO）、超出堆疊上限或不在相鄰格（10.5.2C）。');return;}
+   edit(()=>{
+    const AT=window.FOF_AT,notes=[];
+    if(!u.atMoved){
+     const startMsg=AT.resolveVofAgainstVehicle(s,u,false);
+     if(startMsg)notes.push(startMsg);
+    }
+    if(!u.casualty&&s.units.includes(u)){
+     const fromName=G.nameAt(u),toName=c.faceDown?'未揭開地形':(G.terrain(c.t)?.name||'地形');
+     M.onMove(s,u,p);
+     u.x=p.x;u.y=p.y;u.atMoved=true;u.atActedThisPhase=true;
+     for(const r of AT.passengers(s,u)){r.x=p.x;r.y=p.y;r.exposed=true;}
+     window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+     notes.push(u.name+' 從 '+fromName+' 駛入 '+G.nameAt(c)+'（'+toName+'，途經 PC 忽略・10.5.2C）');
+     const destMsg=AT.resolveVofAgainstVehicle(s,u,true);
+     if(destMsg)notes.push(destMsg);
+     if(!u.casualty&&s.units.includes(u)){
+      notes.push(...AT.triggerReactionFire(s,u,true));
+     }
+    }
+    const survived=!u.casualty&&s.units.includes(u);
+    const isSlow=survived&&!c.faceDown&&G.terrain(c.t)?.vehicle==='slow';
+    if(!survived){
+     selected=null;mode='';
+     const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+     s.atTurnSide='friendly';
+    }else if(isSlow){
+     u.atStopped=true;mode='';
+     notes.push(G.nameAt(c)+' 為 SLOW 緩行地形，'+u.name+' 必須停止移動（10.5.2C）');
+     const up=AT.profile(s,u);
+     const canStillAct=(up?.moveShoot!==null&&AT.validTargetsFor(s,u).length>0)||AT.passengers(s,u).length>0;
+     if(!canStillAct){
+      AT.markMovedFired(u);selected=null;
+      const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+      s.atTurnSide='friendly';
+     }
+    }
+    G.updateActivityLevel?.(s);
+    lastNotice=notes.join('；');
+    G.note(s,lastNotice);
+   });
+   focus=c;render();
+   return;
+  }
+  if(s.phase!=='orders'&&s.phase!=='setup'){tell('僅能在友軍命令階段（3.3）或車輛階段（3.6）移動單位。');mode='';render();return;}
   if(s.phase==='orders'&&u.side==='friendly'){
    if(nextDrawTier()){tell('請先完成所有層級的指揮抽牌，再啟動單位行動（3.3）。');openTierDrawModal();return;}
    if(u.exposed||u.pinned){tell('已暴露或受壓制的單位不可執行一般移動（4.2.2a）。');mode='';render();return;}
@@ -1209,11 +1358,11 @@ function pickUnit(id){const u=s.units.find(x=>x.id===id);if(!u)return;close();se
  if(isTable()){
   if(u.casualty){tell(u.name+' 已退場。');return;}
   if(u.side!=='friendly'){tell(u.name+' 為敵方算子，於雙方戰鬥階段由系統結算。');return;}
-  if(s.phase==='orders'){
+  if(s.phase==='orders'||s.phase==='vehicles'){
    const reason=unitBlockReason(u,'move');
    if(!reason){
     mode='move';render();scrollBoard();
-    tell('已選擇 '+u.name+'，請直接點選棋桌上有金色虛線的相鄰地形牌移動（消耗 1 點・4.2.2a）。');
+    tell(s.phase==='vehicles'?'已選擇已啟動車輛 '+u.name+'，點選金色虛線相鄰牌逐牌移動（10.5.2C），或使用面板執行反戰車射擊／下車。':'已選擇 '+u.name+'，請直接點選棋桌上有金色虛線的相鄰地形牌移動（消耗 1 點・4.2.2a）。');
     return;
    }
    mode='';render();
@@ -1649,9 +1798,30 @@ document.addEventListener('click',ev=>{
   if(!c)break;
   edit(()=>{
    s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
+   const AT=window.FOF_AT;
    const all=G.unitsAt(s,c).filter(u=>!u.casualty&&u.side!=='marker');
-   const friends=all.filter(u=>u.side==='friendly'),enemies=all.filter(u=>u.side==='enemy');
+   const canInfTarget=u=>{
+    if(AT?.isVehicleOrAircraft(s,u))return false; // 10.3 Vehicles take VOF in 10.5.3, not infantry 3.7.4
+    if(!u.embarkedOn)return true;
+    const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
+    return !!(hp?.softSkin||hp?.tankRider); // 10.2.1 Enclosed immune; 10.8.1 Jeep/Truck & 10.8.2 Tank Riders exposed to VOF
+   };
+   const canShootBasicVof=u=>{
+    const up=AT?.profile(s,u);
+    // 10.8.2 Tank carrying passengers cannot engage in combat; Tank Riders have no own VOF
+    if(up?.tankRider&&AT.passengers(s,u).length>0)return false;
+    if(u.embarkedOn){
+     const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
+     return !!hp?.softSkin; // 10.8.1 Only Jeep/Truck passengers fire from vehicle
+    }
+    return true;
+   };
+   const friends=all.filter(u=>u.side==='friendly'&&canInfTarget(u));
+   const enemies=all.filter(u=>u.side==='enemy'&&canInfTarget(u));
+   const fShooters=all.filter(u=>u.side==='friendly'&&canShootBasicVof(u));
+   const eShooters=all.filter(u=>u.side==='enemy'&&canShootBasicVof(u));
    const unspottedE=isUnspottedCell(c);
+   const hasWreckCover=c.marks.some(m=>/^殘骸/.test(m))||all.some(u=>u.vehicleLoss==='destroyed');
    const terrainCov=Number((!c.faceDown&&G.terrain(c.t)?.cover)||0);
    // 9.0, 9.2, 9.3 Per-source VOF + Visibility: Grenades, Incoming, Indirect Mortar, Mines, Claymores & Booby Traps ignore visibility; direct fire applies effectiveVisFor(s,c,attacker,0,c) before picking lowest net VOF!
    const baseVisOnCell=G.effectiveVisFor(s,c,null,0,c);
@@ -1703,7 +1873,7 @@ document.addEventListener('click',ev=>{
    };
    const calcNcm=(target,netVofWithVis,stripCover=false)=>{
     let ncm=netVofWithVis+vofMods(c.marks,target.side==='enemy')+terrainCov;
-    if(target.covered&&!stripCover)ncm+=1;
+    if((target.covered||hasWreckCover)&&!stripCover)ncm+=1; // 10.7 Wreck provides cover
     if(target.pinned)ncm+=1; // 6.4 Pinned defense +1
     if(target.exposed)ncm-=1; // 6.4 Exposed -1
     return Math.max(-4,Math.min(6,ncm));
@@ -1754,10 +1924,10 @@ document.addEventListener('click',ev=>{
     }
    }
    // 6.4.1 Simultaneous combat: snapshot attacker net VOF (including per-source visibility 9.0/9.2/9.3) before applying hits
-   const fUnitNet=friends.length?bestUnitNetVof(friends,true):null;
+   const fUnitNet=fShooters.length?bestUnitNetVof(fShooters,true):null;
    const fMarkNet=markNetVof(c.marks,true);
    const fVof=[fUnitNet,fMarkNet].filter(v=>v!==null).length?Math.min(...[fUnitNet,fMarkNet].filter(v=>v!==null)):null;
-   const eVofList=[bestUnitNetVof(enemies,true),markNetVof(c.marks,false)].filter(v=>v!==null);
+   const eVofList=[bestUnitNetVof(eShooters,true),markNetVof(c.marks,false)].filter(v=>v!==null);
    const eVof=eVofList.length?Math.min(...eVofList):null;
    const hasEVof=eVof!==null&&Number.isFinite(eVof);
    // 7.15 Sniper single-target selection (prioritize exposed friendly unit)
@@ -1781,10 +1951,18 @@ document.addEventListener('click',ev=>{
       summary.push('友軍射擊 '+e.name+' 未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）');
      }
     }
-    // 7.18.4 Deduct 1 ammo from firing friendly units that track ammo
-    for(const u of friends.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,true)&&typeof a.ammo==='number'&&a.ammo>0)){
-     const ammoMsg=consumeAmmo(u,1);
-     if(ammoMsg)summary.push(u.name+' 射擊消耗彈藥'+ammoMsg);
+    // 7.18.4 & 10.3 Deduct 1 ammo from firing friendly units (A/H vehicles spend ammo even when Pinned per 10.3 Note; S vehicles do not!)
+    for(const u of fShooters.filter(a=>typeof a.ammo==='number'&&a.ammo>0)){
+     const up=AT?.profile(s,u);
+     if(up&&(up.targetClass==='V'||up.targetClass==='A')){
+      if(up.vof==='A'||up.vof==='H'){
+       const ammoMsg=consumeAmmo(u,1);
+       if(ammoMsg)summary.push(u.name+' 基本火力量消耗彈藥（10.3）'+ammoMsg);
+      }
+     }else if(!u.pinned&&!weaponFireBlockReason(u,c,true)){
+      const ammoMsg=consumeAmmo(u,1);
+      if(ammoMsg)summary.push(u.name+' 射擊消耗彈藥'+ammoMsg);
+     }
     }
    }else if(unspottedE&&friends.length){
     summary.push('敵軍尚未被發現（8.5），友軍無法開火');
@@ -1811,6 +1989,364 @@ document.addEventListener('click',ev=>{
   break;
  }
  case 'openTierDraw':openTierDrawModal();break;
+ case 'tableAtActivate':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders'||!window.FOF_AT)break;
+  runWithCommandCost(u,'啟動 '+u.name+' 進行車輛移動／反戰車戰鬥（10.4）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    window.FOF_AT.activateUnit(u);
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.1i / 10.4) 放置「已啟動」標記，將於反戰車戰鬥與車輛移動階段（3.6）行動！');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableEmbark':{
+  const veh=s.units.find(x=>x.id===v),AT=window.FOF_AT;
+  if(!veh||s.phase!=='orders'||!AT)break;
+  const vp=AT.profile(s,veh),vc=G.at(s,veh);
+  if(!vp?.cap||!vc)break;
+  const avail=vp.cap-AT.passengerSteps(s,veh);
+  const cands=G.unitsAt(s,vc).filter(x=>x.side==='friendly'&&!x.casualty&&x.id!==veh.id&&!x.embarkedOn&&!AT.isVehicleOrAircraft(s,x)&&(x.steps||1)<=avail);
+  if(!cands.length)return tell('本牌沒有符合剩餘容量（'+avail+' 階）的步兵可上車（10.2.1）。');
+  runWithCommandCost(veh,'同牌步兵上車搭載至 '+veh.name+'（10.2.1）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    let capLeft=avail;
+    const boarded=[];
+    for(const p of cands){
+     if((p.steps||1)>capLeft)continue;
+     capLeft-=(p.steps||1);
+     p.embarkedOn=veh.id;
+     p.exposed=true; // 10.2.1 Boarding marks unit Exposed
+     M.leave(s,p);
+     boarded.push(p.name);
+    }
+    G.note(s,veh.name+' 消耗 '+pool.label+' 1 點命令，依 (4.2.2h / 10.2.1) 執行上車行動：'+boarded.join('、')+' 登車並標記暴露（目前搭載 '+AT.passengerSteps(s,veh)+'/'+vp.cap+' 階）！');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableFacWp':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')break;
+  const uc=G.at(s,u);
+  const cands=s.map.filter(c=>c.y>0&&!c.faceDown&&(G.same(uc,c)||G.near(uc,c)));
+  if(!cands.length)return tell('近距離內沒有已翻開地形牌可發射白磷火箭（10.8.6）。');
+  cands.sort((a,b)=>Number(G.unitsAt(s,b).some(e=>e.side==='enemy'&&!e.casualty))-Number(G.unitsAt(s,a).some(e=>e.side==='enemy'&&!e.casualty)));
+  const tc=cands[0];
+  runWithCommandCost(u,'O-2 管制機發射白磷火箭標示 '+G.nameAt(tc)+'（10.8.6）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    if(!tc.marks.includes('空管白磷火箭'))tc.marks.push('空管白磷火箭');
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (10.8.6) 向鄰牌 '+G.nameAt(tc)+' 發射「空管白磷火箭」（提供煙霧 +1 遮蔽並標定空襲／攻擊直升機目標，無火力量）！');
+   });
+   render();
+  });
+  break;
+ }
+ case 'tableCallAttackHeli':{
+  const u=s.units.find(x=>x.id===v);if(!u||s.phase!=='orders')break;
+  if(s.units.some(x=>!x.casualty&&(x.art==='aircraft-uh1m'||x.art==='aircraft-uh1m-pending')))return tell('依規則 (10.8.5)，同時只能有一個攻擊直升機編隊在場！');
+  const tc=s.map.find(c=>c.marks.some(m=>/空管白磷火箭|煙/.test(m))&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||s.map.find(c=>!isUnspottedCell(c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||G.at(s,u);
+  if(!tc||tc.y===0)return tell('請先選擇有效的地圖目標牌呼叫攻擊直升機（10.8.5）。');
+  const draws=Math.max(1,(/觀測|fac|o-2/i.test((u.name||'')+(u.art||''))?3:2)+expDrawMod(u));
+  runWithCommandCost(u,'呼叫 UH-1M 攻擊直升機編隊至 '+G.nameAt(tc)+'（10.8.5）',pool=>{
+   edit(()=>{
+    deductPool(pool.id,1);
+    const cards=G.draw(s,draws,'呼叫攻擊直升機 '+G.nameAt(tc)+'（10.8.5）');
+    let dest=tc,shortNote='';
+    if(cards.some(x=>x.short)){
+     const adj=s.map.filter(c=>c.y>0&&!G.same(c,tc)&&G.near(c,tc));
+     if(adj.length)dest=G.shuffle(adj)[0];
+     shortNote='（抽中落短彈 Short！編隊依 10.8.5 偏移至鄰牌 '+G.nameAt(dest)+'，且不執行第二次鄰牌攻擊）';
+    }else if(!cards.some(x=>x.bursts>0)){
+     G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (10.8.5) 抽 '+draws+' 張未出現爆炸圖示，呼叫攻擊直升機未成功。');
+     return;
+    }
+    for(let i=1;i<=2;i++){
+     const id='u'+(++s.serial);
+     const hUnit=G.piece(id,'UH-1M 攻擊直升機 '+i,'UH-1M',1,dest.x,dest.y,'friendly','aircraft-uh1m-pending');
+     hUnit.heliShort=!!shortNote;
+     s.units.push(hUnit);
+    }
+    G.note(s,u.name+' 消耗 '+pool.label+' 1 點命令，依 (10.8.5) 成功呼叫兩架 UH-1M 攻擊直升機編隊，以待執行面放置於 '+G.nameAt(dest)+shortNote+'！可於車輛階段翻面生效。');
+   });
+   render();
+  });
+  break;
+ }
+ case 'activateAttackHeli':{
+  const AT=window.FOF_AT;if(s.phase!=='vehicles'||!AT)break;
+  const helis=s.units.filter(u=>!u.casualty&&u.art==='aircraft-uh1m-pending');
+  if(!helis.length)break;
+  edit(()=>{
+   const notes=[];
+   const tc=G.at(s,helis[0]);
+   const wasShort=!!helis[0].heliShort;
+   for(const hUnit of helis){
+    hUnit.art='aircraft-uh1m';hUnit.atActedThisPhase=true;
+    // 10.8.5 Resolve card VOF & Reaction Fire WITHOUT +1 moving target modifier!
+    const vMsg=AT.resolveVofAgainstVehicle(s,hUnit,false);
+    if(vMsg)notes.push(vMsg);
+    if(!hUnit.casualty&&s.units.includes(hUnit))notes.push(...AT.triggerReactionFire(s,hUnit,false));
+    if(!hUnit.casualty&&s.units.includes(hUnit))AT.markMovedFired(hUnit);
+   }
+   const survivors=helis.filter(hUnit=>!hUnit.casualty&&s.units.includes(hUnit));
+   if(survivors.length>=1&&tc){
+    if(!tc.marks.includes('來襲 −3'))tc.marks.push('來襲 −3');
+    notes.push(survivors.length+' 架 UH-1M 生效，對目標牌 '+G.nameAt(tc)+' 施加直升機重武器火力量（來襲 −3，影響全牌・10.8.5）');
+    if(survivors.length>=2&&!wasShort){
+     const adjE=s.map.find(c=>c.y>0&&!G.same(c,tc)&&G.near(c,tc)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
+     if(adjE&&!adjE.marks.includes('來襲 −3')){
+      adjE.marks.push('來襲 −3');
+      notes.push('兩架均未受損，依 (10.8.5) 追加攻擊鄰牌 '+G.nameAt(adjE)+'（來襲 −3）');
+     }
+    }
+   }
+   G.updateActivityLevel?.(s);
+   G.note(s,'依規則 (10.8.5) 攻擊直升機編隊翻面啟動：'+notes.join('；')+'。');
+  });
+  render();
+  break;
+ }
+ case 'useAc47':{
+  const AT=window.FOF_AT;if(s.phase!=='vehicles'||!AT)break;
+  edit(()=>{
+   let ac=s.units.find(u=>!u.casualty&&AT.profileKey(s,u)==='ac-47');
+   const center=s.map.find(c=>c.y>0&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty))||s.map.find(c=>c.y>=2)||s.map.find(c=>c.y>0);
+   if(!center)return false;
+   if(!ac){
+    const id='u'+(++s.serial);
+    ac=G.piece(id,'AC-47 幽靈砲艇機','AC-47',1,center.x,center.y,'friendly','aircraft-ac47');
+    s.units.push(ac);
+   }else{
+    ac.x=center.x;ac.y=center.y;
+   }
+   ac.atActedThisPhase=true;AT.markMovedFired(ac);
+   (s.ac47UsedTurn??={})[s.turn]=true;
+   const zone=s.map.filter(c=>c.y>0&&(G.same(c,center)||G.near(c,center)));
+   zone.sort((a,b)=>Number(G.unitsAt(s,b).some(e=>e.side==='enemy'&&!e.casualty))-Number(G.unitsAt(s,a).some(e=>e.side==='enemy'&&!e.casualty)));
+   const picked=zone.slice(0,3);
+   for(const tc of picked){
+    if(!tc.marks.includes('來襲 −3'))tc.marks.push('來襲 −3');
+    if(G.lightVis(s)>=1&&!tc.marks.includes('空投照明'))tc.marks.push('空投照明');
+   }
+   window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+   G.updateActivityLevel?.(s);
+   G.note(s,'依規則 (10.8.7) AC-47 幽靈砲艇機（高空飛行不受反戰車攻擊）進駐 '+G.nameAt(center)+'，於 '+picked.map(G.nameAt).join('、')+' 分配重武器火力量（來襲 −3）'+(G.lightVis(s)>=1?'與空投照明（−3／鄰牌 −1）':'')+'！');
+  });
+  render();
+  break;
+ }
+ case 'deployFac':{
+  const AT=window.FOF_AT;if(s.phase!=='vehicles'||!AT)break;
+  edit(()=>{
+   const dest=s.map.find(c=>c.y>=2&&!c.faceDown)||s.map.find(c=>c.y>0&&!c.faceDown);
+   if(!dest)return false;
+   const id='u'+(++s.serial);
+   const fac=G.piece(id,'O-2 前進空中管制機','O-2 FAC',1,dest.x,dest.y,'friendly','aircraft-o2');
+   fac.facTurns=1;fac.atActedThisPhase=true;
+   s.facTotalTurns=(s.facTotalTurns||0)+1;
+   s.units.push(fac);
+   const notes=[fac.name+' 無須命令進駐 '+G.nameAt(dest)+'（最多停留 5 回合・10.8.6）'];
+   const vMsg=AT.resolveVofAgainstVehicle(s,fac,false);if(vMsg)notes.push(vMsg);
+   if(!fac.casualty&&s.units.includes(fac)){
+    notes.push(...AT.triggerReactionFire(s,fac,false));
+    if(!fac.casualty&&s.units.includes(fac))AT.markMovedFired(fac);
+   }
+   window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+   G.note(s,'依規則 (10.8.6) '+notes.join('；')+'。');
+  });
+  render();
+  break;
+ }
+ case 'vehAtFire':{
+  const AT=window.FOF_AT,u=s.units.find(x=>x.id===v);
+  if(!AT||!u||s.phase!=='vehicles')break;
+  const targets=AT.validTargetsFor(s,u);
+  if(!targets.length)return tell('視線與射程內沒有可攻擊的敵方車輛／航空器（10.5.2A）。');
+  if(targets.length===1){
+   edit(()=>{
+    const notes=[];
+    u.atActedThisPhase=true;
+    if(!u.atMoved&&AT.isVehicleOrAircraft(s,u)){
+     const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
+    }
+    if(!u.casualty&&s.units.includes(u)){
+     notes.push(...AT.resolveAtEngagement(s,u,targets[0],{reaction:false,targetMoving:false}));
+     if(AT.isVehicleOrAircraft(s,u)&&!u.casualty&&s.units.includes(u))notes.push(...AT.triggerReactionFire(s,u,false));
+    }
+    const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+    s.atTurnSide='friendly';
+    G.updateActivityLevel?.(s);
+    G.note(s,notes.join('；'));
+   });
+   mode='';selected=null;render();
+   break;
+  }
+  const body='<p class="hint">選擇 <b>'+esc(u.name)+'</b> 的反戰車射擊目標（10.5.2A / 10.6）：</p>'+
+   targets.map(t=>button('chooseAtTarget',t.name+'（'+G.nameAt(t)+'）','primary wide',u.id+'|'+t.id)).join('')+
+   '<div class="buttonrow">'+button('close','取消','secondary')+'</div>';
+  dialog('chooseAtTarget','選擇反戰車射擊目標',body);
+  break;
+ }
+ case 'chooseAtTarget':{
+  const AT=window.FOF_AT,[sid,tid]=v.split('|');
+  const u=s.units.find(x=>x.id===sid),tgt=s.units.find(x=>x.id===tid);
+  close();
+  if(!AT||!u||!tgt||s.phase!=='vehicles')break;
+  edit(()=>{
+   const notes=[];
+   u.atActedThisPhase=true;
+   if(!u.atMoved&&AT.isVehicleOrAircraft(s,u)){
+    const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
+   }
+   if(!u.casualty&&s.units.includes(u)){
+    notes.push(...AT.resolveAtEngagement(s,u,tgt,{reaction:false,targetMoving:false}));
+    if(AT.isVehicleOrAircraft(s,u)&&!u.casualty&&s.units.includes(u))notes.push(...AT.triggerReactionFire(s,u,false));
+   }
+   const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+   s.atTurnSide='friendly';
+   G.updateActivityLevel?.(s);
+   G.note(s,notes.join('；'));
+  });
+  mode='';selected=null;render();
+  break;
+ }
+ case 'vehDisembark':{
+  const AT=window.FOF_AT,u=s.units.find(x=>x.id===v);
+  if(!AT||!u||s.phase!=='vehicles')break;
+  edit(()=>{
+   const notes=[],uc=G.at(s,u);
+   u.atActedThisPhase=true;
+   // 10.2.2 Even if stationary, disembarking counts as a movement action: resolve VOF & Reaction Fire BEFORE passengers disembark!
+   if(!u.atMoved){
+    const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
+    if(!u.casualty&&s.units.includes(u))notes.push(...AT.triggerReactionFire(s,u,false));
+   }
+   const riders=AT.passengers(s,u);
+   if(!u.casualty&&s.units.includes(u)&&riders.length){
+    for(const r of riders){
+     delete r.embarkedOn;
+     r.x=uc.x;r.y=uc.y;r.exposed=true;
+    }
+    notes.push(riders.map(r=>r.name).join('、')+' 於 '+G.nameAt(uc)+' 下車並標記暴露（10.2.2）');
+    AT.markMovedFired(u);
+    window.FOF_TERRAIN_VISIBILITY?.refresh(s);
+   }
+   const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+   s.atTurnSide='friendly';
+   G.updateActivityLevel?.(s);
+   G.note(s,'依規則 (10.2.2) 車輛下車行動：'+notes.join('；')+'。');
+  });
+  mode='';selected=null;render();
+  break;
+ }
+ case 'vehConcFire':{
+  const AT=window.FOF_AT,u=s.units.find(x=>x.id===v);
+  if(!AT||!u||s.phase!=='vehicles'||u.pinned)break;
+  const tc=s.map.find(c=>!isUnspottedCell(c)&&canObserveCell(u,c)&&G.unitsAt(s,c).some(e=>e.side==='enemy'&&!e.casualty));
+  if(!tc)return tell('視線內沒有已發現的敵軍步兵目標（10.5.2B）。');
+  edit(()=>{
+   const notes=[];u.atActedThisPhase=true;
+   const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
+   if(!u.casualty&&s.units.includes(u)){
+    const up=AT.profile(s,u);
+    const draws=Math.max(1,2+AT.expMod(s,u));
+    const cards=G.draw(s,draws,u.name+' 車輛集中火力（10.5.2B）');
+    // 10.5.2B Jam has NO effect on vehicles! G! vehicle without basic VOF checks Grenade icon instead of Sight!
+    const useGrenade=!!(up?.gCheck&&!up?.vof);
+    const hits=cards.filter(c=>useGrenade?c.grenade:c.spot).length;
+    if(hits>=2){
+     const aMsg=AT.spendAtAmmo(s,u);
+     tc.marks.push(useGrenade?'致命榴彈':'集中火力',useGrenade?'友軍榴彈 −4':'致命集中');
+     notes.push(u.name+' 依 (10.5.2B) 抽 '+draws+' 張達成致命集中命中'+aMsg);
+    }else if(hits===1){
+     const aMsg=AT.spendAtAmmo(s,u);
+     tc.marks.push(useGrenade?'友軍榴彈 −4':'集中火力');
+     notes.push(u.name+' 依 (10.5.2B) 於 '+G.nameAt(tc)+' 放置'+(useGrenade?'榴彈火力量 −4':'集中火力 −1')+aMsg);
+    }else{
+     notes.push(u.name+' 依 (10.5.2B) 抽 '+draws+' 張未命中');
+    }
+    notes.push(...AT.triggerReactionFire(s,u,false));
+    if(!u.casualty&&s.units.includes(u))AT.markMovedFired(u);
+   }
+   const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+   s.atTurnSide='friendly';
+   G.note(s,notes.join('；'));
+  });
+  mode='';selected=null;render();
+  break;
+ }
+ case 'vehSpot':{
+  const AT=window.FOF_AT,u=s.units.find(x=>x.id===v);
+  if(!AT||!u||s.phase!=='vehicles'||u.pinned)break;
+  const tc=s.map.find(c=>isUnspottedCell(c)&&canObserveCell(u,c));
+  if(!tc)return tell('視線內沒有未發現的敵軍（10.5.2E）。');
+  edit(()=>{
+   const notes=[];u.atActedThisPhase=true;
+   const vMsg=AT.resolveVofAgainstVehicle(s,u,false);if(vMsg)notes.push(vMsg);
+   if(!u.casualty&&s.units.includes(u)){
+    const enemy=G.unitsAt(s,tc).find(e=>e.side==='enemy'&&!e.casualty);
+    const n=spotDrawCount(u,tc,enemy);
+    const cards=G.draw(s,n,u.name+' 車輛發現敵軍 '+G.nameAt(tc)+'（10.5.2E）');
+    if(cards.some(x=>x.spot)){
+     tc.marks=tc.marks.filter(m=>m!=='未發現');
+     notes.push(u.name+' 依 (10.5.2E) 抽 '+n+' 張成功發現 '+G.nameAt(tc)+' 敵軍');
+    }else{
+     notes.push(u.name+' 依 (10.5.2E) 抽 '+n+' 張未能發現 '+G.nameAt(tc)+' 敵軍');
+    }
+    notes.push(...AT.triggerReactionFire(s,u,false));
+    if(!u.casualty&&s.units.includes(u))AT.markMovedFired(u);
+   }
+   const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+   s.atTurnSide='friendly';
+   G.updateActivityLevel?.(s);
+   G.note(s,notes.join('；'));
+  });
+  mode='';selected=null;render();
+  break;
+ }
+ case 'vehFinishAct':{
+  const AT=window.FOF_AT,u=s.units.find(x=>x.id===v);
+  if(!AT||!u||s.phase!=='vehicles')break;
+  edit(()=>{
+   AT.markMovedFired(u);
+   const notes=[u.name+' 結束行動並翻至「已移動／射擊」（10.5.1）'];
+   const eLog=AT.runEnemyImpulse(s);if(eLog)notes.push(eLog);
+   s.atTurnSide='friendly';
+   G.note(s,notes.join('；'));
+  });
+  mode='';selected=null;render();
+  break;
+ }
+ case 'enemyAtImpulse':{
+  const AT=window.FOF_AT;if(!AT||s.phase!=='vehicles')break;
+  edit(()=>{
+   const eLog=AT.runEnemyImpulse(s);
+   s.atTurnSide='friendly';
+   G.note(s,eLog||'敵方目前已啟動單位視線內暫無目標，輪到友軍行動（10.5.1）。');
+  });
+  render();
+  break;
+ }
+ case 'autoEnemyVehicles':{
+  const AT=window.FOF_AT;if(!AT||s.phase!=='vehicles')break;
+  edit(()=>{
+   const logs=[];
+   let safety=0;
+   while(safety++<20){
+    const msg=AT.runEnemyImpulse(s);
+    if(!msg)break;
+    logs.push(msg);
+   }
+   s.atTurnSide='friendly';
+   G.note(s,logs.length?logs.join('；'):'敵方所有反戰車與車輛單位已完成檢查（10.5.1）。');
+  });
+  render();
+  break;
+ }
  case 'chooseCmdPool':{
   if(!pendingCmdAction)break;
   const act=pendingCmdAction;pendingCmdAction=null;

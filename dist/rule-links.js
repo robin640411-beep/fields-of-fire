@@ -270,6 +270,42 @@ const RULES = {
     title: '9.3 夜視裝置（Night Vision Devices）',
     body: '(9.3.1) 被動紅外線（星光夜視鏡／NVG）：無視光線全射程視線且光線修正為 0，但無法抵銷天候／煙霧，且對照亮牌無效；(9.3.2) 主動紅外線：步兵於零距離（同牌）、車輛於近距離（1 格內）忽略光線修正；(9.3.3) 熱像儀：全射程視線並忽略一切光線、天候與煙霧能見度修正。'
   },
+  '10': {
+    title: '10.0 車輛移動與反戰車戰鬥（Vehicles & AT Combat）',
+    body: '對地面車輛（V 類）與航空器（A 類）的所有攻擊統稱反戰車戰鬥，與車輛移動於第 3.6 階段穿插交替執行（進攻／巡邏玩家先行，防禦敵方先行）。'
+  },
+  '10.1': {
+    title: '10.1 車輛指揮、專用無線電與命令限制',
+    body: '車輛排具備專用無線電網並始終與本排車輛保持通信，車輛排指揮部本身亦可作戰（10.1.1）；除吉普／卡車（10.8.1）外，車輛不可用目視／口頭通信接令。命令階段車輛僅能接受：啟動（10.4）、上下車／裝卸（10.2）、移除壓制（4.2.3a）與停火／轉移射擊（10.1.2）。'
+  },
+  '10.2': {
+    title: '10.2 車輛運輸：上車（10.2.1）與下車（10.2.2）',
+    body: '命令階段可讓同牌步兵於容量內上車並標記暴露（封閉車內乘員與外界互無視線且不受火力量影響）；下車屬車輛階段移動行動，須先結算對車輛火力量與反應射擊後，乘員才下車並標記暴露。'
+  },
+  '10.3': {
+    title: '10.3 車輛基本火力量與彈藥消耗',
+    body: '具 S/A/H 火力量的車輛自動向步兵施加基本火力量（於 3.7.4 結算）；A、H 級車輛（含受壓制者）施加基本火力量時須額外消耗 1 點彈藥，S 級則不耗主彈藥。具反戰車能力的 A/H 單位不會以基本火力量射擊純裝甲車輛牌。'
+  },
+  '10.4': {
+    title: '10.4 啟動車輛、反戰車步兵與反戰車砲',
+    body: '車輛（含受壓制車輛！）與具反戰車能力步兵須於命令階段先「啟動」放置啟動標記，才能在車輛階段主動行動；完成行動或反應射擊後翻至「已移動／射擊」面，清理階段移除。'
+  },
+  '10.5': {
+    title: '10.5 車輛行動程序、火力量結算（10.5.3）與反應射擊（10.5.4）',
+    body: '雙方交替行動：先結算所在牌非反戰車火力量（10.5.3）→ 執行移動（禁入 NO、入 SLOW 即停、忽略途經 PC，移動目標防禦 +1）／反戰車射擊／移動後射擊／集中火力（卡彈無效）／發現敵軍 → 目的牌火力量 → 未標記已移動／射擊之反戰車單位免費反應射擊（10.5.4）。'
+  },
+  '10.6': {
+    title: '10.6 反戰車戰鬥結算、快速射擊（10.6.1）與 G! 檢定（10.6.2）',
+    body: 'G! 單位須先抽 2 張（±經驗，伏擊 +1～+2）找榴彈圖示（失敗仍耗彈但不放未命中）；再以「射程射擊值＋目標防禦＋地形掩蔽＋移動並射擊＋受壓制／移動／伏擊修正＋行動牌反戰車值」查表。具快速射擊者對地面車輛打出 −4/−2/0/+2/+4 可連續追射，且反應射擊達標不標已移動／射擊！'
+  },
+  '10.7': {
+    title: '10.7 反戰車戰鬥結果（地面車輛 V 類 vs 航空器 A 類）',
+    body: '≤−1 爆燃／墜毀（換燃燒殘骸產生永久煙霧，車組與乘員全數陣亡）；0～1 擊毀／迫降（換殘骸提供 +1 掩蔽，各階轉火力組立即受命中）；2～3 撤退／受損中止（移出本場任務）；4～5 受壓制（本階段未受攻擊於階段末自動解除）／未受損中止（下回可返場）；≥6 未命中。'
+  },
+  '10.8': {
+    title: '10.8 車輛與航空器特殊規則（10.8.1–10.8.8）',
+    body: '(10.8.1/10.8.8) 吉普無車組需乘員駕駛、卡車無無線電，乘員可車上射擊亦受步兵火力；(10.8.2) 戰車載人時不可射擊，遭爆燃／擊毀／壓制時乘員自動受命中下車；(10.8.3) 近距無正常步兵掩護遭戰車伏擊受 −3（受壓制 −4）及額外榴彈抽牌；(10.8.4) 反戰車砲不可移動；(10.8.5–7) 涵蓋 UH-1M 攻擊直升機、O-2 管制機與高空免疫反戰車之 AC-47 砲艇機。'
+  },
   '12': {
     title: '12 戰役與任務結算',
     body: '說明連續戰役的回合時限、勝利條件判定、經驗值（XP）累計、部隊損耗繼承與任務間的連隊重新編組流程。'
@@ -349,6 +385,15 @@ const RULES_EN = {
   '9.2': { title: '9.2 Illumination', body: 'Hand-Held (−1 own card), Mortar (−2 own / −1 adjacent), Artillery & Air-Dropped (−3 own / −1 adjacent) require no LOS, take effect immediately (no Pending step), and are removed in Cleanup. Offsets Light only (never Weather or Smoke), never better than Daylight (0), and does not stack (use strongest).' },
   '9.2.1': { title: '9.2.1 Illuminated Card LOS Asymmetry', body: 'Units outside an illuminated card can observe and fire into it at normal LOS range (up to 3 cards), while units ON an illuminated card are still restricted to adjacent cards unless looking at another illuminated card! Exception: If Weather modifier ≥ +2, no card counts as illuminated.' },
   '9.3': { title: '9.3 Night Vision Devices', body: '(9.3.1) Passive IR (Starlight/NVG): full-range LOS & 0 light modifier in clear weather, ineffective on illuminated cards or weather/smoke; (9.3.2) Active IR: ignores light at Point-Blank (infantry) or Close ≤1 (vehicles); (9.3.3) Thermal: full-range LOS and ignores all light, weather, and smoke modifiers.' },
+  '10': { title: '10.0 Vehicle Movement & Anti-Tank (AT) Combat', body: 'All combat against ground vehicles (Class V) and aircraft (Class A) is resolved as AT Combat interleaved with vehicle movement during Phase 3.6 (attacker first, alternating impulses).' },
+  '10.1': { title: '10.1 Vehicle Command, Radio Nets & Allowed Orders', body: 'Vehicle platoons maintain dedicated radio comms, and Tank Platoon HQs fight as combat vehicles (10.1.1). Except Jeeps/Trucks (10.8.1), vehicles cannot use visual/verbal comms. In Command phase, vehicles may only Activate (10.4), Load/Embark (10.2), Rally (4.2.3a), or Cease/Shift Fire (10.1.2).' },
+  '10.2': { title: '10.2 Transport: Embarking (10.2.1) & Disembarking (10.2.2)', body: 'Infantry embark in Command phase (marked Exposed; enclosed passengers have no LOS and ignore VOF). Disembarking occurs in Phase 3.6 after resolving VOF and Reaction Fire on the vehicle; passengers disembark Exposed.' },
+  '10.3': { title: '10.3 Vehicle Fire & Basic VOF', body: 'Vehicles apply basic VOF against infantry (resolved in 3.7.4); A/H vehicles (including Pinned) spend 1 ammo for basic VOF while S vehicles save main ammo. A/H AT units do not apply basic VOF to armor-only cards.' },
+  '10.4': { title: '10.4 Activating Vehicles, AT Infantry & AT Guns', body: 'Vehicles (even when Pinned!) and AT infantry/guns must Activate in Command phase to take actions in Phase 3.6, flipping to Moved/Fired afterward (cleared in Cleanup).' },
+  '10.5': { title: '10.5 Vehicle Actions, VOF vs Vehicles (10.5.3) & Reaction Fire (10.5.4)', body: 'Alternating impulses: resolve non-AT VOF (10.5.3) → execute 1 action (Move card-by-card stopping in SLOW and barred from NO while ignoring en-route PCs; AT Fire; Move & Shoot; Concentrate Fire [no Jam]; Spot) → destination VOF → free Reaction Fire by un-acted AT units (10.5.4).' },
+  '10.6': { title: '10.6 AT Resolution, Rapid Fire (10.6.1) & G! Check (10.6.2)', body: 'G! units first draw 2 (±Exp, +1/+2 Ambush) cards for a Grenade icon (still spends 1 ammo on failure, no Miss marker). Net Mod + Action Card AT value consults the 10.7 Table. Rapid Fire units scoring −4/−2/0/+2/+4 vs Class V may fire again and do not mark Moved/Fired on Reaction Fire!' },
+  '10.7': { title: '10.7 AT Combat Results (Ground Vehicles V vs Aircraft A)', body: '≤−1 Burned / Crashed (Burning Wreck with permanent smoke; all crew/riders KIA); 0–1 Destroyed / Forced Landing (Wreck +1 cover; crew/riders become Fire Teams taking immediate hit); 2–3 Retreat / Damaged Abort (out for mission); 4–5 Pinned (auto-recovers at end of Phase 3.6 if unattacked!) / Undamaged Abort; ≥6 Miss.' },
+  '10.8': { title: '10.8 Special Vehicle & Aircraft Rules (10.8.1–10.8.8)', body: '(10.8.1/10.8.8) Uncrewed Jeeps & radio-less Trucks; (10.8.2) Tank Riders disable tank weapons until dismounted and take auto-hit on Burn/Destroy/Pin; (10.8.3) AT Ambush at range ≤1 without unpinned infantry escort (−3, or −4 vs Pinned); (10.8.4) Immobile AT Guns; (10.8.5–7) UH-1M Gunships, O-2 FAC, and high-altitude AC-47 Spooky.' },
   'PC': { title: 'Glossary: Potential Contact (PC)', body: 'Indicates possible hidden enemies on a terrain card. Checked during Mutual Combat by drawing Action Cards.' },
   'NCM': { title: 'Glossary: Net Combat Modifier (NCM)', body: 'Total modifier applied to incoming fire (Terrain Cover + Cover Marker - Exposed -2). Higher values protect the target.' },
   'VOF': { title: 'Glossary: Volume of Fire (VOF)', body: 'Firepower affecting a card: S (Small Arms), A (Automatic), H (Heavy), P (Pinned).' },

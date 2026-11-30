@@ -1,7 +1,7 @@
 /* Interpret physical counters independently of the text used in old saved games. */
 (() => {
 'use strict';
-const covers=new Set(['cover','foxhole','trench','bunker','deep-bunker','pillbox','lightbuilding','strongbuilding','tower']);
+const covers=new Set(['cover','foxhole','trench','bunker','deep-bunker','pillbox','lightbuilding','strongbuilding','tower','wreck']);
 const gear=new Set(['scr610','rifle-grenade','ger-rifle-grenade-2','panzerfaust-1','panzerfaust-2']);
 const personal=new Set(['exposed','pinned','unspotted','conc','grenade','mine-blast','vof-sniper','green','vet','activated','moved-fired','rifle-grenade','scr610','kr-fpl-l','kr-fpl-r']);
 const strength={'vof-p':2,'vof-s':0,'vof-a':-1,'vof-h':-3,'incoming-3':-3,'incoming-4':-4,'incoming-5':-5};
@@ -43,7 +43,7 @@ function symbol(label,state,cell){
   [/^(待發|來襲).*?([34567])/,m=>(m[1]==='待發'?'pending':'incoming')+'-'+m[2]],
   [/來襲|砲火|轟擊/,'incoming-4'],
   [/^PDF\b|^主要射向/i,'pdf'],[/^雷區|^地雷/,'mines'],[/^暴露$/,'exposed'],[/^受壓制$/,'pinned'],[/交叉火力/,'crossfire'],[/集中火力/,'conc'],[/榴彈未命中/,'grenade-miss'],[/榴彈/,'grenade'],[/爆破未命中/,'grenade-miss'],[/爆破/,'grenade'],[/火焰/,'incoming-4'],[/校射目標/,'concentration-arty-211'],
-  [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體/,'bunker'],[/堅固建築/,'strongbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],
+  [/散兵坑/,'foxhole'],[/戰壕/,'trench'],[/^掩體/,'bunker'],[/堅固建築/,'strongbuilding'],[/塔樓/,'tower'],[/基本掩蔽/,'cover'],[/燃燒殘骸/,'burning-wreck'],[/^殘骸/,'wreck'],
   [/未(?:被)?發現/,'unspotted'],[/主要目標/,'obj1'],[/次要目標/,'obj2'],[/已確保/,'secure'],[/傷亡收集點/,'ccp']
  ]){
   const m=re.exec(label);if(m)return typeof art==='function'?art(m):art;
@@ -93,7 +93,7 @@ function cleanup(s){
  }
  for(const c of s.map){
   c.marks=c.marks.filter(m=>{
-   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|照明|間接迫砲|來襲\s*[−-]\d+/.test(m)&&!/信號|[紅綠黃紫]色?煙/.test(m))return false;
+   if(/榴彈|集中火力|爆破|火焰|煙霧|煙幕|照明|間接迫砲|來襲\s*[−-]\d+/.test(m)&&!/信號|[紅綠黃紫]色?煙|燃燒殘骸/.test(m))return false;
    return !temporary.has(symbol(m));
   });
  }

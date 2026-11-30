@@ -434,7 +434,22 @@ const EXACT = {
   '自動執行雙方俘虜與撤退（3.5 / 8.15）': 'Auto-Resolve Captures & Retreats (3.5 / 8.15)',
   '每回支出上限 4 點（9.1）': 'Max 4 pts/turn per HQ (9.1)',
   '每回支出上限 6 點（3.3）': 'Max 6 pts/turn per HQ (3.3)',
-  '日間 +0': 'Daylight +0'
+  '日間 +0': 'Daylight +0',
+  '啟動車輛／反戰車（1 點・10.4）': 'Activate Vehicle / AT (1 pt · 10.4)',
+  '呼叫攻擊直升機（1 點・10.8.5）': 'Call Attack Helicopters (1 pt · 10.8.5)',
+  '白磷火箭標示鄰牌（1 點・10.8.6）': 'Mark Target with WP Rocket (1 pt · 10.8.6)',
+  '翻面啟動攻擊直升機編隊（10.8.5）': 'Activate Attack Helicopter Section (10.8.5)',
+  '部署／執行 AC-47 砲艇機火力與照明（10.8.7）': 'Deploy / Fire AC-47 Spooky Gunship (10.8.7)',
+  '召喚 AC-47 幽靈砲艇機進場支援（10.8.7）': 'Call AC-47 Spooky Gunship On-Station (10.8.7)',
+  '部署 O-2 前進空中管制機進場（10.8.6）': 'Deploy O-2 FAC Aircraft (10.8.6)',
+  '反戰車射擊（10.6）': 'AT Fire (10.6)',
+  '移動後反戰車射擊（10.6）': 'Move & Shoot AT Fire (10.6)',
+  '車輛集中火力（10.5.2B）': 'Vehicle Concentrate Fire (10.5.2B)',
+  '車輛發現敵軍（10.5.2E）': 'Vehicle Spot Enemy (10.5.2E)',
+  '結束本車移動（翻至已移動／射擊）': 'Finish Move (Mark Moved/Fired)',
+  '略過行動（翻至已移動／射擊）': 'Pass Action (Mark Moved/Fired)',
+  '執行敵方交替車輛／反戰車行動（10.5.1）': 'Run Enemy Alternating Impulse (10.5.1)',
+  '選擇反戰車射擊目標': 'Select AT Target (10.6)'
 };
 
 const PATTERNS = [
@@ -450,6 +465,9 @@ const PATTERNS = [
   [/^可用命令 (\d+)$/, 'Commands: $1'],
   [/^保留 (\d+)$/, 'Saved: $1'],
   [/^每項行動消耗 1 點（4\.2）$/, '1 Command pt per action (4.2)'],
+  [/^步兵上車搭載（1 點・容量 (\d+\/\d+)・10\.2\.1）$/, 'Embark Infantry (1 pt · Cap $1 · 10.2.1)'],
+  [/^乘員下車（(\d+) 單位・10\.2\.2）$/, 'Disembark Passengers ($1 unit(s) · 10.2.2)'],
+  [/^自動結算敵方車輛與反戰車行動（(\d+) 枚・10\.5\.1）$/, 'Auto-Resolve Enemy Vehicles & AT ($1 units · 10.5.1)'],
   [/^受限能見度 \+(\d+)（(雨霧|夜間)）$/, (_, v, k) => `Limited Vis +${v} (${k === '雨霧' ? 'Weather' : 'Night'})`],
   [/^能見度 \+(\d+)（晨昏）$/, 'Vis +$1 (Twilight)'],
   [/^（已用 (\d+)\/(\d+)・留存上限 (\d+)）$/, '(Spent $1/$2 · Save cap $3)'],

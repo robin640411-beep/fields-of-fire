@@ -241,7 +241,7 @@ function isPhaseEmpty(s,p){
  if(p==='events')return s.turn<2;
  if(p==='enemy')return s.turn<2&&enemies.length===0;
  if(p==='retreat')return !s.units.some(u=>(!u.casualty&&(/paralyzed|litter|癱瘓|擔架/.test((u.art||'')+(u.name||''))||u.latType))||(u.side==='enemy'&&u.casualty&&u.awaitCapture));
- if(p==='vehicles')return !s.units.some(u=>!u.casualty&&window.FOF_COUNTERS?.isVehicle?.(s,u));
+ if(p==='vehicles')return !s.units.some(u=>!u.casualty&&(window.FOF_COUNTERS?.isVehicle?.(s,u)||window.FOF_AT?.isVehicleOrAircraft?.(s,u)||u.atActivated))&&!(s.planes||[]).some(pl=>pl.arrival<=s.turn&&pl.stage>0&&pl.stage<4);
  if(p==='combat')return !nextPC(s)&&pcCandidates(s).length===0&&enemies.length===0&&!s.map.some(c=>c.marks.some(m=>/來襲|待發|地雷命中|詭雷/.test(m)));
  return false;
 }
@@ -390,6 +390,7 @@ function advanceTable(s){
    const gs=goals(s);s.outcome=gs.length&&gs.every(g=>g.done)?'win':'loss';note(s,s.outcome==='win'?'任務目標全部達成。':'回合用盡，尚有未達成的目標。');return true;
   }
   for(const u of s.units){u.exposed=false;u.moved='';u.minePinned=false;}
+  window.FOF_AT?.resetPhaseFlags?.(s);
   updateActivityLevel(s);
   const prevVis=s.vis;
   s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;
@@ -417,11 +418,27 @@ function advanceTable(s){
   s.hqSpentTurn={};
   if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'3.3.1 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
  }
+ if(s.phase==='vehicles'){
+  window.FOF_AT?.finishVehiclesPhase?.(s);
+ }
  let idx=phases.indexOf(s.phase);if(idx<0||idx>=phases.length-1)return false;
  const skipped=[];
  do{
   idx++;
   s.phase=phases[idx];
+  if(s.phase==='vehicles'&&window.FOF_AT){
+   // 10.4 & 10.5.1 Activate enemy vehicles & unpinned enemy AT units; Attacker goes first!
+   for(const eu of s.units.filter(u=>u.side==='enemy'&&!u.casualty)){
+    if(window.FOF_AT.isVehicleOrAircraft(s,eu)||(!eu.pinned&&window.FOF_AT.isAtCapable(s,eu)))window.FOF_AT.activateUnit(eu);
+   }
+   // Re-introduce any undamaged aborted aircraft from previous turn (10.7 / 10.8.5 / 10.8.6)
+   if(Array.isArray(s.abortedAircraft)&&s.abortedAircraft.length){
+    const back=s.abortedAircraft.filter(a=>(a.abortedTurn||0)<s.turn);
+    s.abortedAircraft=s.abortedAircraft.filter(a=>(a.abortedTurn||0)>=s.turn);
+    for(const a of back){a.atDone=false;window.FOF_AT.activateUnit(a);s.units.push(a);}
+   }
+   s.atTurnSide=m?.mode==='defense'?'enemy':'friendly';
+  }
   if(s.phase==='combat'){revealPCs(s);updatePendingFireMissions(s);}
   if(s.phase!=='cleanup'&&s.phase!=='orders'&&isPhaseEmpty(s,s.phase)){
    skipped.push(skipReason(s,s.phase));
