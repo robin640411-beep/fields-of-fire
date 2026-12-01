@@ -19,6 +19,16 @@ try{const b=JSON.parse(localStorage.getItem(key)||'null');if(b?.slots){for(const
 s=s||C.start('P1');slots[campaigns.key(s)]=s;
 let selected=null,focus=null,mode='',group=false,sideTab='play',modal='',modalData=null,toastTimer,origin=null;
 let nextSpotlightId=null,mobileBriefUnitId=null,pendingMotionEvents=null,pendingCombatMeta=null,lastCombatReplay=null;
+let unitActTab='',cmdDrawerOpen=false,cmdSheetPinned=false,mobileSheetFull=false;
+const boardLayers={comms:true,pdf:true,combat:true};
+const aidDrawerState={open:false,tab:'action',mode:'both',wide:false,zoom:100};
+try{
+ if(localStorage.getItem('fof_cmd_pinned')==='1')cmdSheetPinned=true;
+ const savedLayers=JSON.parse(localStorage.getItem('fof_board_layers')||'null');
+ if(savedLayers&&typeof savedLayers==='object'){
+  for(const k of ['comms','pdf','combat'])if(typeof savedLayers[k]==='boolean')boardLayers[k]=savedLayers[k];
+ }
+}catch{}
 const unitMenuMemo=new Map();
 const history=[];
 const selectedUnit=()=>s.units.find(u=>u.id===selected);
@@ -172,12 +182,35 @@ function campaignAddress(book){
  else url.searchParams.delete('campaign');
  if(url.href!==location.href)window.history.replaceState(window.history.state,'',url);
 }
-function close(){if(modal==='campaignIntro')campaignAddress(null);if($modal.open)$modal.close();modal='';modalData=null;}
+function closeAidDrawer(){
+ aidDrawerState.open=false;
+ const dr=$('aidDrawer');
+ if(dr)dr.hidden=true;
+ document.body?.classList?.remove('aid-drawer-open','aid-drawer-wide');
+}
+function close(){
+ if(modal==='campaignIntro')campaignAddress(null);
+ if($modal.open)$modal.close();
+ $modal.classList?.remove('non-modal-sheet','sheet-expanded');
+ modal='';modalData=null;
+ closeAidDrawer();
+}
 function dialog(type,heading,html,data=null){
  if(type==='campaignIntro'||modal==='campaignIntro')campaignAddress(type==='campaignIntro'?data:null);
- tabletop.dismiss();modal=type;modalData=data;$modal.dataset.kind=type;$('modalBody').innerHTML='<div class="modalhead"><h2>'+esc(heading)+'</h2>'+button('close','×','','')+'</div><div class="modalcontent">'+html+'</div>';if(!$modal.open)$modal.showModal();$modal.scrollTop=0;}
+ tabletop.dismiss();
+ if($modal.open)$modal.close();
+ modal=type;modalData=data;$modal.dataset.kind=type;
+ const nonModal=(type==='unit'||type==='pile');
+ $modal.classList?.toggle('non-modal-sheet',nonModal);
+ $modal.classList?.toggle('sheet-expanded',nonModal&&mobileSheetFull);
+ const sheetBtn=nonModal?button('toggleSheetHeight',mobileSheetFull?'⤡ 半高':'⤢ 展開','tiny sheet-size-btn',''):'';
+ $('modalBody').innerHTML='<div class="modalhead"><h2>'+esc(heading)+'</h2><div class="modalhead-acts">'+sheetBtn+button('close','×','','')+'</div></div><div class="modalcontent">'+html+'</div>';
+ if(nonModal&&typeof $modal.show==='function'){$modal.show();$modal.open=true;}
+ else if(!$modal.open)$modal.showModal();
+ $modal.scrollTop=0;
+}
 function resetView(startLabel){
- motion.stop();lessons.reset();selected=null;focus=null;mode='';group=false;sideTab='play';nextSpotlightId=null;mobileBriefUnitId=null;lastCombatReplay=null;history.length=0;origin=null;close();persist();render();
+ motion.stop();lessons.reset();selected=null;focus=null;mode='';group=false;sideTab='play';unitActTab='';cmdDrawerOpen=false;nextSpotlightId=null;mobileBriefUnitId=null;lastCombatReplay=null;history.length=0;origin=null;close();persist();render();
  if(startLabel)motion.play(motion.capture(),[[{kind:'map',region:'board',label:startLabel}]]);
 }
 function activeProgress(){if(!isTable())return {v:G.atThird(s),n:7,label:'抵達第 3 列'};const gs=G.goals(s);return {v:gs.filter(g=>g.done).length,n:gs.length,label:'達成任務條件'};}
@@ -267,6 +300,67 @@ function currentPhaseLabel(){
  const actText=isTable()&&!quick()?'・'+actLabels[s.activity||0]:'';
  return 'R'+pad(s.turn)+'・'+phaseText+actText;
 }
+function syncBoardLayerDom(){
+ const board=$('board');
+ if(!board)return;
+ const docked=course()||cmdSheetPinned;
+ board.classList.toggle('cmd-sheet-docked',docked);
+ board.classList.toggle('cmd-sheet-collapsed',!docked);
+ board.classList.toggle('cmd-drawer-open',!docked&&cmdDrawerOpen);
+ board.dataset.hideComms=String(!boardLayers.comms);
+ board.dataset.hidePdf=String(!boardLayers.pdf);
+ board.dataset.hideCombat=String(!boardLayers.combat);
+ const cmdBtn=$('cmdDrawerBtn'),pinBtn=$('pinCmdDrawerBtn');
+ if(cmdBtn){
+  cmdBtn.hidden=course();
+  cmdBtn.setAttribute('aria-pressed',String(docked||cmdDrawerOpen));
+  cmdBtn.textContent=docked?'📋 指揮表(釘選)':cmdDrawerOpen?'📋 收合指揮表':'📋 指揮表';
+ }
+ if(pinBtn){
+  pinBtn.setAttribute('aria-pressed',String(cmdSheetPinned));
+  pinBtn.textContent=cmdSheetPinned?'📌 取消釘選':'📌 釘選常駐';
+ }
+ const cBtn=$('layerCommsBtn'),pBtn=$('layerPdfBtn'),bBtn=$('layerCombatBtn');
+ if(cBtn)cBtn.setAttribute('aria-pressed',String(boardLayers.comms));
+ if(pBtn)pBtn.setAttribute('aria-pressed',String(boardLayers.pdf));
+ if(bBtn)bBtn.setAttribute('aria-pressed',String(boardLayers.combat));
+ const lBar=$('boardLayerBar');
+ if(lBar)lBar.hidden=!!C.lessons[s.id]?.worksheet;
+}
+function renderCmdChainBar(){
+ const bar=$('cmdChainBar');
+ if(!bar)return;
+ if(!isTable()||quick()||C.lessons[s.id]?.worksheet||s.outcome){
+  bar.hidden=true;bar.innerHTML='';return;
+ }
+ bar.hidden=false;
+ if(s.phase!=='orders'){
+  const pName=G.phaseNames[s.phase]||s.phase;
+  const setupHint=s.phase==='setup'?'可自由配置集結區與武器所屬排':'點擊右側「📋 指揮表」可隨時查看各部保留命令標記';
+  bar.innerHTML='<div class="ccb-steps"><span class="ccb-pill is-current">📍 '+esc(pName)+'</span><span class="ccb-sub">'+esc(setupHint)+'</span></div>'+
+   '<div class="ccb-right">'+button('toggleCmdDrawer',(cmdSheetPinned||cmdDrawerOpen)?'📋 收合指揮表':'📋 展開紙本指揮表','tiny secondary')+'</div>';
+  return;
+ }
+ const curTier=nextDrawTier();
+ const actHq=s.activeCmd&&s.activeCmd!=='general'?friendlyHqs().find(x=>x.id===s.activeCmd):null;
+ const activeTierNum=s.activeCmd==='general'?6:actHq?(isBnHq(actHq)?0:isCoHq(actHq)?(isCoActivatedForStep(actHq)?1:3):isSubordinateActivatedForStep(actHq)?2:hqTier(actHq)===3?4:5):(curTier?curTier.tier:7);
+ const stepDefs=[
+  ...(friendlyHqs().some(isBnHq)?[[0,'營部','cmd-co']]:[]),
+  ...(friendlyHqs().some(u=>isCoHq(u)&&(isCoActivatedForStep(u)||s.coWasActivatedTurn===true))?[[1,'① 連啟動','cmd-co']]:[]),
+  ...(friendlyHqs().some(u=>hqTier(u)>=2&&isSubordinateActivatedForStep(u))||(activeTierNum<=1&&friendlyHqs().some(u=>isCoHq(u)&&isCoActivatedForStep(u)))?[[2,'② 受啟動幕僚/排','cmd-staff']]:[]),
+  ...(friendlyHqs().some(u=>isCoHq(u)&&!isCoActivatedForStep(u)&&s.coWasActivatedTurn!==true)?[[3,'連主動','cmd-co']]:[]),
+  ...(friendlyHqs().some(u=>hqTier(u)===3&&!isSubordinateActivatedForStep(u))?[[4,'③ 排主動','cmd-plt']]:[]),
+  ...(friendlyHqs().some(u=>hqTier(u)===2&&!isSubordinateActivatedForStep(u))?[[5,'④ 幕僚主動','cmd-staff']]:[]),
+  [6,'⑤ 一般主動','cmd-gen']
+ ];
+ const pills=stepDefs.map(([t,lbl,theme])=>{
+  const cls=t<activeTierNum?'is-done':t===activeTierNum?('is-current '+theme):'is-wait';
+  return '<span class="ccb-pill '+cls+'">'+(t<activeTierNum?'✓ ':'')+esc(lbl)+'</span>';
+ }).join('<i class="ccb-arrow">➔</i>');
+ const netTag=s.coTacMode==='phone'?'<span class="ccb-net phone">☎️ 電話網</span>':'<span class="ccb-net radio">📡 無線電</span>';
+ const activeSummary=s.activeCmd?(esc(activeCmdName())+'・<b>'+totalCmdPoints()+' 點</b>'):(curTier?'待啟動：<b>'+esc(curTier.title)+'</b>':'時段完成');
+ bar.innerHTML='<div class="ccb-steps">'+pills+'</div><div class="ccb-right">'+netTag+'<span class="ccb-status">'+activeSummary+'</span>'+button('toggleCmdDrawer',(cmdSheetPinned||cmdDrawerOpen)?'📋 收合表':'📋 指揮表','tiny secondary')+'</div>';
+}
 function renderBoard(){
  tabletop.dismiss();
  const sheet=!!C.lessons[s.id]?.worksheet;
@@ -277,6 +371,8 @@ function renderBoard(){
  document.querySelector('.command-record').hidden=sheet;
  $('roster').hidden=course()&&!s.units.length;
  $('terrainTools').hidden=sheet;$('mapKey').hidden=sheet;
+ syncBoardLayerDom();
+ renderCmdChainBar();
  const nextBtn=$('nextUnitBtn');
  if(nextBtn){
   nextBtn.hidden=sheet||course()||!!s.outcome;
@@ -309,10 +405,11 @@ function sizeBoard(){
  const extra=Array.from(rows,y=>Math.max(...s.map.filter(c=>c.y===y).map(c=>c.faceDown?0:c.h))).reduce((sum,n)=>sum+n,0);
  const usableWidth=port.clientWidth-24,usableHeight=port.clientHeight-16;
  const sheetControls=$('sheetSelection').offsetHeight;
- // Both 5:7 piles sit above the sheet and scale with it.
+ const docked=course()||cmdSheetPinned;
  const sheetFit=Math.floor(Math.min(usableWidth*.35,(usableHeight-sheetControls-54)/(792/612+.29*1.4),510));
+ const supplyReserve=docked?sheetFit:106;
  const stacked=window.innerWidth<=768;
- const colSpace=stacked?(usableWidth-12*(s.cols-1))/s.cols:(usableWidth-sheetFit-16-12*(s.cols-1))/s.cols;
+ const colSpace=stacked?(usableWidth-12*(s.cols-1))/s.cols:(usableWidth-supplyReserve-16-12*(s.cols-1))/s.cols;
  const inlineCaption=stacked||colSpace>=124;
  const captionHeight=stacked?18:(inlineCaption?20:31), gap=6;
  const hFit=(port.clientHeight-16-gap*(rows.size-1)-captionHeight*rows.size)/(rows.size*1.4+extra*.22);
@@ -320,6 +417,7 @@ function sizeBoard(){
  faceWidth=fixedWidth??fitWidth;
  const board=$('board');
  board.style.setProperty('--sheet-w',Math.round(sheetFit*faceWidth/fitWidth)+'px');
+ board.style.setProperty('--piles-w',Math.max(88,Math.min(126,Math.round(102*faceWidth/fitWidth)))+'px');
  board.style.setProperty('--face-w',faceWidth+'px');
  board.style.setProperty('--slot-w',Math.max(faceWidth,Math.min(colSpace,inlineCaption?126:83))+'px');
  board.style.setProperty('--caption-h',captionHeight+'px');
@@ -1646,7 +1744,7 @@ function getCachedActionMenu(u){
  unitMenuMemo.set(u.id,html);
  return html;
 }
-const ENABLED_UNIT_ACT_RE=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|drawHqCmd|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay|tableVof|chooseVofTarget|playerAids|openAidZoom|openEnemyFlowchart)\b)[A-Za-z0-9_]+"(?![^>]*\bdisabled\b)/;
+const ENABLED_UNIT_ACT_RE=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|drawHqCmd|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay|tableVof|chooseVofTarget|playerAids|openAidZoom|openEnemyFlowchart|uactTab|toggleSheetHeight)\b)[A-Za-z0-9_]+"(?![^>]*\bdisabled\b)/;
 function hasExecutableAction(u){
  if(!u||u.side!=='friendly'||u.casualty||s.outcome||s.tableRun||s.drawOrder)return false;
  if(course())return C.current(s)?.unit===u.id;
@@ -1753,10 +1851,12 @@ function summarizeLegalActionsZh(u){
  if(s.phase==='setup')return ['調整初始部署位置'];
  const html=getCachedActionMenu(u);
  const labels=[];
- const re=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay|playerAids|openAidZoom|openEnemyFlowchart)\b)([A-Za-z0-9_]+)"(?![^>]*\bdisabled\b)[^>]*>([\s\S]*?)<\/button>/g;
+ const re=/<button\b[^>]*\bdata-action="(?!(?:openTierDraw|advance|openUnitMenu|cancelMoveMode|nextUnit|replayCombat|clearCombatOverlay|playerAids|openAidZoom|openEnemyFlowchart|uactTab|toggleSheetHeight)\b)([A-Za-z0-9_]+)"(?![^>]*\bdisabled\b)[^>]*>([\s\S]*?)<\/button>/g;
  let m;
  while((m=re.exec(html))&&labels.length<5){
-  const clean=m[2].replace(/<[^>]+>/g,'').replace(/（[^）]*）/g,'').trim();
+  const tMatch=/<strong class="uact-title">([\s\S]*?)<\/strong>/.exec(m[2]);
+  const rawTxt=tMatch?tMatch[1]:m[2];
+  const clean=rawTxt.replace(/<[^>]+>/g,'').replace(/（[^）]*）/g,'').trim();
   if(clean&&!labels.includes(clean))labels.push(clean);
  }
  return labels;
@@ -1773,17 +1873,19 @@ function buildUnitChineseBrief(u,idxText=''){
  const posIdx=actionableAll.findIndex(x=>x.id===u.id);
  const badge=idxText||(posIdx>=0?'可行動 '+(posIdx+1)+'/'+actionableAll.length:(vis?.pill||'狀態說明'));
  const fp=isTable()&&!quick()?G.unitFireProfile?.(s,u):null;
- const rangeNames={0:'貼近 0 格（同牌）',1:'近距 C（1 格）',2:'遠距 L（2 格）',3:'極遠距 V（3 格）'};
- const fireInfo=fp?'火力量 '+fp.fire+'・射程 '+(fp.minRange>=1?fp.minRange+'–'+fp.maxRange+' 格（不可零距離）':(rangeNames[fp.maxRange]||fp.maxRange+' 格'))+(fp.canGraze?'・三腳架掠射／超越射擊':fp.canOverhead?'・可超越射擊':''):'';
+ const rangeNames={0:'貼近 0 格',1:'近距 C(1格)',2:'遠距 L(2格)',3:'極遠 V(3格)'};
+ const fireInfo=fp?'火力 '+fp.fire+'・'+(fp.minRange>=1?fp.minRange+'–'+fp.maxRange+'格':(rangeNames[fp.maxRange]||fp.maxRange+'格'))+(fp.canGraze?'・掠射':fp.canOverhead?'・超越射擊':''):'';
  const activePdfs=(c?.pdfs||[]).filter(p=>p.side==='friendly').map(p=>'→ '+p.to);
- const affNote=u.taskPlatoon?'【目前編制：隸屬第 '+u.taskPlatoon+' 排】':(!u.platoon&&!isCoHq(u)&&!isCoStaff(u)&&!isBnHq(u)&&isWeaponForAutoPlatoon(u)?'【目前編制：連直屬】':'');
- return '<section class="unit-zh-brief" aria-label="算子中文說明">'+
-  '<header><div><b>📍 '+esc(u.name)+'</b> <small>（'+esc(shortAbbr(u))+'）</small>'+(affNote?' <span class="'+(u.taskPlatoon?'setup-plt-badge':'setup-co-badge')+'">'+esc(affNote)+'</span>':'')+'</div><span class="brief-idx">'+esc(badge)+'</span></header>'+
-  '<p>'+esc(describeUnitRoleZh(u))+'</p>'+
-  '<p class="brief-meta"><b>目前狀態</b>：位於 '+esc(loc)+'　｜　'+esc(conds)+(fireInfo?'　｜　'+esc(fireInfo):'')+(vis?.label?'　｜　<b>'+esc(vis.label)+'</b>':'')+'</p>'+
-  (activePdfs.length?'<p class="brief-meta" style="color:#8b1e1e"><b>🎯 本牌主要射向（PDF）</b>：'+esc(activePdfs.join('、'))+'（地形牌邊緣已放置 PDF 箭頭；2 個以上不同方向射入同牌自動形成交叉火力 −1）</p>':'')+
-  (actList.length?'<p class="brief-meta"><b>合法可行動作</b>：'+esc(actList.join('、'))+'</p>':'')+
-  (actionableAll.length>0?'<div class="buttonrow" style="margin-top:6px">'+button('nextUnit','下一個可行動算子（共 '+actionableAll.length+' 枚） ▸','tiny next-unit-btn')+'</div>':'')+
+ const affNote=u.taskPlatoon?'隸屬第 '+u.taskPlatoon+' 排':(!u.platoon&&!isCoHq(u)&&!isCoStaff(u)&&!isBnHq(u)&&isWeaponForAutoPlatoon(u)?'連直屬':'');
+ return '<section class="unit-zh-brief compact-unit-brief" aria-label="算子中文說明">'+
+  '<header><div class="cub-title"><b>📍 '+esc(u.name)+'</b> <small>（'+esc(shortAbbr(u))+'）</small>'+(affNote?' <span class="'+(u.taskPlatoon?'setup-plt-badge':'setup-co-badge')+'">'+esc(affNote)+'</span>':'')+'</div><span class="brief-idx">'+esc(badge)+'</span></header>'+
+  '<p class="brief-meta cub-status-line"><b>目前狀態</b>：'+esc(loc)+' ｜ '+esc(conds)+(fireInfo?' ｜ '+esc(fireInfo):'')+(vis?.pill?' ｜ <b>'+esc(vis.pill)+'</b>':'')+'</p>'+
+  (activePdfs.length?'<p class="brief-meta cub-pdf-line"><b>🎯 主要射向</b>：'+esc(activePdfs.join('、'))+'</p>':'')+
+  '<details class="unit-brief-fold"><summary>ⓘ 兵種圖鑑說明與可行動作摘要'+(actList.length?'（'+actList.length+' 項可行）':'')+'</summary>'+
+   '<div class="ubf-body"><p>'+esc(describeUnitRoleZh(u))+'</p>'+
+   (vis?.label?'<p class="brief-meta"><b>指揮與通訊</b>：'+esc(vis.label)+'</p>':'')+
+   (actList.length?'<p class="brief-meta"><b>合法可行動作</b>：'+esc(actList.join('、'))+'</p>':'')+
+   '</div></details>'+
   '</section>';
 }
 function jumpNextActionableUnit(){
@@ -1803,7 +1905,7 @@ function jumpNextActionableUnit(){
  const u=list[nextIdx];
  const keepUnitModal=modal==='unit';
  if(!keepUnitModal)close();
- selected=u.id;nextSpotlightId=u.id;mobileBriefUnitId=u.id;group=false;focus=G.at(s,u);sideTab='play';mode='';
+ selected=u.id;unitActTab='';nextSpotlightId=u.id;mobileBriefUnitId=u.id;group=false;focus=G.at(s,u);sideTab='play';mode='';
  render();
  const escId=typeof CSS!=='undefined'&&CSS.escape?CSS.escape(u.id):String(u.id).replace(/"/g,'\\"');
  const counterEl=$('board')?.querySelector('.map-chit[data-value="'+escId+'"]')||$('board')?.querySelector('[data-action="cell"][data-value="'+u.x+','+u.y+'"]');
@@ -1960,28 +2062,66 @@ const ENEMY_LAT_PINNED_TABLE_ROWS=[
  ['擔架組視線內無傷亡人員','1：不行動<br>2：重整','1–2：不行動<br>3：重整'],
  ['癱瘓組未與美軍單位同卡牌','1：不行動<br>2：重整','不行動']
 ];
+function buildGuideBodyHtml(){
+ const en=window.FOF_LANG==='en';
+ const restrictions=en
+  ? '<h3>Unit Action &amp; Command Restrictions</h3><ul>'+
+    '<li><b>Chain of Command &amp; Comms (3.3 / 3.4 / 4.1.1)</b>: Platoon HQs may only command themselves or units in their own platoon. Commanders must share the same card, Staging Area, radio net, or have a friendly Runner present; otherwise use General Initiative (3.3.2d).</li>'+
+    '<li><b>Pinned (6.5)</b>: Cannot move, seek cover, or attack; may only attempt Rally (4.2.3a).</li>'+
+    '<li><b>Exposed (4.2.2a)</b>: Units marked Exposed after moving cannot move again this turn.</li>'+
+    '<li><b>Casualty / Paralyzed / Litter (6.7)</b>: Casualties cannot act; Paralyzed units cannot move or act until rallied; Litter Teams may only perform evacuation moves.</li>'+
+    '<li><b>Engaged with Enemy (4.2.2)</b>: Units sharing a card with revealed enemies cannot advance forward—fight in place or withdraw rearward.</li>'+
+    '<li><b>Visibility &amp; Illumination (9.0–9.3)</b>: In Limited Visibility (≥ +2), each HQ spends at most 4 pts/turn (save cap Green 2 / Line 4 / Vet 6) and normal LOS is capped to adjacent cards unless targeting an Illuminated card (9.2.1) or using Passive IR / Thermal (9.3).</li>'+
+    '<li><b>Vehicles, AT Combat &amp; Aircraft (10.0–10.8)</b>: Vehicles activate in Command (10.4) and act in Phase 3.6 (cannot enter NO terrain, must stop in SLOW terrain, ignore en-route PCs), triggering VOF vs Vehicles (10.5.3), Reaction Fire (10.5.4), Rapid Fire (10.6.1), G! checks (10.6.2), and AT Ambush (10.8.3).</li>'+
+    '</ul>'
+  : '<h3>無法行動與指揮限制（規則速查）</h3><ul>'+
+    '<li><b>指揮鏈與通訊（3.3 / 3.4 / 4.1.1）</b>：排指揮部只能指揮自己或本排所屬單位，且發令者與受令單位須在同牌、同在集結區、具備無線電／電話網或有傳令兵在場；失去通訊時僅能使用一般主動點（3.3.2d）。</li>'+
+    '<li><b>受壓制（6.5）</b>：不可攻擊，移動限往集結區或己方佔據無火力牌，可尋找掩蔽或消耗 1 點嘗試移除壓制（4.2.3a）。</li>'+
+    '<li><b>已暴露（4.2.2a）</b>：本回合移動後標記為暴露的單位，本回合不可再次執行鄰牌移動（仍可執行牌內移動 4.2.2f）。</li>'+
+    '<li><b>傷亡／癱瘓／擔架組（6.7 / 4.2.5）</b>：傷亡不可行動；癱瘓組僅能後送撤離或重整轉擔架組；擔架組無戰鬥行動。</li>'+
+    '<li><b>與敵軍同牌交戰（4.2.2）</b>：與已現身敵軍同牌時不可向前推進，僅能就地交戰或向後方／側翼撤離。</li>'+
+    '<li><b>受限能見度與照明（9.0–9.3）</b>：能見度 ≥ +2 時，每指揮部本回最多支出 4 點命令（保留上限 新兵 2／一般 4／老兵 6），一般視線上限為相鄰牌（1 格）；照亮牌（9.2.1）可從正常射程觀察與射擊。</li>'+
+    '<li><b>車輛、反戰車與航空器（10.0–10.8）</b>：車輛須於指揮階段先「啟動（10.4）」，並於車輛階段（3.6）逐牌移動與反戰車射擊。</li>'+
+    '</ul>';
+ return '<div class="aid-note-box"><b>💡 側邊速查模式</b>：此抽屜不會遮擋中央棋桌！您可以一邊翻閱規則與表格，一邊直接在左方棋桌點選算子、懸停查看地形牌或操作行動。</div>'+
+  '<div class="buttonrow" style="margin-bottom:10px">'+button('courses','🎓 開啟手冊逐步教學','primary tiny')+button('lessonTurnGuide','🔄 回合階段流程表','secondary tiny')+'</div>'+
+  '<h3>第一次遊玩快速步驟</h3><ol><li>在任務設置階段自由調整集結區部署與武器所屬排，放置目標標記後進入第 1 回合。</li><li>依「連指揮部 ➔ 受啟動幕僚／排 ➔ 排主動 ➔ 幕僚主動 ➔ 一般主動」順序啟動指揮官。</li><li>點選外框發光（藍／黃／綠）的可行動算子，於右側分類頁籤下達戰鬥、移動、重整或指揮行動。</li><li>隨時按右下角常駐「⏭ 下一個」跳轉可行動單位，或按「連／幕僚／排行動結束」推進時段。</li></ol>'+
+  restrictions+
+  '<h3>牌堆與存檔</h3><p>抽到重洗牌時會先抽滿本次所需張數，再洗混整副牌。每次行動都會自動存到瀏覽器，也可於頂部「存檔」匯出 JSON 備份。</p>'+
+  '<p class="tagline">依《Fields of Fire Deluxe》第三版規則 (2–13)、兩冊《野戰手冊》與四本戰役任務書改編。原作 GMT Games。</p>';
+}
 function openPlayerAidModal(rawSpec='action'){
  const [tabPart,modePart]=String(rawSpec||'action').split('|');
- const tab=tabPart==='enemy'?'enemy':'action';
- const viewMode=modePart==='sheet'?'sheet':modePart==='table'?'table':'both';
+ const tab=tabPart==='enemy'?'enemy':tabPart==='guide'?'guide':'action';
+ const viewMode=modePart==='sheet'?'sheet':modePart==='table'?'table':modePart==='both'?'both':(aidDrawerState.mode||'both');
+ aidDrawerState.open=true;
+ aidDrawerState.tab=tab;
+ aidDrawerState.mode=viewMode;
+ const zoomPct=aidDrawerState.zoom||100;
+ const headTitle=tab==='enemy'?'敵軍活動檢查流程表（8.6.2）':tab==='guide'?'遊戲說明與規則速查':'行動選單表格（4.2.1–4.2.4）';
  const toolbar='<div class="aid-toolbar">'+
-  '<div class="buttonrow">'+
-   button('playerAids','📋 行動選單表格（4.2.1–4.2.4）',tab==='action'?'primary tiny':'secondary tiny','action|'+viewMode)+
-   button('playerAids','🎯 敵軍活動檢查流程表（8.6.2）',tab==='enemy'?'primary tiny':'secondary tiny','enemy|'+viewMode)+
+  '<div class="buttonrow aid-tab-pills">'+
+   button('playerAids','📋 行動選單表 (4.2)',tab==='action'?'primary tiny':'secondary tiny','action|'+viewMode)+
+   button('playerAids','🎯 敵軍流程表 (8.6.2)',tab==='enemy'?'primary tiny':'secondary tiny','enemy|'+viewMode)+
+   button('playerAids','📖 遊戲說明',tab==='guide'?'primary tiny':'secondary tiny','guide|'+viewMode)+
   '</div>'+
-  '<div class="buttonrow">'+
+  (tab!=='guide'?'<div class="buttonrow aid-mode-pills">'+
    button('playerAids','表格＋原圖',viewMode==='both'?'highlight tiny':'secondary tiny',tab+'|both')+
-   button('playerAids','僅看結構表格',viewMode==='table'?'highlight tiny':'secondary tiny',tab+'|table')+
-   button('playerAids','僅看官方原版圖頁',viewMode==='sheet'?'highlight tiny':'secondary tiny',tab+'|sheet')+
-   button('close','關閉','secondary tiny')+
-  '</div></div>';
+   button('playerAids','僅看表格',viewMode==='table'?'highlight tiny':'secondary tiny',tab+'|table')+
+   button('playerAids','官方原圖',viewMode==='sheet'?'highlight tiny':'secondary tiny',tab+'|sheet')+
+   (viewMode!=='table'?'<span class="aid-zoom-inline">'+button('aidInlineZoom','−','tiny secondary','-20',zoomPct<=70)+'<b>'+zoomPct+'%</b>'+button('aidInlineZoom','＋','tiny secondary','20',zoomPct>=180)+'</span>':'')+
+  '</div>':'')+
+  '</div>';
  let content='';
- if(tab==='action'){
+ const sheetStyle=zoomPct!==100?' style="--aid-img-scale:'+(zoomPct/100)+'"':'';
+ if(tab==='guide'){
+  content=buildGuideBodyHtml();
+ }else if(tab==='action'){
   if(viewMode!=='table'){
-   content+='<div class="aid-sec-title"><span>📄 官方《行動選單》繁體中文圖表頁（點擊圖片可全螢幕原尺寸縮放）</span><small>共 2 頁</small></div>'+
-    '<div class="aid-sheets-grid">'+
-     '<figure class="aid-sheet-card"><figcaption><span>第 1 頁：4.2.1 指揮與管制行動、4.2.4 戰鬥行動</span>'+button('openAidZoom','🔍 放大檢視','tiny secondary','assets/aids/action-menu-p1.webp|行動選單（第 1 頁）|4.2.1 指揮與管制行動 ＆ 4.2.4 戰鬥行動')+'</figcaption><img src="assets/aids/action-menu-p1.webp" alt="行動選單 第 1 頁" data-action="openAidZoom" data-value="assets/aids/action-menu-p1.webp|行動選單（第 1 頁）|4.2.1 指揮與管制行動 ＆ 4.2.4 戰鬥行動"></figure>'+
-     '<figure class="aid-sheet-card"><figcaption><span>第 2 頁：4.2.2 移動行動、4.2.3 重整行動</span>'+button('openAidZoom','🔍 放大檢視','tiny secondary','assets/aids/action-menu-p2.webp|行動選單（第 2 頁）|4.2.2 移動行動 ＆ 4.2.3 重整行動')+'</figcaption><img src="assets/aids/action-menu-p2.webp" alt="行動選單 第 2 頁" data-action="openAidZoom" data-value="assets/aids/action-menu-p2.webp|行動選單（第 2 頁）|4.2.2 移動行動 ＆ 4.2.3 重整行動"></figure>'+
+   content+='<div class="aid-sec-title"><span>📄 官方《行動選單》繁體中文圖表頁（點擊圖片可全螢幕原尺寸檢視）</span><small>共 2 頁</small></div>'+
+    '<div class="aid-sheets-grid"'+sheetStyle+'>'+
+     '<figure class="aid-sheet-card"><figcaption><span>第 1 頁：4.2.1 指揮與管制行動、4.2.4 戰鬥行動</span>'+button('openAidZoom','🔍 全螢幕','tiny secondary','assets/aids/action-menu-p1.webp|行動選單（第 1 頁）|4.2.1 指揮與管制行動 ＆ 4.2.4 戰鬥行動')+'</figcaption><div class="aid-sheet-scroll"><img src="assets/aids/action-menu-p1.webp" alt="行動選單 第 1 頁" data-action="openAidZoom" data-value="assets/aids/action-menu-p1.webp|行動選單（第 1 頁）|4.2.1 指揮與管制行動 ＆ 4.2.4 戰鬥行動"></div></figure>'+
+     '<figure class="aid-sheet-card"><figcaption><span>第 2 頁：4.2.2 移動行動、4.2.3 重整行動</span>'+button('openAidZoom','🔍 全螢幕','tiny secondary','assets/aids/action-menu-p2.webp|行動選單（第 2 頁）|4.2.2 移動行動 ＆ 4.2.3 重整行動')+'</figcaption><div class="aid-sheet-scroll"><img src="assets/aids/action-menu-p2.webp" alt="行動選單 第 2 頁" data-action="openAidZoom" data-value="assets/aids/action-menu-p2.webp|行動選單（第 2 頁）|4.2.2 移動行動 ＆ 4.2.3 重整行動"></div></figure>'+
     '</div>';
   }
   if(viewMode!=='sheet'){
@@ -1993,41 +2133,52 @@ function openPlayerAidModal(rawSpec='action'){
      '</tbody></table></div>';
    }
   }
-  dialog('playerAids','行動選單表格（規則 4.2.1–4.2.4）','<div class="player-aid-modal">'+toolbar+content+'</div>');
-  return;
+ }else{
+  const m=conf();
+  const isDefMode=m?.mode==='defense';
+  const rawTac=(s.counterUntil&&s.counterUntil>=s.turn)?'進攻突擊（反擊生效中）':String(m?.enemy?.tactics||m?.tactics||(isDefMode?'突擊':'周密防禦'));
+  const isOff=Boolean(isDefMode||(s.counterUntil&&s.counterUntil>=s.turn)||/突擊|迂迴|蹂躪|輾壓|攻勢|進攻/i.test(rawTac));
+  const offCol=/迂迴|蹂躪|輾壓|bypass|overrun/i.test(rawTac)?2:1;
+  const defCol=/遲滯|delay/i.test(rawTac)?1:/倉促|hasty/i.test(rawTac)?2:3;
+  const expKey=m?.enemy?.experience||m?.enemyExperience||'line';
+  const expZh=campaigns.gradeNames?.[expKey]||'一般';
+  if(viewMode!=='table'){
+   content+='<div class="aid-sec-title"><span>📄 官方《敵軍活動檢查流程表》繁體中文圖表頁（點擊圖片可全螢幕原尺寸檢視）</span><small>共 2 頁</small></div>'+
+    '<div class="aid-sheets-grid"'+sheetStyle+'>'+
+     '<figure class="aid-sheet-card"><figcaption><span>第 1 頁：8.6.2 選擇順序、敵軍防禦活動檢查優先序</span>'+button('openAidZoom','🔍 全螢幕','tiny secondary','assets/aids/enemy-flowchart-p1.webp|敵軍活動檢查流程表（第 1 頁）|8.6.2 選擇順序 ＆ 敵軍防禦活動檢查優先序')+'</figcaption><div class="aid-sheet-scroll"><img src="assets/aids/enemy-flowchart-p1.webp" alt="敵軍活動檢查流程表 第 1 頁" data-action="openAidZoom" data-value="assets/aids/enemy-flowchart-p1.webp|敵軍活動檢查流程表（第 1 頁）|8.6.2 選擇順序 ＆ 敵軍防禦活動檢查優先序"></div></figure>'+
+     '<figure class="aid-sheet-card"><figcaption><span>第 2 頁：敵軍進攻活動檢查優先序、受壓制／有限行動小組優先序</span>'+button('openAidZoom','🔍 全螢幕','tiny secondary','assets/aids/enemy-flowchart-p2.webp|敵軍活動檢查流程表（第 2 頁）|敵軍進攻活動檢查優先序 ＆ 有限行動小組／受壓制活動檢查優先序')+'</figcaption><div class="aid-sheet-scroll"><img src="assets/aids/enemy-flowchart-p2.webp" alt="敵軍活動檢查流程表 第 2 頁" data-action="openAidZoom" data-value="assets/aids/enemy-flowchart-p2.webp|敵軍活動檢查流程表（第 2 頁）|敵軍進攻活動檢查優先序 ＆ 有限行動小組／受壓制活動檢查優先序"></div></figure>'+
+    '</div>';
+  }
+  if(viewMode!=='sheet'){
+   content+='<div class="aid-note-box"><b>📌 目前任務敵軍設定</b>：戰術「<b>'+esc(rawTac)+'</b>」（表格中已用黃底高亮目前任務適用欄）・預設經驗「<b>'+esc(expZh)+'</b>」<br><b>📌 8.6.2 單位選取順序</b>：① 隨機決定所有敵軍佔據卡牌的檢查順序 ➔ ② 每張卡牌依序檢查：<b>有限行動小組／受壓制單位 ➔ 正常狀態單位 ➔ 敵軍指揮官</b>（本回上級事件已放置／行動者不重複檢查；車輛依 8.12 於 3.6 階段行動；所有反戰車步兵自動啟動）。若抽中該單位無法合法執行的行動，依 8.6.2 自動排除並於該列合法選項間抽決；所有行動嘗試張數均依敵軍經驗修正，同區域有正常狀態敵軍指揮官再 +1 張（8.9）。</div>'+
+    '<div class="aid-sec-title"><span>一、敵軍防禦活動檢查優先序（8.6.2）</span><small>由上而下採用第一個符合情況列</small></div>'+
+    '<div class="aid-table-wrap"><table class="aid-table"><thead><tr><th style="width:28%">情況（由上而下優先）</th><th class="'+(!isOff&&defCol===1?'aid-col-active':'')+'">遲滯（Delay）</th><th class="'+(!isOff&&defCol===2?'aid-col-active':'')+'">倉促（Hasty）</th><th class="'+(!isOff&&defCol===3?'aid-col-active':'')+'">周密（Deliberate）</th></tr></thead><tbody>'+
+    ENEMY_DEFENSE_TABLE_ROWS.map(r=>'<tr><td><b>'+r[0]+'</b></td><td class="'+(!isOff&&defCol===1?'aid-col-active':'')+'">'+r[1]+'</td><td class="'+(!isOff&&defCol===2?'aid-col-active':'')+'">'+r[2]+'</td><td class="'+(!isOff&&defCol===3?'aid-col-active':'')+'">'+r[3]+'</td></tr>').join('')+
+    '</tbody></table></div>'+
+    '<div class="aid-sec-title"><span>二、敵軍進攻活動檢查優先序（8.6.2）</span><small>第 1 列筆直前進時：迂迴戰術移出地圖突破；突擊戰術朝美軍單位移動</small></div>'+
+    '<div class="aid-table-wrap"><table class="aid-table"><thead><tr><th style="width:34%">情況（由上而下優先）</th><th class="'+(isOff&&offCol===1?'aid-col-active':'')+'">突擊（Assault）</th><th class="'+(isOff&&offCol===2?'aid-col-active':'')+'">迂迴／進攻蹂躪（Bypass / Overrun）</th></tr></thead><tbody>'+
+    ENEMY_OFFENSE_TABLE_ROWS.map(r=>'<tr><td><b>'+r[0]+'</b></td><td class="'+(isOff&&offCol===1?'aid-col-active':'')+'">'+r[1]+'</td><td class="'+(isOff&&offCol===2?'aid-col-active':'')+'">'+r[2]+'</td></tr>').join('')+
+    '</tbody></table></div>'+
+    '<div class="aid-sec-title"><span>三、敵軍有限行動小組／受壓制活動檢查優先序（8.6.2）</span><small>同卡牌同一區域有正常狀態敵軍指揮官時用「有指揮官」欄</small></div>'+
+    '<div class="aid-table-wrap"><table class="aid-table"><thead><tr><th style="width:38%">情況（由上而下優先）</th><th>有指揮官</th><th>無指揮官</th></tr></thead><tbody>'+
+    ENEMY_LAT_PINNED_TABLE_ROWS.map(r=>'<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>').join('')+
+    '</tbody></table></div>'+
+    '<div class="aid-note-box"><b>📌 特殊正常狀態單位專則摘要</b>：<b>狙擊手（8.8）</b>未發現則潛伏射擊；已發現且視線無美軍則恢復未發現；已發現且不在野戰工事／洞穴／圍院／加固建築內則後撤，否則留守射擊。｜<b>間接火力觀測員（8.10）</b>對視線內最高優先目標（校射目標 ➔ 車輛 ➔ 最多兵力階 ➔ 最近）呼叫砲火（待命 −4），任務耗盡移出遊戲。｜<b>孤立 1 階迫砲（8.6.5）</b>與具火力量美軍同牌且無友軍時翻火力組開火。｜<b>單獨指揮官（8.9）</b>自動翻至火力組面。｜<b>彈藥耗盡（8.11.1）</b>未發現者移出遊戲；已發現 1 階武器翻火力組並後撤。｜<b>人海（8.14）</b>永不壓制，無美軍同牌則前進，同牌則榴彈攻擊。</div>';
+  }
  }
- const m=conf();
- const isDefMode=m?.mode==='defense';
- const rawTac=(s.counterUntil&&s.counterUntil>=s.turn)?'進攻突擊（反擊生效中）':String(m?.enemy?.tactics||m?.tactics||(isDefMode?'突擊':'周密防禦'));
- const isOff=Boolean(isDefMode||(s.counterUntil&&s.counterUntil>=s.turn)||/突擊|迂迴|蹂躪|輾壓|攻勢|進攻/i.test(rawTac));
- const offCol=/迂迴|蹂躪|輾壓|bypass|overrun/i.test(rawTac)?2:1;
- const defCol=/遲滯|delay/i.test(rawTac)?1:/倉促|hasty/i.test(rawTac)?2:3;
- const expKey=m?.enemy?.experience||m?.enemyExperience||'line';
- const expZh=campaigns.gradeNames?.[expKey]||'一般';
- if(viewMode!=='table'){
-  content+='<div class="aid-sec-title"><span>📄 官方《敵軍活動檢查流程表》繁體中文圖表頁（點擊圖片可全螢幕原尺寸縮放）</span><small>共 2 頁</small></div>'+
-   '<div class="aid-sheets-grid">'+
-    '<figure class="aid-sheet-card"><figcaption><span>第 1 頁：8.6.2 選擇順序、敵軍防禦活動檢查優先序</span>'+button('openAidZoom','🔍 放大檢視','tiny secondary','assets/aids/enemy-flowchart-p1.webp|敵軍活動檢查流程表（第 1 頁）|8.6.2 選擇順序 ＆ 敵軍防禦活動檢查優先序')+'</figcaption><img src="assets/aids/enemy-flowchart-p1.webp" alt="敵軍活動檢查流程表 第 1 頁" data-action="openAidZoom" data-value="assets/aids/enemy-flowchart-p1.webp|敵軍活動檢查流程表（第 1 頁）|8.6.2 選擇順序 ＆ 敵軍防禦活動檢查優先序"></figure>'+
-    '<figure class="aid-sheet-card"><figcaption><span>第 2 頁：敵軍進攻活動檢查優先序、受壓制／有限行動小組優先序</span>'+button('openAidZoom','🔍 放大檢視','tiny secondary','assets/aids/enemy-flowchart-p2.webp|敵軍活動檢查流程表（第 2 頁）|敵軍進攻活動檢查優先序 ＆ 有限行動小組／受壓制活動檢查優先序')+'</figcaption><img src="assets/aids/enemy-flowchart-p2.webp" alt="敵軍活動檢查流程表 第 2 頁" data-action="openAidZoom" data-value="assets/aids/enemy-flowchart-p2.webp|敵軍活動檢查流程表（第 2 頁）|敵軍進攻活動檢查優先序 ＆ 有限行動小組／受壓制活動檢查優先序"></figure>'+
-   '</div>';
+ const drawerInner='<div class="aid-drawer-head"><div><small>側邊不遮盤速查抽屜</small><h2>'+esc(headTitle)+'</h2></div><div class="modalhead-acts">'+
+  button('aidWide',aidDrawerState.wide?'⤡ 標準寬':'⤢ 加寬','tiny secondary')+
+  button('closeAidDrawer','×','','')+
+  '</div></div><div class="aid-drawer-content"><div class="player-aid-modal">'+toolbar+content+'</div></div>';
+ const dr=$('aidDrawer'),drBody=$('aidDrawerBody');
+ if(dr&&drBody){
+  drBody.innerHTML=drawerInner;
+  dr.hidden=false;
+  dr.classList.toggle('is-wide',!!aidDrawerState.wide);
+  document.body?.classList?.add('aid-drawer-open');
+  document.body?.classList?.toggle('aid-drawer-wide',!!aidDrawerState.wide);
  }
- if(viewMode!=='sheet'){
-  content+='<div class="aid-note-box"><b>📌 目前任務敵軍設定</b>：戰術「<b>'+esc(rawTac)+'</b>」（表格中已用黃底高亮目前任務適用欄）・預設經驗「<b>'+esc(expZh)+'</b>」<br><b>📌 8.6.2 單位選取順序</b>：① 隨機決定所有敵軍佔據卡牌的檢查順序 ➔ ② 每張卡牌依序檢查：<b>有限行動小組／受壓制單位 ➔ 正常狀態單位 ➔ 敵軍指揮官</b>（本回上級事件已放置／行動者不重複檢查；車輛依 8.12 於 3.6 階段行動；所有反戰車步兵自動啟動）。若抽中該單位無法合法執行的行動，依 8.6.2 自動排除並於該列合法選項間抽決；所有行動嘗試張數均依敵軍經驗修正，同區域有正常狀態敵軍指揮官再 +1 張（8.9）。</div>'+
-   '<div class="aid-sec-title"><span>一、敵軍防禦活動檢查優先序（8.6.2）</span><small>由上而下採用第一個符合情況列</small></div>'+
-   '<div class="aid-table-wrap"><table class="aid-table"><thead><tr><th style="width:28%">情況（由上而下優先）</th><th class="'+(!isOff&&defCol===1?'aid-col-active':'')+'">遲滯（Delay）</th><th class="'+(!isOff&&defCol===2?'aid-col-active':'')+'">倉促（Hasty）</th><th class="'+(!isOff&&defCol===3?'aid-col-active':'')+'">周密（Deliberate）</th></tr></thead><tbody>'+
-   ENEMY_DEFENSE_TABLE_ROWS.map(r=>'<tr><td><b>'+r[0]+'</b></td><td class="'+(!isOff&&defCol===1?'aid-col-active':'')+'">'+r[1]+'</td><td class="'+(!isOff&&defCol===2?'aid-col-active':'')+'">'+r[2]+'</td><td class="'+(!isOff&&defCol===3?'aid-col-active':'')+'">'+r[3]+'</td></tr>').join('')+
-   '</tbody></table></div>'+
-   '<div class="aid-sec-title"><span>二、敵軍進攻活動檢查優先序（8.6.2）</span><small>第 1 列筆直前進時：迂迴戰術移出地圖突破；突擊戰術朝美軍單位移動</small></div>'+
-   '<div class="aid-table-wrap"><table class="aid-table"><thead><tr><th style="width:34%">情況（由上而下優先）</th><th class="'+(isOff&&offCol===1?'aid-col-active':'')+'">突擊（Assault）</th><th class="'+(isOff&&offCol===2?'aid-col-active':'')+'">迂迴／進攻蹂躪（Bypass / Overrun）</th></tr></thead><tbody>'+
-   ENEMY_OFFENSE_TABLE_ROWS.map(r=>'<tr><td><b>'+r[0]+'</b></td><td class="'+(isOff&&offCol===1?'aid-col-active':'')+'">'+r[1]+'</td><td class="'+(isOff&&offCol===2?'aid-col-active':'')+'">'+r[2]+'</td></tr>').join('')+
-   '</tbody></table></div>'+
-   '<div class="aid-sec-title"><span>三、敵軍有限行動小組／受壓制活動檢查優先序（8.6.2）</span><small>同卡牌同一區域有正常狀態敵軍指揮官時用「有指揮官」欄</small></div>'+
-   '<div class="aid-table-wrap"><table class="aid-table"><thead><tr><th style="width:38%">情況（由上而下優先）</th><th>有指揮官</th><th>無指揮官</th></tr></thead><tbody>'+
-   ENEMY_LAT_PINNED_TABLE_ROWS.map(r=>'<tr><td><b>'+r[0]+'</b></td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>').join('')+
-   '</tbody></table></div>'+
-   '<div class="aid-note-box"><b>📌 特殊正常狀態單位專則摘要</b>：<b>狙擊手（8.8）</b>未發現則潛伏射擊；已發現且視線無美軍則恢復未發現；已發現且不在野戰工事／洞穴／圍院／加固建築內則後撤，否則留守射擊。｜<b>間接火力觀測員（8.10）</b>對視線內最高優先目標（校射目標 ➔ 車輛 ➔ 最多兵力階 ➔ 最近）呼叫砲火（待命 −4），任務耗盡移出遊戲。｜<b>孤立 1 階迫砲（8.6.5）</b>與具火力量美軍同牌且無友軍時翻火力組開火。｜<b>單獨指揮官（8.9）</b>自動翻至火力組面。｜<b>彈藥耗盡（8.11.1）</b>未發現者移出遊戲；已發現 1 階武器翻火力組並後撤。｜<b>人海（8.14）</b>永不壓制，無美軍同牌則前進，同牌則榴彈攻擊。</div>';
- }
- dialog('playerAids','敵軍活動檢查流程表（規則 8.6.2）','<div class="player-aid-modal">'+toolbar+content+'</div>');
+ if(!$modal.open)$('modalBody').innerHTML=drawerInner;
 }
 function openEnemyFlowchartGuide(){openPlayerAidModal('enemy|both');}
 function renderCombatReplayBox(){
@@ -2982,16 +3133,78 @@ function buildUnitActionMenu(u,inDialog=false){
  if(!isVeh&&fireBlock&&u.y>0)out+='<p class="rule-block-note">'+esc(fireBlock)+'</p>';
  if(engaged&&!isVeh&&!blockMove)out+='<p class="rule-block-note">與敵軍同牌交戰中（4.2.2）：不可向前推進，僅能就地交戰或向後方撤離。</p>';
 
- const sec=(hdr,btns)=>btns?'<div class="act-group" style="margin-top:8px"><div style="font-size:.82rem;font-weight:700;color:#26372d;margin-bottom:4px;border-bottom:1px solid rgba(0,0,0,.08);padding-bottom:2px">'+hdr+'</div><div class="buttonrow">'+btns+'</div></div>':'';
- out+=sec('4.2.1 指揮與管制行動',c2Acts);
- out+=sec('4.2.2 移動與裝載行動',moveActs);
- out+=sec('4.2.3 重整與編組行動',rallyActs);
- out+=sec('4.2.4 戰鬥與火力行動',combatActs);
- out+=sec('12.7 戰役技能',skillActs);
- out+=sec('3.6 車輛與反戰車階段行動',vehActs);
+ function upgradeButtonsToCards(raw){
+  if(!raw)return {html:'',total:0,enabled:0};
+  let total=0,enabled=0;
+  const html=raw.replace(/<button type="button" data-action="([^"]+)" data-value="([^"]*)" class="([^"]*)"\s*(disabled)?\s*>([\s\S]*?)<\/button>/g,(_m,act,val,cls,dis,lbl)=>{
+   total++;
+   if(!dis)enabled++;
+   const disAttr=dis?' disabled':'';
+   const plain=lbl.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
+   const pIdx=plain.lastIndexOf('（');
+   let titleTxt=plain,metaTxt='';
+   if(pIdx>0&&plain.endsWith('）')){
+    titleTxt=plain.slice(0,pIdx).trim();
+    metaTxt=plain.slice(pIdx+1,-1).trim();
+   }
+   let costTag='',drawTag='';
+   const subParts=[];
+   if(metaTxt){
+    for(const seg of metaTxt.split('・').map(s=>s.trim()).filter(Boolean)){
+     if(!costTag&&/^(?:耗連部\s*)?\d+\s*點(?:自動)?$|^免費$/.test(seg)){
+      if(seg.endsWith('自動')&&seg!=='免費'){costTag=seg.replace(/自動$/,'');drawTag='自動';}
+      else costTag=seg;
+     }else if(!drawTag&&/^(?:再)?抽\s*\d+\s*張$|^無火力量自動$|^自動$/.test(seg)){
+      drawTag=seg;
+     }else{
+      subParts.push(seg);
+     }
+    }
+   }
+   return '<button type="button" data-action="'+act+'" data-value="'+val+'" class="'+cls+' uact-card"'+disAttr+'>'+
+    '<span class="uact-main"><strong class="uact-title">'+esc(titleTxt)+'</strong>'+(subParts.length?'<small class="uact-sub">'+esc(subParts.join('・'))+'</small>':'')+'</span>'+
+    ((drawTag||costTag)?'<span class="uact-pills">'+(drawTag?'<em class="uact-draw">'+esc(drawTag)+'</em>':'')+(costTag?'<b class="uact-cost">'+esc(costTag)+'</b>':'')+'</span>':'')+
+    '</button>';
+  });
+  return {html,total,enabled};
+ }
+
+ if(s.phase!=='setup'){
+  const cCombat=upgradeButtonsToCards(combatActs+vehActs);
+  const cMove=upgradeButtonsToCards(moveActs);
+  const cRally=upgradeButtonsToCards(rallyActs+skillActs);
+  const cC2=upgradeButtonsToCards(c2Acts);
+  const catDefs=[
+   {key:'combat',label:'⚔ 戰鬥 4.2.4',full:'4.2.4 戰鬥與火力行動'+(vehActs?' ／ 3.6 車輛':''),data:cCombat,match:/^4\.2\.4/},
+   {key:'move',label:'🏃 移動 4.2.2',full:'4.2.2 移動與裝載行動',data:cMove,match:/^4\.2\.2/},
+   {key:'rally',label:'🛠 重整 4.2.3',full:'4.2.3 重整與編組行動'+(skillActs?' ／ 12.7 技能':''),data:cRally,match:/^4\.2\.3/},
+   {key:'c2',label:'📡 指揮 4.2.1',full:'4.2.1 指揮與管制行動',data:cC2,match:/^4\.2\.1/}
+  ];
+  let activeCat=unitActTab&&catDefs.some(d=>d.key===unitActTab&&d.data.total>0)?unitActTab:'';
+  if(!activeCat){
+   if((u.pinned||uLk==='paralyzed'||uLk==='litter')&&cRally.enabled>0)activeCat='rally';
+   else if((c2Acts.includes('drawHqCmd')||c2Acts.includes('activateSubHq'))&&cC2.enabled>0)activeCat='c2';
+   else activeCat=(catDefs.find(d=>d.data.enabled>0)||catDefs.find(d=>d.data.total>0)||catDefs[0]).key;
+  }
+  out+='<div class="uact-tabs" role="tablist" aria-label="單位行動分類">'+
+   catDefs.map(d=>{
+    const on=d.key===activeCat;
+    const cntCls=d.data.enabled>0?'has-act':d.data.total>0?'has-dis':'is-zero';
+    return '<button type="button" role="tab" aria-selected="'+on+'" data-action="uactTab" data-value="'+d.key+'" class="uact-tab'+(on?' is-active':'')+'"><span>'+d.label+'</span><i class="uact-cnt '+cntCls+'">'+d.data.enabled+'</i></button>';
+   }).join('')+'</div>';
+  for(const d of catDefs){
+   const on=d.key===activeCat;
+   const catReasons=unavail.filter(x=>d.match.test(x));
+   const emptyMsg=catReasons.length
+    ? '<ul class="uact-empty-reasons">'+catReasons.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>'
+    : '<p class="uact-empty">目前狀態下無此類別可用行動。</p>';
+   out+='<div class="uact-pane'+(on?' is-active':'')+'" data-uact-pane="'+d.key+'"><div class="uact-pane-hdr">'+esc(d.full)+'</div>'+
+    (d.data.total>0?'<div class="uact-grid">'+d.data.html+'</div>':emptyMsg)+'</div>';
+  }
+ }
 
  if(inOrders&&unavail.length){
-  out+='<details style="margin-top:8px;font-size:.8rem;color:#555"><summary style="cursor:pointer">查看其他第 4 章行動未開放原因（'+unavail.length+' 項）</summary><ul style="margin:4px 0 0 18px;padding:0">'+unavail.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>';
+  out+='<details class="uact-unavail-fold"><summary>查看其他第 4 章行動未開放原因（'+unavail.length+' 項）</summary><ul>'+unavail.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></details>';
  }
  out+='</div>';
  return out;
@@ -3105,17 +3318,21 @@ function tablePanel(){
   cueTitle=G.phaseNames[s.phase]||'階段操作';
   cueGesture='確認上方說明後，點擊下方按鈕執行或進入下一階段。';
  }
- let h='<section class="lesson-reading" style="margin-top:0"><h2>'+esc(G.phaseNames[s.phase]||'階段說明')+'</h2><p>'+esc(hintText)+'</p></section>'+
-  '<div class="lesson-instruction"><div class="lesson-art">'+cueArt+(cueCap?'<span class="cue-coordinate">'+esc(cueCap)+'</span>':'')+'</div><div><h2 class="lesson-prompt">'+esc(cueTitle)+'</h2><p class="lesson-gesture">'+esc(cueGesture)+'</p></div></div>'+
-  (noticeText?'<div class="lesson-feedback"><small>最新結果</small><p id="liveNotice">'+esc(noticeText)+'</p></div>':'<p id="liveNotice" hidden></p>')+
-  renderCombatReplayBox()+
-  renderEnemyActivityReportBox();
+ const hasCombatNow=Boolean(lastCombatReplay&&lastCombatReplay.turn===s.turn&&lastCombatReplay.records?.length);
+ const hasEnemyRepNow=Boolean(s.enemyActReport&&s.enemyActReport.turn===s.turn&&s.enemyActReport.entries?.length);
+ let h='<details class="phase-guide-details"'+(selU&&s.phase==='orders'?'':' open')+'><summary><span>📌 '+esc(G.phaseNames[s.phase]||'階段說明')+'</span><small>說明 ▾</small></summary><p>'+esc(hintText)+'</p></details>'+
+  '<div class="lesson-instruction compact-cue"><div class="lesson-art">'+cueArt+(cueCap?'<span class="cue-coordinate">'+esc(cueCap)+'</span>':'')+'</div><div><h2 class="lesson-prompt">'+esc(cueTitle)+'</h2><p class="lesson-gesture">'+esc(cueGesture)+'</p></div></div>'+
+  (noticeText?'<div class="lesson-feedback compact-feedback"><small>最新結果</small><p id="liveNotice">'+esc(noticeText)+'</p></div>':'<p id="liveNotice" hidden></p>');
+ if(hasCombatNow){
+  h+='<button type="button" class="intel-jump-banner combat" data-action="tab" data-value="intel"><span>⚔ 最新交戰明細（'+lastCombatReplay.records.length+' 筆・含重播動畫）</span><b>查看戰報 ▸</b></button>';
+ }
+ if(hasEnemyRepNow){
+  h+='<button type="button" class="intel-jump-banner enemy" data-action="tab" data-value="intel"><span>📋 本回敵軍 8.6.2 活動明細（'+s.enemyActReport.entries.length+' 筆）</span><b>查看明細 ▸</b></button>';
+ }
  if(next)h+='<div class="selected-info">'+esc(positionHint(next))+'</div>';
  if(setup)h+=buildSetupDeploymentBox();
  if(selectedUnit()){
   h+=buildUnitChineseBrief(selectedUnit())+buildUnitActionMenu(selectedUnit(),false);
- }else if(['orders','vehicles','setup'].includes(s.phase)&&!s.outcome&&getActionableUnits().length>0){
-  h+='<div class="buttonrow">'+button('nextUnit','下一個可行動算子（共 '+getActionableUnits().length+' 枚） ▸','next-unit-btn wide')+'</div>';
  }
  if(s.turn>=2&&['events','enemy'].includes(s.phase)&&!s.outcome){
   const evRule=s.phase==='events'?'3.1':(conf()?.mode==='defense'?'3.2.1':'3.4.1');
@@ -3280,14 +3497,14 @@ function tablePanel(){
   if(hqs.length){
    const cap=hqSpendCap();
    const drawnSet=new Set(s.activatedHqs||[]),finSet=new Set(s.finishedHqs||[]);
-   h+='<div class="sidebox" style="margin:6px 0;padding:8px 10px;background:#eef1e3;border:1px solid var(--line);border-radius:4px"><small><b>全連指揮鏈狀態一覽（4.0 / 4.1）：</b></small>'+
+   h+='<details class="cmd-chain-overview"><summary><span>🎖 全連指揮鏈狀態一覽（'+hqs.length+' 部・4.0 / 4.1）</span><small>展開 ▾</small></summary><div class="cco-body">'+
     sortCommandersForTier(hqs).sort((a,b)=>hqTier(a)-hqTier(b)).map(u=>{
      const pts=Number(s.tracks[u.id]||0),spent=Number(s.hqSpentTurn?.[u.id]||0),nf=isNamedFireTeamFace(u);
      const nfBadge=nf?'[火力組面・4.1.4] ':'';
      const stTxt=s.activeCmd===u.id?'🟢 進行中（'+pts+' 點・已用 '+spent+'/'+cap+'）':finSet.has(u.id)?'✓ 已完成（保留 '+pts+' 點）':isSubordinateActivatedForStep(u)&&!drawnSet.has(u.id)?'⚡ 已啟動（待 3.3.1c 抽鋼盔牌'+(pts>0?'・原存 '+pts+' 點':'')+'）':!drawnSet.has(u.id)?'⏸ '+nfBadge+'待輪到'+(pts>0?'（保留 '+pts+' 點）':''):pts+' 點';
      return '<div class="detailrow"><label>'+esc(u.name)+'</label><b class="mono" style="font-size:.8rem">'+stTxt+'</b></div>';
     }).join('')+
-    '<div class="detailrow"><label>一般主動點（3.3.2d）</label><b class="mono" style="font-size:.8rem">'+(s.activeCmd==='general'?'🟢 進行中（'+Number(s.generalPoints||0)+' 點）':finSet.has('general')?'✓ 已完成':'⏸ 待輪到')+'</b></div></div>';
+    '<div class="detailrow"><label>一般主動點（3.3.2d）</label><b class="mono" style="font-size:.8rem">'+(s.activeCmd==='general'?'🟢 進行中（'+Number(s.generalPoints||0)+' 點）':finSet.has('general')?'✓ 已完成':'⏸ 待輪到')+'</b></div></div></details>';
   }
  }
  if(s.phase==='combat'){
@@ -3303,9 +3520,7 @@ function tablePanel(){
    h+=button('autoCombatCell','自動結算 '+G.nameAt(combatCell)+' 雙方戰鬥（3.7.4）','primary wide',combatCell.x+','+combatCell.y);
   }
  }
- if(!setup)h+='<div class="buttonrow">'+button('ledger','命令與紀錄','secondary wide')+'</div>';
- h+='<div class="buttonrow">'+button(s.phase==='patrolresult'?'patrolFinish':'advance',setup?'完成設置':s.phase==='patrolresult'?'結算本次巡邏':s.phase==='cleanup'?'結束回合':'完成此階段','primary wide','',!!next)+'</div>';
- return h+campaignUI.setupPanel(s)+'<div class="row">'+button('undo','復原上一步','flat tiny','',!history.length)+'</div>';
+ return h+campaignUI.setupPanel(s);
 }
 function positionHint(k){const o=conf().objectives;if(k==='outpost')return '在第 2 列選擇前哨。';if(k.startsWith('way'))return '在第 '+o.waypointRows.join('、')+' 列選擇尚未使用的路線點。';const r=o[k+'Row'];return '在第 '+r+' 列放置'+objectiveName(k)+(k==='position'?'，須鄰接指定目標。':'。');}
 function explainFlippedCard(cur){
@@ -3328,10 +3543,66 @@ function liveDrawLog(){
  const frames=piles.frames(s.tableRun).slice(0,s.tableRun.shown);
  return '<ul class="loglist">'+frames.reverse().map((f,idx)=>'<li><time>#'+(frames.length-idx)+'</time><b>'+esc(f.why)+'</b>：'+esc(explainFlippedCard(f))+'</li>').join('')+'</ul>';
 }
+function buildStickyFooterHtml(){
+ const actCount=getActionableUnits().length;
+ const needTier=isTable()&&!quick()&&s.phase==='orders'&&!!nextDrawTier();
+ const showNext=!course()&&!s.outcome&&['orders','vehicles','command','initiative','setup'].includes(s.phase);
+ const nextBtnHtml=showNext?button('nextUnit',actCount>0?'⏭ 下一個 ('+actCount+')':'⏭ 下一個','next-unit-btn dock-next-btn','',!needTier&&actCount===0):'';
+ if(s.outcome){
+  return '<footer class="dock-sticky-foot"><div class="dock-foot-primary">'+button('result','查看結算','primary wide')+'</div><div class="dock-foot-meta">'+lastRow()+button('undo','復原','flat tiny','',!history.length)+'</div></footer>';
+ }
+ if(!isTable()||quick()){
+  return '<footer class="dock-sticky-foot">'+(nextBtnHtml?'<div class="dock-foot-primary">'+nextBtnHtml+'</div>':'')+'<div class="dock-foot-meta">'+lastRow()+button('undo','復原上一步','flat tiny','',!history.length)+'</div></footer>';
+ }
+ const setup=s.phase==='setup',missNext=setup?G.needed(s).find(k=>!s.objectives[k]):null;
+ const advAct=s.phase==='patrolresult'?'patrolFinish':'advance';
+ const advLbl=setup?'完成設置':s.phase==='patrolresult'?'結算本次巡邏':s.phase==='cleanup'?'結束回合':'完成此階段';
+ let primaryBtnHtml='',subAdvHtml='';
+ if(s.phase==='orders'){
+  const curTier=nextDrawTier();
+  if(s.activeCmd){
+   primaryBtnHtml=button('finishHqImpulse',impulseEndBtnLabel(s.activeCmd),'primary dock-main-btn',s.activeCmd);
+   subAdvHtml=button('advance','結束指揮階段','flat tiny');
+  }else if(curTier){
+   if(curTier.step==='3.3.2d')primaryBtnHtml=button('drawGeneralInit','抽取一般主動點','primary dock-main-btn');
+   else if(curTier.hqs.length===1)primaryBtnHtml=button('drawHqCmd','啟動「'+curTier.hqs[0].name+'」','primary dock-main-btn',curTier.hqs[0].id);
+   else primaryBtnHtml=button('openTierDraw','選擇啟動指揮官 ('+curTier.hqs.length+')','primary dock-main-btn');
+   subAdvHtml=button('advance','略過至下一階段','flat tiny');
+  }else{
+   primaryBtnHtml=button(advAct,advLbl,'primary dock-main-btn');
+  }
+ }else if(s.phase==='combat'){
+  const nextPc=G.nextPC(s),elig=G.pcCandidates(s),cCells=!nextPc&&!(elig.length>1)?getPendingCombatCells():[];
+  if(nextPc){primaryBtnHtml=button('checkPC','判定 '+G.nameAt(nextPc)+'・PC '+nextPc.pc,'primary dock-main-btn',nextPc.x+','+nextPc.y);}
+  else if(elig.length>1){primaryBtnHtml=button('choosePC','抽牌決定 PC 順序','primary dock-main-btn');}
+  else if(cCells.length>1){primaryBtnHtml=button('autoCombatAll','結算全部戰鬥 ('+cCells.length+')','primary dock-main-btn');subAdvHtml=button('advance',advLbl,'flat tiny');}
+  else if(cCells.length===1){primaryBtnHtml=button('autoCombatCell','結算 '+G.nameAt(cCells[0])+' 戰鬥','primary dock-main-btn',cCells[0].x+','+cCells[0].y);subAdvHtml=button('advance',advLbl,'flat tiny');}
+  else{primaryBtnHtml=button(advAct,advLbl,'primary dock-main-btn');}
+ }else if(s.phase==='enemy'){
+  const enemies=s.units.filter(u=>u.side==='enemy'&&!u.casualty);
+  const evKey=s.turn+'-enemy';
+  if(s.turn>=2&&!s.events?.[evKey]){
+   primaryBtnHtml=button('hqEvent','檢查敵軍上級事件','primary dock-main-btn');
+   subAdvHtml=button('advance',advLbl,'flat tiny');
+  }else if(enemies.length&&!s.enemyActedTurn?.[s.turn]){
+   primaryBtnHtml=button('autoEnemyAct','執行敵軍活動 ('+enemies.length+')','primary dock-main-btn');
+   subAdvHtml=button('advance',advLbl,'flat tiny');
+  }else{
+   primaryBtnHtml=button(advAct,advLbl,'primary dock-main-btn');
+  }
+ }else{
+  primaryBtnHtml=button(advAct,advLbl,'primary dock-main-btn','',!!missNext);
+ }
+ return '<footer class="dock-sticky-foot">'+
+  '<div class="dock-foot-primary">'+nextBtnHtml+primaryBtnHtml+'</div>'+
+  '<div class="dock-foot-meta">'+lastRow()+'<span class="dock-foot-links">'+subAdvHtml+button('undo','復原','flat tiny','',!history.length)+'</span></div>'+
+  '</footer>';
+}
 function renderSide(){
  if(holdLessonPanel)return;
- const panel=$('side');
+ const panel=$('side'),dock=$('commandDock');
  if(course()){
+  if(dock)dock.dataset.sideTab='course';
   const key=s.id+'-'+s.cursor;
   const stepChanged=panel.dataset.lessonStep!==key;
   panel.innerHTML=lessons.side(s.tableRun?drawProgress():'')+'<div class="sidebox" style="margin-top:8px;padding:8px 10px;font-size:.84rem;background:#f5f2e8;border:1px solid var(--line);border-radius:4px">目前為<b>野戰手冊逐步教學模式</b>（依手冊腳本引導）。若要自由點選我方算子開啟<b>完整第 4 章單位行動選單（4.2.1–4.2.4）</b>，請切換至正式任務：<div class="buttonrow" style="margin-top:6px">'+button('missions','進入正式戰役／獨立任務（開啟完整 4.2 行動選單）','primary wide','N')+'</div></div>';
@@ -3341,20 +3612,63 @@ function renderSide(){
  }
  delete panel.dataset.lessonStep;
  if(s.tableRun||s.drawOrder){
+  if(dock)dock.dataset.sideTab='draw';
   const order=s.tableRun?.order||s.drawOrder;
   const progress=s.tableRun?drawProgress():'請點上方行動牌背開始翻牌。';
   $('side').innerHTML='<section class="draw-guidance"><h3>'+esc(piles.label(s,order))+'</h3><p>'+esc(progress)+'</p>'+liveDrawLog()+'<div class="buttonrow">'+
    (s.tableRun?button('finishDrawRun','一次翻完剩餘抽牌','primary tiny')+button('last','檢視已翻的牌','tiny'):button('cancelDraw','取消待抽操作','tiny'))+'</div></section>';
   return;
  }
+ const normTab=(sideTab==='intel'||sideTab==='log')?'intel':sideTab==='org'?'org':'play';
+ if(dock)dock.dataset.sideTab=normTab;
  const stages=quick()?['ready','command','initiative','combat','review']:isTable()?['setup','events',...(conf().mode==='defense'?['enemy','orders']:['orders','enemy']),'retreat','vehicles','combat','cleanup']:['ready','command','initiative'];
- let main='<div class="turn-line"><b class="round-num">'+pad(s.turn)+'</b><div><span class="turn-label">回合'+(isTable()?' / '+campaigns.turnLimit(s):'')+'</span><span class="phase-label">'+esc(s.outcome?'已結算':G.phaseNames[s.phase]||'巡邏結算')+'</span></div></div><div class="phase-track">'+stages.map((p,i)=>'<i class="'+(p===s.phase?'on':i<stages.indexOf(s.phase)?'past':'')+'"></i>').join('')+'</div>';
- if(s.outcome)main+='<h3>'+(isTable()&&conf().mode==='patrol'?'三次巡邏已結算':s.outcome==='win'?'任務完成':'任務結束')+'</h3><p class="hint">'+esc(s.log.at(-1)?.text)+'</p>'+button('result','查看結算','primary wide')+' '+button('undo','復原上一步','flat tiny','',!history.length);
- else main+=quick()?quickPanel():isTable()?tablePanel():(trainingPanel()+'<div class="sidebox" style="margin-top:8px;padding:8px 10px;font-size:.84rem;background:#f5f2e8;border:1px solid var(--line);border-radius:4px">目前為<b>基礎移動演練模式</b>。若要使用<b>完整第 4 章單位行動選單（4.2.1–4.2.4）</b>，請切換至正式戰役任務：<div class="buttonrow" style="margin-top:6px">'+button('missions','切換至正式任務（開啟完整 4.2 行動選單）','secondary wide','N')+'</div></div>');
- const tabs=button('tab','行動面板',sideTab!=='log'?'on':'','play')+
-  button('tab','任務日誌',sideTab==='log'?'on':'','log');
- const body=sideTab==='log'?logView():main;
- $('side').innerHTML='<section class="cardbox"><div class="sidehead"><div class="tabbar">'+tabs+'</div><div class="buttonrow" style="margin:0;gap:4px">'+button('playerAids','行動選單','tiny','action')+button('playerAids','敵軍表','tiny','enemy')+button('lessonTurnGuide','流程表','tiny')+'</div></div><div class="sidebody">'+body+'</div>'+lastRow()+'</section>'+goalBox();
+ let cmdBadgeHtml='';
+ if(isTable()&&!quick()&&s.phase==='orders'&&!s.outcome){
+  const actHq=s.activeCmd&&s.activeCmd!=='general'?friendlyHqs().find(x=>x.id===s.activeCmd):null;
+  const bCls=s.activeCmd==='general'?'cmd-gen':actHq?((isCoHq(actHq)||isBnHq(actHq))?'cmd-co':isCoStaff(actHq)?'cmd-staff':'cmd-plt'):'cmd-wait';
+  const bTxt=s.activeCmd?(activeCmdName()+' · '+totalCmdPoints()+' 點'):(nextDrawTier()?.step||'待啟動');
+  cmdBadgeHtml='<span class="dock-cmd-pill '+bCls+'">'+esc(bTxt)+'</span>';
+ }
+ const stickyTop='<div class="dock-sticky-top">'+
+  '<div class="dst-row1">'+
+   '<div class="dst-turn"><b class="dst-rnum">R'+pad(s.turn)+'</b><span class="dst-phase">'+esc(s.outcome?'已結算':G.phaseNames[s.phase]||'巡邏結算')+(isTable()?' <small>/'+campaigns.turnLimit(s)+'</small>':'')+'</span></div>'+
+   cmdBadgeHtml+
+   '<div class="dst-aids">'+button('playerAids','行動選單','tiny','action')+button('playerAids','敵軍表','tiny','enemy')+button('lessonTurnGuide','流程','tiny')+'</div>'+
+  '</div>'+
+  '<div class="phase-track compact-track">'+stages.map((p,i)=>'<i class="'+(p===s.phase?'on':i<stages.indexOf(s.phase)?'past':'')+'"></i>').join('')+'</div>'+
+  '</div>';
+
+ let playBody='';
+ if(s.outcome)playBody='<h3>'+(isTable()&&conf().mode==='patrol'?'三次巡邏已結算':s.outcome==='win'?'任務完成':'任務結束')+'</h3><p class="hint">'+esc(s.log.at(-1)?.text)+'</p>';
+ else playBody=quick()?quickPanel():isTable()?tablePanel():(trainingPanel()+'<div class="sidebox" style="margin-top:8px;padding:8px 10px;font-size:.84rem;background:#f5f2e8;border:1px solid var(--line);border-radius:4px">目前為<b>基礎移動演練模式</b>。若要使用<b>完整第 4 章單位行動選單（4.2.1–4.2.4）</b>，請切換至正式戰役任務：<div class="buttonrow" style="margin-top:6px">'+button('missions','切換至正式任務（開啟完整 4.2 行動選單）','secondary wide','N')+'</div></div>');
+
+ const combatBoxHtml=renderCombatReplayBox();
+ const enemyBoxHtml=renderEnemyActivityReportBox();
+ const intelCount=(lastCombatReplay&&lastCombatReplay.turn===s.turn?(lastCombatReplay.records?.length||0):0)+(s.enemyActReport&&s.enemyActReport.turn===s.turn?(s.enemyActReport.entries?.length||0):0);
+ const friendlyCount=isTable()?s.units.filter(u=>u.side==='friendly'&&!u.casualty).length:s.units.length;
+
+ const intelBody=((combatBoxHtml+enemyBoxHtml)||'<p class="hint" style="margin:0 0 8px">本回合尚無交戰重播或敵軍活動查表明細；發生戰鬥或敵軍行動後將自動記錄於此。</p>')+
+  (isTable()&&s.phase!=='setup'?'<div class="buttonrow" style="margin-bottom:8px">'+button('ledger','📋 開啟命令軌／彈藥／傷亡完整紀錄','secondary wide')+'</div>':'')+
+  '<div class="intel-log-sec"><h3>📜 任務日誌</h3>'+logView()+'</div>';
+
+ const orgBody=goalBox()+'<p class="hint" style="margin:8px 2px 4px;font-size:.8rem">下方列出友軍各排編組與命令標記明細（點選算子可切換至行動分頁）：</p>';
+
+ const mainTabs='<div class="dock-main-tabs" role="tablist">'+
+  '<button type="button" data-action="tab" data-value="play" class="dmt-btn'+(normTab==='play'?' on':'')+'">⚡ 指揮與行動</button>'+
+  '<button type="button" data-action="tab" data-value="intel" class="dmt-btn'+(normTab==='intel'?' on':'')+'">⚔ 戰報／敵情'+(intelCount>0?' <i class="dmt-badge">'+intelCount+'</i>':'')+'</button>'+
+  '<button type="button" data-action="tab" data-value="org" class="dmt-btn'+(normTab==='org'?' on':'')+'">🪖 編組／目標 <small>'+friendlyCount+'</small></button>'+
+  '</div>';
+
+ $('side').innerHTML='<section class="cardbox dock-cardbox">'+
+  stickyTop+
+  mainTabs+
+  '<div class="dock-scroll-body">'+
+   '<div class="dock-pane'+(normTab==='play'?' is-active':'')+'" data-pane="play">'+playBody+'</div>'+
+   '<div class="dock-pane'+(normTab==='intel'?' is-active':'')+'" data-pane="intel">'+intelBody+'</div>'+
+   '<div class="dock-pane'+(normTab==='org'?' is-active':'')+'" data-pane="org">'+orgBody+'</div>'+
+  '</div>'+
+  buildStickyFooterHtml()+
+  '</section>';
 }
 function renderMobileBar(){
  const bar=$('mobileActionBar');
@@ -3367,7 +3681,7 @@ function renderMobileBar(){
  }else if(quick()&&(s.phase==='command'||s.phase==='initiative')){
   pts=' · '+(s.points||0)+(en?' pts':' 點');
  }
- const primaryBtn=$('side')?.querySelector('button.primary:not([disabled])');
+ const primaryBtn=$('side')?.querySelector('.dock-sticky-foot button.primary:not([disabled])')||$('side')?.querySelector('button.primary:not([disabled])');
  const primaryLabel=primaryBtn?primaryBtn.textContent.trim():'';
  const jumpLabel=en?'Panel':'行動面板';
  const nextLabel=en?'Next':'下一個';
@@ -3504,27 +3818,7 @@ function quickPanel(){
  return h+'<div class="buttonrow">'+button('advance',Q.nextActionLabel(s),'primary wide')+'</div><div class="row">'+button('brief','快戰規則','flat tiny')+button('undo','復原上一步','flat tiny','',!history.length)+'</div>';
 }
 function guide(){
- const en=window.FOF_LANG==='en';
- const restrictions=en
-  ? '<h3>Unit Action &amp; Command Restrictions</h3><ul>'+
-    '<li><b>Chain of Command &amp; Comms (3.3 / 3.4 / 4.1.1)</b>: Platoon HQs may only command themselves or units in their own platoon. Commanders must share the same card, Staging Area, radio net, or have a friendly Runner present; otherwise use General Initiative (3.3.2d).</li>'+
-    '<li><b>Pinned (6.5)</b>: Cannot move, seek cover, or attack; may only attempt Rally (4.2.3a).</li>'+
-    '<li><b>Exposed (4.2.2a)</b>: Units marked Exposed after moving cannot move again this turn.</li>'+
-    '<li><b>Casualty / Paralyzed / Litter (6.7)</b>: Casualties cannot act; Paralyzed units cannot move or act until rallied; Litter Teams may only perform evacuation moves.</li>'+
-    '<li><b>Engaged with Enemy (4.2.2)</b>: Units sharing a card with revealed enemies cannot advance forward—fight in place or withdraw rearward.</li>'+
-    '<li><b>Visibility &amp; Illumination (9.0–9.3)</b>: In Limited Visibility (≥ +2), each HQ spends at most 4 pts/turn (save cap Green 2 / Line 4 / Vet 6) and normal LOS is capped to adjacent cards unless targeting an Illuminated card (9.2.1) or using Passive IR / Thermal (9.3).</li>'+
-    '<li><b>Vehicles, AT Combat &amp; Aircraft (10.0–10.8)</b>: Vehicles activate in Command (10.4) and act in Phase 3.6 (cannot enter NO terrain, must stop in SLOW terrain, ignore en-route PCs), triggering VOF vs Vehicles (10.5.3), Reaction Fire (10.5.4), Rapid Fire (10.6.1), G! checks (10.6.2), and AT Ambush (10.8.3).</li>'+
-    '</ul>'
-  : '<h3>無法行動與指揮限制（規則速查）</h3><ul>'+
-    '<li><b>指揮鏈與通訊（3.3 / 3.4 / 4.1.1）</b>：排指揮部只能指揮自己或本排所屬單位，且發令者與受令單位須在同牌、同在集結區、具備無線電或有傳令兵在場；失去通訊時僅能使用一般主動點（3.3.2d）。</li>'+
-    '<li><b>受壓制（6.5）</b>：不可移動、尋找掩蔽或攻擊，僅可消耗 1 點嘗試移除壓制（4.2.3a）。</li>'+
-    '<li><b>已暴露（4.2.2a）</b>：本回合移動後標記為暴露的單位，本回合不可再次移動。</li>'+
-    '<li><b>傷亡／癱瘓／擔架組（6.7）</b>：傷亡不可行動；癱瘓組須先重整；擔架組僅能執行後送移動，不可尋找掩蔽或作戰。</li>'+
-    '<li><b>與敵軍同牌交戰（4.2.2）</b>：與已現身敵軍同牌時不可向前推進，僅能就地交戰或向後方／側翼撤離。</li>'+
-    '<li><b>受限能見度與照明（9.0–9.3）</b>：能見度 ≥ +2 時，每指揮部本回最多支出 4 點命令（保留上限 新兵 2／一般 4／老兵 6），一般視線上限為相鄰牌（1 格）；照亮牌（9.2.1）可從正常射程觀察與射擊，但牌上單位向外仍受限於相鄰牌；照明僅抵銷光線（上限至日間 0），不抵銷雨霧或煙霧。</li>'+
-    '<li><b>車輛、反戰車與航空器（10.0–10.8）</b>：車輛須於指揮階段先「啟動（10.4）」，並於車輛階段（3.6）逐牌移動（禁入 NO、進入 SLOW 即停、途經 PC 忽略）與反戰車射擊；移動或行動均會結算對車輛火力量（10.5.3）與反應射擊（10.5.4）、快速射擊（10.6.1）、G! 檢定（10.6.2）與無步兵掩護戰車伏擊（10.8.3）。</li>'+
-    '</ul>';
- dialog('guide','遊戲說明','<div class="buttonrow">'+button('courses','開啟手冊逐步教學','primary')+button('playerAids','📋 行動選單表格（4.2）','secondary','action')+button('playerAids','🎯 敵軍活動檢查流程表（8.6.2）','secondary','enemy')+'</div><h3>第一次遊玩</h3><ol><li>點指揮顯示表上方的行動牌背，抽取啟動命令牌。</li><li>從「第 1 排編組」選擇單位，點選地圖上有金色虛線的目的牌。從集結區出發也可以斜走。</li><li>排部只能命令同牌單位。沒有合適對象時，結束排部命令，把點數留給下一回合。</li><li>使用一般主動點移動分散的單位，再結束回合。</li></ol>'+restrictions+'<h3>牌堆與存檔</h3><p>抽到重洗牌時會先抽滿本次所需張數，再洗混整副牌。每點一次牌背翻一張，放在右側棄牌堆。停留在棄牌上可看完整牌面。可在「最近抽牌」翻閱最近一次操作。每次行動都會存到這個瀏覽器，也可匯出檔案帶往其他裝置。</p><h3>戰役棋桌</h3><p>從棋桌上方選擇戰役名稱，閱讀歷史背景後，可開始連續戰役或選擇該戰役的獨立任務。游標停在地形牌上可看完整牌面與圖示說明。點選地形牌後，可在右側放置算子或檢查 PC。選算子可移動、登記狀態與兵力。在「行動牌工具」依指定修正值讀牌；「命令與紀錄」可記錄各部命令、彈藥與特殊效果。</p><p class="tagline">依《Fields of Fire Deluxe》第三版規則 (2–12)、兩冊《野戰手冊》與四本戰役任務書改編。使用者提供之牌面與算子圖樣，原作 GMT Games。</p>');
+ openPlayerAidModal('guide');
 }
 function cellControls(c){
  let b='<p class="mini-check"><b>牌面狀態</b>：'+esc(G.cardStatusLabel(s,c))+(c.y>0?'　｜　步兵容量 '+G.infantryStepsAt(s,c)+'/16 階（傷亡不計・1.2.3G）':'')+'</p>';
@@ -4054,7 +4348,7 @@ function selectCell(v){
  grid.querySelector('.tile[data-value="'+c.x+','+c.y+'"]')?.classList.add('focused');
  renderSide();
 }
-function pickUnit(id){const u=s.units.find(x=>x.id===id);if(!u)return;close();selected=id;nextSpotlightId=null;mobileBriefUnitId=u.side==='friendly'?id:null;group=false;focus=G.at(s,u);sideTab='play';mode='';render();
+function pickUnit(id){const u=s.units.find(x=>x.id===id);if(!u)return;if(selected!==id)unitActTab='';close();selected=id;nextSpotlightId=null;mobileBriefUnitId=u.side==='friendly'?id:null;group=false;focus=G.at(s,u);sideTab='play';mode='';render();
  if(quick()){tell(u.casualty?'算子已退場':u.side!=='friendly'?'敵方算子由系統結算':'已選擇 '+u.name);if(u.side==='friendly'&&Q.able(s,u))scrollBoard();return;}
  if(isTable()){
   if(u.casualty){tell(u.name+' 已退場。');return;}
@@ -4163,6 +4457,43 @@ document.addEventListener('click',ev=>{
  if(a==='inspectDiscard'){const id=visiblePiles().top;if(id)draws.show([{why:'棄牌堆頂',ids:[id]}],'棄牌堆','');return;}
  if(a==='openAidZoom'){const [src,t,cap]=v.split('|');openAidZoom(src,t,cap);return;}
  if(a==='playerAids'){openPlayerAidModal(v||'action');return;}
+ if(a==='closeAidDrawer'){closeAidDrawer();return;}
+ if(a==='aidWide'){aidDrawerState.wide=!aidDrawerState.wide;openPlayerAidModal(aidDrawerState.tab+'|'+aidDrawerState.mode);return;}
+ if(a==='aidInlineZoom'){aidDrawerState.zoom=Math.max(70,Math.min(180,(aidDrawerState.zoom||100)+Number(v||0)));openPlayerAidModal(aidDrawerState.tab+'|'+aidDrawerState.mode);return;}
+ if(a==='toggleCmdDrawer'){
+  if(cmdSheetPinned){cmdSheetPinned=false;cmdDrawerOpen=false;try{localStorage.setItem('fof_cmd_pinned','0');}catch{}}
+  else cmdDrawerOpen=!cmdDrawerOpen;
+  syncBoardLayerDom();sizeBoard();return;
+ }
+ if(a==='pinCmdDrawer'){
+  cmdSheetPinned=!cmdSheetPinned;
+  if(cmdSheetPinned)cmdDrawerOpen=false;
+  try{localStorage.setItem('fof_cmd_pinned',cmdSheetPinned?'1':'0');}catch{}
+  syncBoardLayerDom();sizeBoard();return;
+ }
+ if(a==='toggleLayer'){
+  if(v in boardLayers){
+   boardLayers[v]=!boardLayers[v];
+   try{localStorage.setItem('fof_board_layers',JSON.stringify(boardLayers));}catch{}
+   syncBoardLayerDom();
+   renderCommsOverlay();
+  }
+  return;
+ }
+ if(a==='toggleSheetHeight'){
+  mobileSheetFull=!mobileSheetFull;
+  $modal.classList?.toggle('sheet-expanded',mobileSheetFull);
+  const sBtn=$modal.querySelector('.sheet-size-btn');
+  if(sBtn)sBtn.textContent=mobileSheetFull?'⤡ 半高':'⤢ 展開';
+  return;
+ }
+ if(a==='uactTab'){
+  unitActTab=v;
+  unitMenuMemo.clear();
+  renderSide();
+  if(modal==='unit'&&modalData)unitDialog(modalData);
+  return;
+ }
  if((s.tableRun||s.drawOrder)&&!['zoomIn','zoomOut','fitBoard','focusUnit','last','saves','export','import','acceptImport','close','missions','missionInfo','courses','courseInfo','courseStart','courseRestart','courseResume','resume','start','restart','guide','playerAids','openAidZoom','openEnemyFlowchart','lessonTurnGuide','lessonCardKey','lessonFigure','deck','camBook','camMissions','camNew','camLaunch','camResume','camRef','camStatus','brief','camHistory'].includes(a)){tell('請先完成桌上的抽牌。');return;}
  if(campaignUI.handle(a,v))return;
  if(commandDisplay.handle(a,v))return;

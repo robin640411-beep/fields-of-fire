@@ -5,28 +5,36 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#26372d">
 <title>Fields of Fire｜戰火洗禮</title>
-<link rel="stylesheet" href="style.css?v=20261201n">
+<link rel="stylesheet" href="style.css?v=20261202a">
 <script defer src="lesson-readings.js"></script>
 <script defer src="marker-guide.js"></script>
 <script defer src="unit-faces.js"></script>
 <script defer src="vehicle-faces.js"></script>
 <script defer src="vehicle-counters.js"></script>
 <script defer src="air-load-faces.js"></script>
-<script defer src="us-counters.js?v=20261201n"></script>
+<script defer src="us-counters.js?v=20261202a"></script>
 <script defer src="enemy-counters.js"></script>
-<link rel="stylesheet" href="table-motion.css?v=20261201n">
+<link rel="stylesheet" href="table-motion.css?v=20261202a">
 <script defer src="lesson-attacks.js"></script>
 <script defer src="lesson-motion.js"></script>
-<script defer src="table-motion.js?v=20261201n"></script>
-<script defer src="assets/decks.js"></script><script defer src="assets/pieces.js"></script><script defer src="scenarios.js?v=20261201n"></script><script defer src="engine.js?v=20261201n"></script><script defer src="at-combat.js?v=20261201n"></script><script defer src="quick.js?v=20261128"></script><script defer src="assets/mission-tables.js"></script>
-<script defer src="mission-markers.js?v=20261201n"></script>
-<script defer src="assets/fm2-catalog.js"></script><script defer src="course.js"></script><script defer src="lessons-p12.js"></script><script defer src="lessons-c12.js"></script><script defer src="lessons-p3c3.js"></script><script defer src="fm2-example.js"></script><script defer src="fm2-vehicles.js"></script><script defer src="fm2-air-aid.js"></script><script defer src="fm2-setup.js"></script><script defer src="fm2-reorganization.js"></script><script defer src="lesson-ui.js?v=20261201n"></script><script defer src="draw-view.js?v=20261201n"></script><script defer src="lesson-commands.js"></script><script defer src="command-display.js?v=20261201n"></script><script defer src="marker-bindings.js"></script><script defer src="marker-layout.js?v=20261201n"></script><script defer src="terrain-table.js?v=20261201n"></script><script defer src="table-draw.js?v=20261201n"></script><script defer src="assets/campaign/terrain.js"></script><script defer src="assets/terrain-borders.js"></script><script defer src="terrain-visibility.js?v=20261201n"></script><script defer src="assets/campaign/pieces.js"></script><script defer src="cam-K.js?v=20261129d"></script><script defer src="cam-H.js"></script><script defer src="cam-V.js"></script><script defer src="unit-counters.js?v=20261201n"></script><script defer src="campaigns.js?v=20261201n"></script><script defer src="urban-combat.js?v=20261201n"></script><script defer src="campaign-series.js?v=20261201n"></script><script defer src="campaign-air.js?v=20261201n"></script><script defer src="campaign-history.js"></script><script defer src="campaign-ui.js?v=20261201n"></script><script defer src="terrain-legend.js?v=20261128r"></script><script defer src="motion-events.js?v=20261201n"></script><script defer src="app.js?v=20261201n"></script><script defer src="rule-links.js?v=20261201n"></script><script defer src="content-en.js?v=20261128n"></script><script defer src="i18n.js?v=20261201n"></script>
+<script defer src="table-motion.js?v=20261202a"></script>
+<script defer src="assets/decks.js"></script><script defer src="assets/pieces.js"></script><script defer src="scenarios.js?v=20261202a"></script><script defer src="engine.js?v=20261202a"></script><script defer src="at-combat.js?v=20261202a"></script><script defer src="quick.js?v=20261128"></script><script defer src="assets/mission-tables.js"></script>
+<script defer src="mission-markers.js?v=20261202a"></script>
+<script defer src="assets/fm2-catalog.js"></script><script defer src="course.js"></script><script defer src="lessons-p12.js"></script><script defer src="lessons-c12.js"></script><script defer src="lessons-p3c3.js"></script><script defer src="fm2-example.js"></script><script defer src="fm2-vehicles.js"></script><script defer src="fm2-air-aid.js"></script><script defer src="fm2-setup.js"></script><script defer src="fm2-reorganization.js"></script><script defer src="lesson-ui.js?v=20261202a"></script><script defer src="draw-view.js?v=20261202a"></script><script defer src="lesson-commands.js"></script><script defer src="command-display.js?v=20261202a"></script><script defer src="marker-bindings.js"></script><script defer src="marker-layout.js?v=20261202a"></script><script defer src="terrain-table.js?v=20261202a"></script><script defer src="table-draw.js?v=20261202a"></script><script defer src="assets/campaign/terrain.js"></script><script defer src="assets/terrain-borders.js"></script><script defer src="terrain-visibility.js?v=20261202a"></script><script defer src="assets/campaign/pieces.js"></script><script defer src="cam-K.js?v=20261129d"></script><script defer src="cam-H.js"></script><script defer src="cam-V.js"></script><script defer src="unit-counters.js?v=20261202a"></script><script defer src="campaigns.js?v=20261202a"></script><script defer src="urban-combat.js?v=20261202a"></script><script defer src="campaign-series.js?v=20261202a"></script><script defer src="campaign-air.js?v=20261202a"></script><script defer src="campaign-history.js"></script><script defer src="campaign-ui.js?v=20261202a"></script><script defer src="terrain-legend.js?v=20261128r"></script><script defer src="motion-events.js?v=20261202a"></script><script defer src="app.js?v=20261202a"></script><script defer src="rule-links.js?v=20261202a"></script><script defer src="content-en.js?v=20261128n"></script><script defer src="i18n.js?v=20261202a"></script>
 </head>
 <body>
 <header class="mast"><div class="mast-inner">
   <div class="brand"><span class="crest" aria-hidden="true"><i></i><b></b></span><div><strong>FIELDS OF FIRE</strong><small>戰 火 洗 禮</small></div></div>
   <section id="hero" aria-label="目前任務"></section>
-  <div class="mast-tools"><button type="button" id="langToggle" aria-label="Switch Language">EN</button><button data-action="playerAids" data-value="action">行動選單表</button><button data-action="playerAids" data-value="enemy">敵軍活動表</button><button data-action="guide">遊戲說明</button><button data-action="saves">存檔</button></div>
+  <div class="mast-tools">
+    <button type="button" id="langToggle" aria-label="Switch Language">EN</button>
+    <div class="mast-aid-group" role="group" aria-label="速查與說明">
+      <button type="button" data-action="playerAids" data-value="action" title="側邊開啟行動選單表（不遮擋棋盤）">📋 行動表</button>
+      <button type="button" data-action="playerAids" data-value="enemy" title="側邊開啟敵軍活動檢查流程表（不遮擋棋盤）">🎯 敵軍表</button>
+      <button type="button" data-action="playerAids" data-value="guide" title="側邊開啟規則與操作說明">📖 說明</button>
+    </div>
+    <button type="button" data-action="saves">存檔</button>
+  </div>
 </div>
   <nav class="campaign-nav" aria-label="戰役">
     <strong>戰役</strong>
@@ -42,6 +50,12 @@
       <div class="board-title"><span class="tiny-grid" aria-hidden="true"></span><h2 id="boardTitle">地形棋桌</h2><span id="mapSize"></span><span id="boardPhase" class="board-phase" aria-live="polite"></span></div>
       <div class="board-tools" id="terrainTools">
         <button data-action="airPlan" id="airPlanButton" hidden>裝載與管制卡</button>
+        <div class="layer-toggles" id="boardLayerBar" role="group" aria-label="棋桌圖層與指揮表">
+          <button type="button" data-action="toggleCmdDrawer" id="cmdDrawerBtn" aria-pressed="false" title="展開或收合紙本指揮顯示表">📋 指揮表</button>
+          <button type="button" data-action="toggleLayer" data-value="comms" id="layerCommsBtn" aria-pressed="true" title="顯示或隱藏無線電（棕）／野戰電話（紫）連線">📡 通訊線</button>
+          <button type="button" data-action="toggleLayer" data-value="pdf" id="layerPdfBtn" aria-pressed="true" title="顯示或淡化地形牌主要射向（PDF）箭頭">🎯 射向</button>
+          <button type="button" data-action="toggleLayer" data-value="combat" id="layerCombatBtn" aria-pressed="true" title="顯示或隱藏算子最新交戰戰果標籤">⚔ 戰果</button>
+        </div>
         <button data-action="nextUnit" id="nextUnitBtn" class="next-unit-btn" title="跳轉至下一個合法可執行行動的友軍算子">下一個</button>
         <button data-action="fitBoard" id="fitBoard" aria-pressed="true" title="顯示整張棋桌">全圖</button>
         <button data-action="focusUnit" id="focusUnit" title="聚焦目前單位">聚焦</button>
@@ -50,9 +64,10 @@
         </div>
       </div>
     </div>
+    <div id="cmdChainBar" class="cmd-chain-bar" aria-label="指揮鏈進度列" hidden></div>
     <div class="map-pad" id="mapViewport" tabindex="0" role="region" aria-label="地形棋桌，可捲動">
       <div id="board">
-        <div class="table-supply">
+        <div class="table-supply" id="tableSupply">
           <section class="table-piles" aria-label="行動牌">
             <div class="action-pile"><div class="pile-label">行動牌組 <output id="deckRemaining" aria-live="polite"></output></div>
               <button type="button" id="drawPile" data-action="flipAction"><img src="assets/action-back.webp" alt="行動牌背面" draggable="false"></button></div>
@@ -60,10 +75,19 @@
               <button type="button" id="discardPile" data-action="inspectDiscard" disabled><img id="discardFace" alt="" hidden draggable="false"></button></div>
           </section>
           <div id="pilePrompt" aria-live="polite"></div>
-          <figure id="command-display" tabindex="-1" aria-label="指揮顯示表">
-          <div id="commandPaper"></div>
-          <figcaption id="sheetSelection" hidden><label for="commandUnit">登記指揮部</label><select id="commandUnit"></select></figcaption>
-          </figure>
+          <div class="cmd-sheet-drawer" id="cmdSheetDrawer">
+            <div class="cmd-sheet-head">
+              <strong>📋 紙本指揮顯示表</strong>
+              <div class="buttonrow" style="margin:0;gap:4px">
+                <button type="button" class="tiny secondary" data-action="pinCmdDrawer" id="pinCmdDrawerBtn" title="釘選常駐於棋桌左側">📌 釘選</button>
+                <button type="button" class="tiny secondary" data-action="toggleCmdDrawer" aria-label="收合指揮顯示表">收合 ×</button>
+              </div>
+            </div>
+            <figure id="command-display" tabindex="-1" aria-label="指揮顯示表">
+              <div id="commandPaper"></div>
+              <figcaption id="sheetSelection" hidden><label for="commandUnit">登記指揮部</label><select id="commandUnit"></select></figcaption>
+            </figure>
+          </div>
         </div>
         <div id="terrainGrid" class="mapgrid"></div>
         <svg id="commsNetSvg" class="comms-net-svg" aria-hidden="true" hidden></svg>
@@ -71,11 +95,15 @@
     </div>
     <div class="mapkey" id="mapKey"><span><i class="key-cmd-co"></i>連指揮鏈（藍框）</span><span><i class="key-cmd-staff"></i>幕僚指揮鏈（黃框）</span><span><i class="key-cmd-plt"></i>排指揮鏈（綠框）</span><span><i class="key-line-radio"></i>無線電（棕線）</span><span><i class="key-line-phone"></i>野戰電話（紫線）</span><span><i class="key-no-act"></i>無法行動（灰階）</span><span><i class="key-destination"></i>可移入</span><span><i class="key-target">⚑</i>目標</span><span class="play-edge">玩家側・第 1 列在下方</span></div>
   </section>
-  <aside class="command-dock" aria-label="棋桌控制"><div id="side"></div>
-    <details class="command-record"><summary>命令標記明細</summary><div id="commandState"></div></details>
-    <section id="roster"></section><footer><span id="savedStatus">本機自動存檔</span></footer>
+  <aside class="command-dock" id="commandDock" data-side-tab="play" aria-label="棋桌控制"><div id="side"></div>
+    <div class="dock-org-extras" id="dockOrgExtras">
+      <section id="roster"></section>
+      <details class="command-record"><summary>命令標記明細</summary><div id="commandState"></div></details>
+    </div>
+    <footer class="dock-meta-foot"><span id="savedStatus">本機自動存檔</span></footer>
   </aside>
 </div></main>
+<aside id="aidDrawer" class="aid-drawer" aria-label="規則與速查表側邊抽屜" hidden><div id="aidDrawerBody"></div></aside>
 <figure id="terrainPreview" role="tooltip" hidden><figcaption></figcaption><img alt=""><span class="preview-symbol" hidden></span><p class="marker-rule" hidden></p><dl class="piece-legend" hidden></dl><small hidden></small><div class="terrain-legend" hidden></div></figure>
 <dialog id="panel"><div id="modalBody"></div></dialog>
 <dialog id="historyViewer" aria-labelledby="historyFigureSource" aria-describedby="historyFigureCaption">
