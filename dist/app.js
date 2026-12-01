@@ -272,8 +272,8 @@ function updateMobileSummary(){
  el.textContent=prompt||(G.phaseNames[s.phase]||'指揮狀態');
 }
 function restoreCommandDisplay(){
- const cd=$('command-display'),supply=document.querySelector('.table-supply');
- if(cd&&supply&&cd.parentElement!==supply)supply.append(cd);
+ const cd=$('command-display'),host=$('cmdSheetDrawer')||document.querySelector('.table-supply');
+ if(cd&&host&&cd.parentElement!==host)host.append(cd);
 }
 function openCommandSheetModal(){
  const cd=$('command-display');

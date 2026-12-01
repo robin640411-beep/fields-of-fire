@@ -61,15 +61,15 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
   const live=item.casualty&&state().units.find(u=>u.id===item.id);
   const face=entry?(live?FOF_COUNTERS.picture(state(),live,pic,esc):pic(entry.art,'','')):'<span class="chit-text">'+esc((item.short||item.label).slice(0,4))+'</span>';
   const info=[vis?.label,cRole?.detail,item.info,item.condition,item.notes].filter(Boolean).join('　');
-  const stateAttrs=(vis?.state?' data-unit-state="'+esc(vis.state)+'"':'')+(cRole?.role?' data-combat-role="'+esc(cRole.role)+'"':'')+(spotlightId&&spotlightId()===item.id?' data-next-spotlight="true"':'');
+  const stateAttrs=(vis?.state?' data-unit-state="'+esc(vis.state)+'"':'')+(item.side==='friendly'&&item.taskPlatoon&&!item.casualty?' data-task-platoon="'+esc(item.taskPlatoon)+'"':'')+(cRole?.role?' data-combat-role="'+esc(cRole.role)+'"':'')+(spotlightId&&spotlightId()===item.id?' data-next-spotlight="true"':'');
   const preview='data-piece-name="'+esc(item.label)+'" data-piece-info="'+esc(info)+'" data-piece-art="'+esc(item.art||'')+'"'+(isMarker?' data-marker=""':' data-unit-key="'+esc(item.id)+'"')+stateAttrs;
   if(cls==='list'){
-   const pills=(vis?.pill?' <em class="pile-state-pill '+esc(vis.state)+'">'+esc(vis.pill)+'</em>':'')+(cRole?.badge?' <em class="pile-combat-pill '+esc(cRole.role)+'">'+esc(cRole.badge)+'</em>':'');
+   const pltPill=!isMarker&&item.side==='friendly'&&item.taskPlatoon&&!item.casualty?' <em class="pile-plt-pill">第 '+esc(item.taskPlatoon)+' 排配屬</em>':'';
+   const pills=pltPill+(vis?.pill?' <em class="pile-state-pill '+esc(vis.state)+'">'+esc(vis.pill)+'</em>':'')+(cRole?.badge?' <em class="pile-combat-pill '+esc(cRole.role)+'">'+esc(cRole.badge)+'</em>':'');
    return '<li><button type="button" '+attr+' '+preview+' class="pile-choice'+(vis?.state?' unit-'+vis.state:'')+'"><span class="chit-icon">'+face+'</span><span>'+esc([item.label,item.condition,item.info].filter(Boolean).join('・'))+pills+'</span></button></li>';
   }
-  const pltTag=!isMarker&&item.side==='friendly'&&item.taskPlatoon&&!item.casualty?'<span class="unit-plt-tag" data-corner="tl" title="隸屬第 '+esc(item.taskPlatoon)+' 排">'+esc(item.taskPlatoon)+'排</span>':'';
   const trBadge=cRole?.badge?'<span class="combat-role-pill" data-corner="tr" data-role="'+esc(cRole.role)+'">'+esc(cRole.badge)+'</span>':vis?.corner?'<span class="unit-state-tag '+esc(vis.state)+'" data-corner="tr">'+esc(vis.corner)+'</span>':'';
-  const badges=pltTag+trBadge+(spotlightId&&spotlightId()===item.id?'<span class="spotlight-pointer">▼ '+esc(item.short||item.label)+'</span>':'');
+  const badges=trBadge+(spotlightId&&spotlightId()===item.id?'<span class="spotlight-pointer">▼ '+esc(item.short||item.label)+'</span>':'');
   return '<button type="button" '+identity+attr+' '+preview+' '+extra+' style="'+style+'" class="'+cls+(selected&&selected===item.id?' chosen':'')+(vis?.state?' unit-'+vis.state:'')+'" aria-label="'+esc(label)+'">'+face+badges+'</button>';
  }
  function arrange({model,units},selected){
