@@ -1149,7 +1149,7 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .cmd-chain-bar .tiny { padding: 2px 8px; font-size: .75rem; background: #314937; color: #f2f4e4; border-color: #6b7f64; }
 
 #board.cmd-sheet-collapsed .table-supply {
-  width: var(--piles-w, 104px);
+  width: var(--piles-w, 150px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1157,14 +1157,16 @@ body{min-width:1080px;--campaign-nav-height:42px}
   position: relative;
 }
 #board.cmd-sheet-collapsed .table-piles {
-  flex-direction: column;
-  align-items: center;
+  flex-direction: row;
+  align-items: end;
+  justify-content: center;
   gap: 10px;
   width: 100%;
 }
-#board.cmd-sheet-collapsed .action-pile { width: 84%; }
-#board.cmd-sheet-collapsed .pile-label { font-size: 11.5px; justify-content: center; }
+#board.cmd-sheet-collapsed .action-pile { width: calc(50% - 5px); max-width: 78px; }
+#board.cmd-sheet-collapsed .pile-label { font-size: 11px; justify-content: center; }
 #board.cmd-sheet-collapsed #pilePrompt { height: auto; min-height: 0; font-size: 11.5px; padding: 2px 0; }
+#board.cmd-sheet-collapsed #pilePrompt:empty { display: none; }
 #board.cmd-sheet-collapsed .cmd-sheet-drawer { display: none; }
 #board.cmd-sheet-collapsed.cmd-drawer-open .cmd-sheet-drawer {
   display: block;
@@ -1178,6 +1180,45 @@ body{min-width:1080px;--campaign-nav-height:42px}
   border-radius: 7px;
   padding: 8px;
   box-shadow: 0 16px 42px rgba(6,14,10,.65);
+}
+@media (max-width: 768px) {
+  .cmd-chain-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 4px 10px;
+    gap: 8px;
+  }
+  .cmd-chain-bar::-webkit-scrollbar { display: none; }
+  .ccb-steps, .ccb-right { flex-wrap: nowrap; flex: none; }
+  #board.cmd-sheet-collapsed .table-supply {
+    display: contents;
+  }
+  #board.cmd-sheet-collapsed .table-piles,
+  .table-piles {
+    order: 1;
+    flex-direction: row;
+    align-items: end;
+    justify-content: center;
+    gap: 18px;
+    width: 100%;
+  }
+  #board.cmd-sheet-collapsed .action-pile,
+  .table-piles .action-pile {
+    width: 64px;
+    max-width: 64px;
+  }
+  #board.cmd-sheet-collapsed.cmd-drawer-open .cmd-sheet-drawer {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: 84px;
+    width: auto;
+    max-height: calc(100dvh - 156px);
+    overflow-y: auto;
+    z-index: 897;
+  }
 }
 .cmd-sheet-head {
   display: flex;

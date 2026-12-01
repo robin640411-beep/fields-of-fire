@@ -336,9 +336,8 @@ function renderCmdChainBar(){
  bar.hidden=false;
  if(s.phase!=='orders'){
   const pName=G.phaseNames[s.phase]||s.phase;
-  const setupHint=s.phase==='setup'?'可自由配置集結區與武器所屬排':'點擊右側「📋 指揮表」可隨時查看各部保留命令標記';
-  bar.innerHTML='<div class="ccb-steps"><span class="ccb-pill is-current">📍 '+esc(pName)+'</span><span class="ccb-sub">'+esc(setupHint)+'</span></div>'+
-   '<div class="ccb-right">'+button('toggleCmdDrawer',(cmdSheetPinned||cmdDrawerOpen)?'📋 收合指揮表':'📋 展開紙本指揮表','tiny secondary')+'</div>';
+  const setupHint=s.phase==='setup'?'自由配置集結區與武器所屬排':'點上方「📋 指揮表」查看保留命令標記';
+  bar.innerHTML='<div class="ccb-steps"><span class="ccb-pill is-current">📍 '+esc(pName)+'</span><span class="ccb-sub">'+esc(setupHint)+'</span></div>';
   return;
  }
  const curTier=nextDrawTier();
@@ -359,7 +358,7 @@ function renderCmdChainBar(){
  }).join('<i class="ccb-arrow">➔</i>');
  const netTag=s.coTacMode==='phone'?'<span class="ccb-net phone">☎️ 電話網</span>':'<span class="ccb-net radio">📡 無線電</span>';
  const activeSummary=s.activeCmd?(esc(activeCmdName())+'・<b>'+totalCmdPoints()+' 點</b>'):(curTier?'待啟動：<b>'+esc(curTier.title)+'</b>':'時段完成');
- bar.innerHTML='<div class="ccb-steps">'+pills+'</div><div class="ccb-right">'+netTag+'<span class="ccb-status">'+activeSummary+'</span>'+button('toggleCmdDrawer',(cmdSheetPinned||cmdDrawerOpen)?'📋 收合表':'📋 指揮表','tiny secondary')+'</div>';
+ bar.innerHTML='<div class="ccb-steps">'+pills+'</div><div class="ccb-right">'+netTag+'<span class="ccb-status">'+activeSummary+'</span></div>';
 }
 function renderBoard(){
  tabletop.dismiss();
@@ -407,7 +406,7 @@ function sizeBoard(){
  const sheetControls=$('sheetSelection').offsetHeight;
  const docked=course()||cmdSheetPinned;
  const sheetFit=Math.floor(Math.min(usableWidth*.35,(usableHeight-sheetControls-54)/(792/612+.29*1.4),510));
- const supplyReserve=docked?sheetFit:106;
+ const supplyReserve=docked?sheetFit:154;
  const stacked=window.innerWidth<=768;
  const colSpace=stacked?(usableWidth-12*(s.cols-1))/s.cols:(usableWidth-supplyReserve-16-12*(s.cols-1))/s.cols;
  const inlineCaption=stacked||colSpace>=124;
@@ -417,7 +416,7 @@ function sizeBoard(){
  faceWidth=fixedWidth??fitWidth;
  const board=$('board');
  board.style.setProperty('--sheet-w',Math.round(sheetFit*faceWidth/fitWidth)+'px');
- board.style.setProperty('--piles-w',Math.max(88,Math.min(126,Math.round(102*faceWidth/fitWidth)))+'px');
+ board.style.setProperty('--piles-w',Math.max(136,Math.min(176,Math.round(150*faceWidth/fitWidth)))+'px');
  board.style.setProperty('--face-w',faceWidth+'px');
  board.style.setProperty('--slot-w',Math.max(faceWidth,Math.min(colSpace,inlineCaption?126:83))+'px');
  board.style.setProperty('--caption-h',captionHeight+'px');
