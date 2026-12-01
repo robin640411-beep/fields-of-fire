@@ -150,15 +150,19 @@ function deploy(s,m,manifest,patrol=1){
  const list=m.mode==='patrol'?eligible.filter(u=>u.platoon===patrol):eligible;
  const choices=m.deploymentCells||s.landing||[],y=m.patrolStartRow??(m.mode==='patrol'&&m.book==='N'?1:m.mode==='defense'?1:m.staging?0:1);
  const defMlr=m.mode==='defense'?(m.defense?.mlr||m.mlrRow||m.mlrAfterRow||2):1;
+ const hqCol=Math.min(Math.max(0,(m.cols||1)-1),3);
  for(const [i,u] of [...list,...attachments(m).filter(()=>m.mode!=='patrol')].entries()){
    let p;
    if(choices.length){
-     p=coord(choices[i%choices.length]);
+     const ci=u.platoon?(u.platoon-1)%choices.length:Math.min(choices.length-1,3);
+     p=coord(choices[ci]);
    }else if(m.mode==='defense'&&defMlr>=2){
      const isRear=/co-hq|co-xo|first-sgt|mtr|迫砲|迫擊砲|觀測|fo\b|fac|truck|jeep/i.test((u.id||'')+' '+(u.name||'')+' '+(u.art||''));
-     p={x:i%m.cols,y:isRear?1:defMlr};
+     const col=u.platoon?(u.platoon-1)%m.cols:(isRear?Math.min(m.cols-1,1):hqCol);
+     p={x:col,y:isRear?1:defMlr};
    }else{
-     p={x:i%m.cols,y};
+     const col=m.mode==='patrol'?(i%m.cols):u.platoon?((u.platoon-1)%m.cols):hqCol;
+     p={x:col,y};
    }
    s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,p.x,p.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience||'line',max:u.max??u.steps,ammo:u.ammo,skills:clone(u.skills||[]),attached:!!u.attachment,...(u.platoon?{platoon:u.platoon}:{}),...(u.command?{command:true}:{})});
  }
@@ -362,6 +366,10 @@ function canMove(s,u,c){
    const isAssault=u.latType==='assault'||/(?:^|\b)(?:us-(?:kr-|vn-)?(?:eng-)?)?assault|突擊組/i.test((u.art||'')+' '+(u.name||''));
    if(!isCop&&!(fromCop&&c.y<=mlr)&&!(isAssault&&c.y===mlr+1))return false;
   }
+ }
+ // 2.3.5 Offensive Staging setup: friendly units deploy onto the face-down Staging cards at row 0
+ if(u.side==='friendly'&&s.phase==='setup'&&s.attempt===1&&m.staging&&!m.urbanScenario&&!m.deploymentCells&&!s.landing?.length&&m.mode!=='defense'&&m.mode!=='patrol'){
+  if(c.y!==0)return false;
  }
  if(s.phase==='setup'||u.side==='enemy')return true;
  if(m.orthogonal)return Math.abs(c.x-u.x)+Math.abs(c.y-u.y)===1;

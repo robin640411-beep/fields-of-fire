@@ -1044,3 +1044,10 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .mobile-unit-toast .mut-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 3px; }
 .mobile-unit-toast .mut-acts { display: flex; gap: 6px; margin-top: 6px; }
 .mobile-unit-toast .mut-acts button { padding: 4px 9px; font-size: 12px; }
+.unit-plt-tag { position: absolute; top: -4px; left: -4px; z-index: 6; padding: 0 3px; border-radius: 3px; background: #166534; color: #f0fdf4; border: 1px solid #bbf7d0; font-size: 9px; font-weight: 800; line-height: 1.25; pointer-events: none; box-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.setup-deploy-box { margin: 8px 0; padding: 10px; background: #f8faf5; border: 1.5px solid #4d7c0f; border-radius: 6px; font-size: .82rem; }
+.setup-deploy-box h4 { margin: 0 0 5px; font-size: .88rem; color: #1a2e05; }
+.setup-deploy-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px; padding: 4px 0; border-top: 1px dashed rgba(0,0,0,.1); }
+.setup-deploy-row .buttonrow { gap: 3px; margin: 0; }
+.setup-plt-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.setup-co-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: #e0e7ff; color: #1e40af; border: 1px solid #93c5fd; }

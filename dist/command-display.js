@@ -8,7 +8,7 @@ const sheets={
 };
 const printedCommands=new Set([...sheets.standard.ready,...sheets.vietnam.ready]);
 const artSlots={'co-hq':'co',hq:'pl1',hq2:'pl2',hq3:'pl3','vn-hq4':'pl4','co-xo':'xo','first-sgt':'sgt','kr-hmg-hq':'hmg'};
-const areas={ready:'待用',available:'命令記錄區',saved:'保留命令點區',done:'啟動已完成'};
+const areas={ready:'待用（啟動完成面）',activated:'已獲行動資格（可用命令面・待翻牌決定點數）',available:'命令記錄區',saved:'保留命令點區',done:'啟動已完成'};
 const phases={friendly:0,orders:2,enemy:3,retreat:4,vehicles:5,combat:6,cleanup:7};
 const phaseLabels=['友軍上級事件','敵軍活動（防禦任務）','友軍命令','敵軍活動','雙方俘虜與撤退','反戰車戰鬥與車輛移動','雙方戰鬥','整理'];
 const areaCodes=new Set([...Object.keys(areas),'carried']);
@@ -30,20 +30,38 @@ function printedSlot(unit){
 }
 function campaignMarkers(s){
  const eligible=s.units.filter(u=>u.side==='friendly'&&(printedSlot(u)||/HQ|排部|指揮部|副官|士官長/.test(u.name+' '+u.abbr)));
+ const hasBnOnMap=eligible.some(u=>!u.casualty&&/營長|營指揮部|\bbn\b/i.test((u.name||'')+' '+(u.abbr||'')+' '+(u.id||'')));
+ const drawnSet=new Set(s.activatedHqs||[]),doneSet=new Set(s.finishedHqs||[]);
  const ids=new Set([...eligible.map(u=>u.id),...Object.keys(s.tracks)]);
  return Array.from(ids,id=>{
   const u=eligible.find(v=>v.id===id)||(s.offboard||[]).find(v=>v.id===id),points=number(s.tracks[id]);
   const stored=s.commandAreas?.[id];
+  const isCoLike=Boolean(u&&!/營長|營指揮部|\bbn\b/i.test((u.name||'')+' '+(u.abbr||''))&&/連指揮部|CO HQ/i.test((u.name||'')+' '+(u.abbr||'')+' '+(u.id||'')));
+  const onCmdFace=Boolean(u&&!u.namedFireTeam&&!u.latType);
+  const hasActEligibility=stored==='activated'||(s.phase==='orders'&&s.activeCmd!==id&&!drawnSet.has(id)&&!doneSet.has(id)&&onCmdFace&&Boolean(s.hqActivatedByCo?.[id]||(isCoLike&&!s.coCommsLost&&(s.coActivatedByBn||!hasBnOnMap))));
   let area=areaCodes.has(stored)?stored:points?'available':'ready';
-  const face=area==='available'?'commands':'complete';
-  if(area==='carried')area='available';
+  let face='complete';
+  if(area==='carried'){
+   area=points?'saved':'ready';
+   face=hasActEligibility?'commands':'complete';
+  }else if(area==='activated'||(area==='ready'&&hasActEligibility)){
+   area='activated';
+   face='commands';
+  }else if(area==='available'){
+   if(!points){
+    area=hasActEligibility?'activated':'ready';
+    face=hasActEligibility?'commands':'complete';
+   }else{
+    face='commands';
+   }
+  }
   return {id,label:u?.name||id,slot:printedSlot(u),points,area,face};
  });
 }
 function assign(s,id,area,points){
  if(!areaCodes.has(area)||!campaignMarkers(s).some(m=>m.id===id))return false;
  points=number(points);
- if(area==='ready'||area==='done')points=0;
+ if(area==='ready'||area==='done'||area==='activated')points=0;
  else if(!points)area='done';
  (s.commandAreas??={})[id]=area;s.tracks[id]=points;
  return true;
@@ -57,7 +75,7 @@ function adjust(s,id,delta){
 function newRound(s){
  for(const [id,area] of Object.entries(s.commandAreas||{})){
   if(area==='saved')assign(s,id,'carried',s.tracks[id]);
-  if(area==='done')assign(s,id,'ready',0);
+  if(area==='done'||area==='activated')assign(s,id,'ready',0);
  }
 }
 function snapshot(s){
@@ -74,7 +92,7 @@ function snapshot(s){
 }
 function bounds(marker,sheet){
  const {id,slot=id,area,points}=marker;
- if(area==='ready'){
+ if(area==='ready'||area==='activated'){
   const i=sheet.ready.indexOf(slot);
   return i<0?null:{x:31+i*sheet.spacing,y:59,w:55,h:55};
  }
@@ -153,7 +171,7 @@ function create({state,esc,button,edit}){
   return '<span class="sheet-paper"><img class="printed-sheet" width="1836" height="2376" src="'+sheet.image+'" alt="美國陸軍'+sheet.label+'指揮顯示表" draggable="false">'+marks+'</span>';
  }
  function editor(current){
-  return '<div class="sheet-edit"><h3>'+esc(current.label)+'</h3><p>目前可用命令點：<b>'+current.points+' 點</b>（由系統依 §3.3 自動計算）</p></div>';
+  return '<div class="sheet-edit"><h3>'+esc(current.label)+'</h3><p>目前可用命令點：<b>'+current.points+' 點</b>（由系統依 3.3 自動計算）</p></div>';
  }
  function render(){
   const s=state(),data=snapshot(s),markers=data.markers;

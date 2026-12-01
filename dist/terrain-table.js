@@ -36,7 +36,8 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
   }
   for(const u of G.unitsAt(s,c)){
    const uZone=window.FOF_URBAN?.isUrban(c)&&u.side!=='marker'?(window.FOF_URBAN.ensureUnitZone(c,u,u.side==='enemy'?'B1':'S'),window.FOF_URBAN.zoneLabel(c,u.urbanZone,u.urbanLevel||0)):'';
-   const condition=[uZone,u.lessonStatus,u.pinned&&'受壓制',u.exposed&&'暴露',u.covered&&'基本掩蔽',u.casualty&&'傷亡'].filter(Boolean).join('、');
+   const pltAff=u.side==='friendly'&&u.taskPlatoon?'隸屬第 '+u.taskPlatoon+' 排':'';
+   const condition=[pltAff,uZone,u.lessonStatus,u.pinned&&'受壓制',u.exposed&&'暴露',u.covered&&'基本掩蔽',u.casualty&&'傷亡'].filter(Boolean).join('、');
    const art=u.side==='marker'&&!catalog.has(u.art)?M.symbol(u.name,s,c)||u.art:FOF_COUNTERS.art(s,u);
    const item={...u,art,label:u.name,condition,short:u.abbr||u.name};
    if(u.casualty){
@@ -66,7 +67,8 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
    const pills=(vis?.pill?' <em class="pile-state-pill '+esc(vis.state)+'">'+esc(vis.pill)+'</em>':'')+(cRole?.badge?' <em class="pile-combat-pill '+esc(cRole.role)+'">'+esc(cRole.badge)+'</em>':'');
    return '<li><button type="button" '+attr+' '+preview+' class="pile-choice'+(vis?.state?' unit-'+vis.state:'')+'"><span class="chit-icon">'+face+'</span><span>'+esc([item.label,item.condition,item.info].filter(Boolean).join('・'))+pills+'</span></button></li>';
   }
-  const badges=(cRole?.badge?'<span class="combat-role-pill" data-role="'+esc(cRole.role)+'">'+esc(cRole.badge)+'</span>':vis?.corner?'<span class="unit-state-tag '+esc(vis.state)+'">'+esc(vis.corner)+'</span>':'')+(spotlightId&&spotlightId()===item.id?'<span class="spotlight-pointer">▼ '+esc(item.short||item.label)+'</span>':'');
+  const pltTag=!isMarker&&item.side==='friendly'&&item.taskPlatoon&&!item.casualty?'<span class="unit-plt-tag" title="隸屬第 '+esc(item.taskPlatoon)+' 排">'+esc(item.taskPlatoon)+'排</span>':'';
+  const badges=pltTag+(cRole?.badge?'<span class="combat-role-pill" data-role="'+esc(cRole.role)+'">'+esc(cRole.badge)+'</span>':vis?.corner?'<span class="unit-state-tag '+esc(vis.state)+'">'+esc(vis.corner)+'</span>':'')+(spotlightId&&spotlightId()===item.id?'<span class="spotlight-pointer">▼ '+esc(item.short||item.label)+'</span>':'');
   return '<button type="button" '+identity+attr+' '+preview+' '+extra+' style="'+style+'" class="'+cls+(selected&&selected===item.id?' chosen':'')+(vis?.state?' unit-'+vis.state:'')+'" aria-label="'+esc(label)+'">'+face+badges+'</button>';
  }
  function arrange({model,units},selected){

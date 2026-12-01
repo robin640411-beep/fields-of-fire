@@ -360,9 +360,14 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     const hasPlt4=s.units.some(u=>u.side==='friendly'&&(/第\s*4\s*排|vn-hq4|4 PLT/i.test((u.name||'')+' '+(u.id||''))));
     const plts=hasPlt4?[1,2,3,4]:[1,2,3];
     edit(()=>{
-     assignableUnits(s).forEach((u,idx)=>{u.taskPlatoon=String(plts[idx%plts.length]);});
+     assignableUnits(s).forEach((u,idx)=>{
+      const p=String(plts[idx%plts.length]);
+      u.taskPlatoon=p;
+      const pHq=s.units.find(x=>x.side==='friendly'&&!x.casualty&&String(x.platoon||'')===p&&/排部|排指揮部|^hq\d*$|^vn-hq4$/i.test((x.name||'')+' '+(x.id||'')));
+      if(pHq){u.x=pHq.x;u.y=pHq.y;}
+     });
      s.pyroPlan||={red:'advancePL',green:'shiftSmoke',white:'rallyWithdraw'};
-     G.note(s,'已依 (2.3.2) 將連屬武器與配屬部隊平均指派至各步槍排指揮部。');
+     G.note(s,'已依 (2.3.2) 將連屬武器與配屬部隊平均指派至各步槍排指揮部，並移至與所屬排部相同的集結牌上。');
     });
     taskOrgDialog(s);break;
    }
@@ -371,7 +376,13 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     edit(()=>{
      for(const sel of document.querySelectorAll('.task-org-plt')){
       const u=s.units.find(x=>x.id===sel.dataset.unit);
-      if(u){if(sel.value)u.taskPlatoon=sel.value;else delete u.taskPlatoon;}
+      if(u){
+       if(sel.value){
+        u.taskPlatoon=sel.value;
+        const pHq=s.units.find(x=>x.side==='friendly'&&!x.casualty&&String(x.platoon||'')===String(sel.value)&&/排部|排指揮部|^hq\d*$|^vn-hq4$/i.test((x.name||'')+' '+(x.id||'')));
+        if(pHq){u.x=pHq.x;u.y=pHq.y;}
+       }else delete u.taskPlatoon;
+      }
      }
      const pl1=Number($('plLine1')?.value||0),pl2=Number($('plLine2')?.value||0);
      const pls=[...new Set([pl1,pl2].filter(r=>r>=1&&r<=s.rows))].sort((a,b)=>a-b);
