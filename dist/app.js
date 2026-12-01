@@ -33,7 +33,12 @@ const unitMenuMemo=new Map();
 const history=[];
 const selectedUnit=()=>s.units.find(u=>u.id===selected);
 const motion=window.FOF_TABLE_MOTION.create(catalog);
-let gesture={},holdLessonPanel=false;
+let gesture={},holdLessonPanel=false,deferredMotionTask=null,lastDrawDuelHtml='',lastSingleShotCaption='';
+function flushBatchDrawsWithoutPopup(){
+ if(s.pendingDraws?.length){
+  s.recentDraws=s.pendingDraws.splice(0);
+ }
+}
 function animateAction(scene,before,context={}){
  const beats=window.FOF_MOTION_EVENTS.plan(before,s,{selected,at:focus&&G.nameAt(focus),...gesture,...context});
  if(context.combatRecords?.length||context.events?.some(e=>e.kind==='fire')){
@@ -47,7 +52,14 @@ function animateAction(scene,before,context={}){
   };
   renderBoard();renderSide();
  }
- motion.play(scene,beats,()=>{if(holdLessonPanel){holdLessonPanel=false;renderSide();renderRoster();}});
+ const runPlay=()=>motion.play(scene,beats,()=>{if(holdLessonPanel){holdLessonPanel=false;renderSide();renderRoster();}});
+ if(!course()&&(s.pendingDraws?.length>0||draws.isOpen())&&beats.length>0&&typeof document.getElementById('drawViewer')?.showModal==='function'){
+  deferredMotionTask=runPlay;
+  draws.setHasMotion?.(true);
+ }else{
+  deferredMotionTask=null;
+  runPlay();
+ }
 }
 const conf=()=>G.scenario(s.id);
 const course=()=>C.has(s.id);
@@ -141,16 +153,20 @@ function flipAction(){
 function showPending(){
  if(!s.pendingDraws?.length||draws.isOpen())return;
  const owner=s,reading=course()&&s.reading;
- const reshuffleNote=s.pendingDraws.some(g=>g.ids.includes(51))?'（抽到重洗牌，不計張數，完成本次抽牌後已依 2.2.3 重新洗混牌組。）':'';
- const latestLog=(quick()&&s.phase==='review'&&s.roundReport?.length)?s.roundReport.join(' '):(s.log.at(-1)?.text||'');
- const caption=reading?C.current(s).detail:[latestLog,reshuffleNote].filter(Boolean).join(' ');
- draws.show(s.pendingDraws,'本次抽牌',caption,()=>{
+ const reshuffleNote=s.pendingDraws.some(g=>g.ids.includes(51))?'（翻出重洗牌：依規則 2.2.3 不計入本次要求張數，自動補抽下一張，並於本次判定後重新洗混全副 51 張牌。）':'';
+ const latestLog=lastSingleShotCaption||((quick()&&s.phase==='review'&&s.roundReport?.length)?s.roundReport.join(' '):(s.log.at(-1)?.text||''));
+ const duelHtml=lastDrawDuelHtml;
+ lastDrawDuelHtml='';lastSingleShotCaption='';
+ const caption=reading?C.current(s).detail:[latestLog,reshuffleNote].filter(Boolean).join('\n');
+ const heading=duelHtml?'單筆交戰抽牌判定':'本次抽牌';
+ draws.show(s.pendingDraws,heading,caption,()=>{
   const scene=motion.capture(),before=structuredClone(owner);
   owner.recentDraws=owner.pendingDraws.splice(0);
   if(reading){C.complete(owner);lessons.reset();holdLessonPanel=true;}
   persist();render();
   if(reading)animateAction(scene,before);
- });
+  else if(deferredMotionTask){const fn=deferredMotionTask;deferredMotionTask=null;fn();}
+ },{duelHtml,hasMotion:Boolean(deferredMotionTask)});
 }
 let lastNotice='';
 function tell(v){lastNotice=v;const box=$('liveNotice');if(box){box.textContent=v;box.hidden=false;}if($modal.open){let msg=$modal.querySelector('.modalmessage');if(!msg){msg=document.createElement('p');msg.className='modalmessage';msg.setAttribute('role','status');$modal.querySelector('.modalhead').after(msg);}msg.textContent=v;}}
@@ -210,7 +226,7 @@ function dialog(type,heading,html,data=null){
  $modal.scrollTop=0;
 }
 function resetView(startLabel){
- motion.stop();lessons.reset();selected=null;focus=null;mode='';group=false;sideTab='play';unitActTab='';cmdDrawerOpen=false;nextSpotlightId=null;mobileBriefUnitId=null;lastCombatReplay=null;history.length=0;origin=null;close();persist();render();
+ motion.stop();lessons.reset();selected=null;focus=null;mode='';group=false;sideTab='play';unitActTab='';cmdDrawerOpen=false;nextSpotlightId=null;mobileBriefUnitId=null;lastCombatReplay=null;deferredMotionTask=null;lastDrawDuelHtml='';lastSingleShotCaption='';if(s?.activeCombat)delete s.activeCombat;history.length=0;origin=null;close();persist();render();
  if(startLabel)motion.play(motion.capture(),[[{kind:'map',region:'board',label:startLabel}]]);
 }
 function activeProgress(){if(!isTable())return {v:G.atThird(s),n:7,label:'抵達第 3 列'};const gs=G.goals(s);return {v:gs.filter(g=>g.done).length,n:gs.length,label:'達成任務條件'};}
@@ -243,10 +259,21 @@ function cardBack(staging){
 }
 const backFace=staging=>cardBack(staging).face;
 const backName=staging=>cardBack(staging).name;
+function getUnitCombatRole(item){
+ if(isTable()&&!quick()&&s.phase==='combat'){
+  const pCells=getPendingCombatCells();
+  const duel=pCells[0]?previewNextCombatDuel(pCells[0]):null;
+  if(duel&&!duel.isEmpty){
+   if(duel.targetId===item.id)return {role:'target',badge:'🎯受擊',detail:'即將承受【'+duel.atkWho+'】射擊（'+duel.breakdown+'）'};
+   if(duel.atkIds?.includes(item.id))return {role:'attacker',badge:'⚔射擊',detail:'即將對【'+duel.targetName+'】發動射擊'};
+  }
+ }
+ return lastCombatReplay&&lastCombatReplay.turn===s.turn?lastCombatReplay.roles?.get(item.id)||null:null;
+}
 const tabletop=window.FOF_TERRAIN_TABLE({
  state:()=>s,catalog,esc,pic,terrain:G.terrain,backFace,backName,objectiveName,
  unitVisualState:item=>unitVisualState(item),
- combatRole:item=>lastCombatReplay&&lastCombatReplay.turn===s.turn?lastCombatReplay.roles?.get(item.id)||null:null,
+ combatRole:item=>getUnitCombatRole(item),
  spotlightId:()=>nextSpotlightId
 });
 function destination(c){
@@ -1916,6 +1943,7 @@ function jumpNextActionableUnit(){
 function getPendingCombatCells(){
  if(!isTable()||quick()||s.phase!=='combat'||G.nextPC(s)||G.pcCandidates(s).length>1||s.map.some(c=>c.pending))return [];
  const fought=new Set(s.foughtCells||[]);
+ const activeCoord=(s.activeCombat?.turn===s.turn&&s.activeCombat.shots?.length>0)?s.activeCombat.coord:null;
  const AT=window.FOF_AT;
  const canInfTgt=u=>{
   if(!u||u.casualty||u.side==='marker'||AT?.isVehicleOrAircraft(s,u))return false;
@@ -1923,8 +1951,10 @@ function getPendingCombatCells(){
   const host=s.units.find(h=>h.id===u.embarkedOn),hp=AT?.profile(s,host);
   return !!(hp?.softSkin||hp?.tankRider);
  };
- return s.map.filter(c=>{
-  if(c.y===0||fought.has(G.nameAt(c)))return false;
+ const list=s.map.filter(c=>{
+  const coord=G.nameAt(c);
+  if(c.y===0||fought.has(coord))return false;
+  if(activeCoord&&coord===activeCoord)return true;
   const all=G.unitsAt(s,c);
   const hasF=all.some(u=>u.side==='friendly'&&canInfTgt(u));
   const hasE=!isUnspottedCell(c)&&all.some(u=>u.side==='enemy'&&canInfTgt(u));
@@ -1933,6 +1963,8 @@ function getPendingCombatCells(){
   if(hasE&&c.marks.some(m=>/^(?:VOF\s+[SAHP]|來襲|空襲|間接迫砲|友軍榴彈|致命榴彈|集中火力|爆破攻擊|爆破未命中|火焰攻擊|榴彈未命中)/i.test(m)))return true;
   return false;
  });
+ if(activeCoord)list.sort((a,b)=>(G.nameAt(a)===activeCoord?-1:G.nameAt(b)===activeCoord?1:0));
+ return list;
 }
 function renderEnemyActivityReportBox(){
  const rep=s.enemyActReport;
@@ -2226,8 +2258,12 @@ function emitDirectAttackMotion(shooter,tc,target,outcome,fatal,detailShort){
  const prevRecs=lastCombatReplay?.turn===s.turn&&lastCombatReplay.records?lastCombatReplay.records.slice(-5):[];
  pendingCombatMeta={combatRecords:[...prevRecs,line],combatRoles:roles};
 }
-function resolveCombatOnCell(c,acc){
- s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
+function formatSnapAttackers(snapList,fallbackLabel){
+ if(!snapList?.length)return fallbackLabel;
+ const head=snapList.slice(0,2).map(a=>G.nameAt(a)+' '+a.name).join('、');
+ return snapList.length>2?head+'等 '+snapList.length+' 單位':head;
+}
+function prepareCellCombatContext(c){
  const AT=window.FOF_AT;
  const all=G.unitsAt(s,c).filter(u=>!u.casualty&&u.side!=='marker');
  const canInfTarget=u=>{
@@ -2255,7 +2291,6 @@ function resolveCombatOnCell(c,acc){
  const baseVisOnCell=G.effectiveVisFor(s,c,null,0,c);
 
  const incFire=G.incomingFireSummary?G.incomingFireSummary(s,c):{friendlyShooters:[],enemyShooters:[],attackerCells:[],bestNetWithVis:null};
- // Identify friendly & enemy attacker counters for visual trajectory & counter badges (including cross-card ranged PDF shooters up to 3 cards away!)
  const fDirect=fShooters.filter(a=>!a.pinned&&!weaponFireBlockReason(a,c,true));
  const fCross=incFire.friendlyShooters.length
   ? incFire.friendlyShooters
@@ -2283,36 +2318,6 @@ function resolveCombatOnCell(c,acc){
  }
  const eSniper=s.units.find(eu=>eu.side==='enemy'&&!eu.casualty&&/狙擊|sniper/i.test((eu.name||'')+(eu.art||'')));
  const eHazardMark=c.marks.find(m=>/^(?:地雷命中|詭雷|闊刀|來襲|空襲|敵軍榴彈|VOF\s+S!)/i.test(m))||'敵軍火力';
-
- const recordShot=(side,atkUnits,fallbackLabel,fallbackFrom,target,outcome,fatal,wasUnpinned,detailShort,fullNote)=>{
-  for(const a of atkUnits)mergeCombatRole(acc.roles,a.id,'attacker','⚔攻擊','對 '+G.nameAt(c)+' '+target.name+' 發動攻擊');
-  const tRole=outcome==='hit'?'hit':outcome==='pin'?'pinned':'miss';
-  const tBadge=outcome==='hit'?(fatal?'💀傷亡':'💥受傷'):outcome==='pin'?'⚡受壓制':'🛡未中';
-  mergeCombatRole(acc.roles,target.id,tRole,tBadge,fullNote||detailShort);
-  const shootersPayload=atkUnits.slice(0,4).map(a=>({piece:a.id,name:a.name,from:{x:a.x,y:a.y}}));
-  const atkLabel=atkUnits.length
-   ? atkUnits.slice(0,2).map(a=>G.nameAt(a)+' '+a.name).join('、')+(atkUnits.length>2?'等 '+atkUnits.length+' 單位':'')
-   : fallbackLabel;
-  const line='【'+atkLabel+'】 ➔ 攻擊 ➔ 【'+G.nameAt(c)+' '+target.name+'】：'+detailShort;
-  acc.events.push({
-   kind:'fire',
-   side,
-   shooters:shootersPayload,
-   shooter:shootersPayload[0]?.piece||null,
-   from:shootersPayload[0]?.from||fallbackFrom,
-   attackerTag:'⚔ 攻擊',
-   target:target.name,
-   targetPiece:target.id,
-   to:{x:c.x,y:c.y},
-   outcome,
-   fatal:!!fatal,
-   unpinned:!!wasUnpinned,
-   impactTag:outcome==='hit'?(fatal?'💀 重創傷亡！':'💥 命中受傷！'):outcome==='pin'?'⚡ 受壓制！':(wasUnpinned?'🛡 未中・解壓制':'🛡 未命中'),
-   impactSub:detailShort,
-   label:line
-  });
-  acc.records.push(line);
- };
 
  const markNetVof=(marks,forEnemy=false)=>{
   const candidates=[];
@@ -2368,7 +2373,8 @@ function resolveCombatOnCell(c,acc){
   if(marks.some(m=>/爆破未命中/.test(m)))mod-=2;
   return mod;
  };
- const calcNcm=(target,netVofWithVis,stripCover=false)=>{
+ const fmtSigned=n=>(n>=0?'+':'')+n;
+ const calcNcmInfo=(target,netVofWithVis,stripCover=false)=>{
   const forEnemy=target.side==='enemy';
   const isInc=c.marks.some(m=>/^(?:來襲|空襲)/.test(m)||(forEnemy&&/間接迫砲/.test(m)));
   const isGren=c.marks.some(m=>forEnemy?/友軍榴彈|致命榴彈/.test(m):/敵軍榴彈/.test(m));
@@ -2378,24 +2384,36 @@ function resolveCombatOnCell(c,acc){
    : s.map.filter(ac=>ac.y>0&&!G.same(ac,c)&&G.livingUnitsAt(s,ac,oppSide).some(a=>!a.pinned&&G.canSeeInVis(s,ac,c,a)));
   const isSameOnly=!isInc&&crossCells.length===0&&!c.marks.some(m=>/^VOF\s+[SAHP]/i.test(m));
   const tCov=G.terrainCoverFor(s,c,{isIncomingOrIndirect:isInc,isSameCardOnly:isSameOnly,attackerCells:crossCells});
-  let ncm=netVofWithVis+vofMods(c.marks,forEnemy)+tCov;
-  if(!stripCover)ncm+=unitCoverBonus(target,c,hasWreckCover);
+  const vMod=vofMods(c.marks,forEnemy);
+  const uCov=!stripCover?unitCoverBonus(target,c,hasWreckCover):0;
+  let crowdMod=0;
   if(target.covered&&(isInc||isGren)){
    const pbGren=isGren&&(forEnemy?fShooters.length>0:eShooters.length>0);
    const heavyFortExempt=!pbGren&&!target.upperStory&&c.marks.some(m=>/^掩體/.test(m)||(/^(?:碉堡|洞穴)/.test(m)&&Number(/\((\d+)\)/.exec(m)?.[1]||0)>3));
    if(!heavyFortExempt){
     const locSteps=G.livingUnitsAt(s,c,target.side).filter(x=>!FOF_COUNTERS.isVehicle(s,x)&&!x.embarkedOn&&x.covered&&String(x.upperStory||'')===String(target.upperStory||'')).reduce((sum,x)=>sum+(x.steps||1),0);
-    if(locSteps>3)ncm-=(locSteps-3);
+    if(locSteps>3)crowdMod=-(locSteps-3);
    }
   }
-  if(target.pinned)ncm+=1;
-  if(target.exposed)ncm-=1;
-  return Math.max(-4,Math.min(6,ncm));
+  const rawNcm=netVofWithVis+vMod+tCov+uCov+crowdMod+(target.pinned?1:0)+(target.exposed?-1:0);
+  const ncm=Math.max(-4,Math.min(6,rawNcm));
+  const parts=['火力 '+fmtSigned(netVofWithVis)];
+  if(vMod)parts.push('集中/交叉/未中 '+fmtSigned(vMod));
+  if(tCov)parts.push('地形 '+fmtSigned(tCov));
+  if(uCov)parts.push('掩蔽 +'+uCov);
+  if(stripCover&&target.covered)parts.push('致命命中忽略掩蔽');
+  if(crowdMod)parts.push('掩蔽擁擠 '+fmtSigned(crowdMod));
+  if(target.pinned)parts.push('壓制 +1');
+  if(target.exposed)parts.push('暴露 −1');
+  return {ncm,breakdown:parts.join('、')+' ➔ NCM '+fmtSigned(ncm)};
  };
+ const calcNcm=(target,netVofWithVis,stripCover=false)=>calcNcmInfo(target,netVofWithVis,stripCover).ncm;
  const applyHitEffect=(target,label)=>{
   const prevSteps=Math.max(1,target.steps||1);
-  const hitCard=G.draw(s,1,'命中效果 '+target.name+'（6.4.3）')[0];
+  const hitCard=G.draw(s,1,'② 命中效果：因【'+target.name+'】遭 HIT 命中而加抽（6.4.3）')[0];
+  const hitDrawGrp=s.pendingDraws?.at(-1);
   const grade=target.experience==='veteran'?'veteran':target.experience==='green'?'green':'line';
+  const gradeZh=grade==='veteran'?'老兵':grade==='green'?'新兵':'一般';
   const raw=(hitCard?.hitEffect?.[grade]||hitCard?.hit?.[grade]||'C').toUpperCase();
   const isWave=/人海|wave/i.test((target.name||'')+(target.art||''));
   const isFanatic=target.side==='enemy'&&!!(conf()?.enemy?.fanatic||/狂熱|fanatic/i.test((target.name||'')+(conf()?.enemy?.tactics||'')));
@@ -2417,6 +2435,7 @@ function resolveCombatOnCell(c,acc){
     effs.push('A 突擊組');
    }
   }
+  if(hitDrawGrp)hitDrawGrp.detail='讀「'+gradeZh+'」經驗欄（'+prevSteps+' 階取前 '+letters.length+' 碼）➔ 【'+raw+'：'+effs.join('＋')+'】';
   target.steps=Math.max(0,prevSteps-lost);
   if(!isWave)target.pinned=true;
   if(target.steps<=0){
@@ -2431,7 +2450,9 @@ function resolveCombatOnCell(c,acc){
    }
    let eqNote='';
    if(target.side==='friendly'&&hasRadio(target)){
-    const r2=G.draw(s,1,'通信器材損毀檢定 '+target.name+'（4.3.4 / 4.3.5）')[0]?.rand?.[2]||1;
+    const r2=G.draw(s,1,'③ 通信機完好檢定：因攜帶通信機之【'+target.name+'】陣亡退場而加抽（4.3）')[0]?.rand?.[2]||1;
+    const eqGrp=s.pendingDraws?.at(-1);
+    if(eqGrp)eqGrp.detail='讀牌面底部隨機數 R2='+r2+' ➔ '+(r2===1?'通信器材損毀':'通信器材完好遺落於本牌');
     if(r2===1){
      target.commsLost=true;
      if(isCoHq(target))s.coCommsLost=true;
@@ -2452,56 +2473,13 @@ function resolveCombatOnCell(c,acc){
   return label+'命中 '+target.name+'（6.4.3 效果 '+raw+'：'+effs.join('+')+(flippedNamed?'，依 1.2.3 翻至具名火力組面':'，剩 '+target.steps+' 階')+(target.pinned?'並壓制':'')+'）';
  };
 
- // 13.8.1 Dedicated Urban Point-Blank & Sector Combat Resolution
- if(window.FOF_URBAN?.isUrban(c)){
-  const snap=new Map([...friends,...enemies].map(u=>[u.id,{steps:u.steps,pinned:!!u.pinned,casualty:!!u.casualty}]));
-  const uSum=window.FOF_URBAN.resolveUrbanCombatCell(s,c,{weaponFireBlockReason,consumeAmmo,applyHitEffect});
-  for(const e of enemies){
-   const b=snap.get(e.id);if(!b)continue;
-   if(e.casualty||e.steps<b.steps)recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'hit',!!e.casualty,false,e.casualty?'💀 命中成為傷亡':'💥 命中受傷（剩 '+e.steps+' 階）','城鎮交戰命中');
-   else if(e.pinned&&!b.pinned)recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'pin',false,false,'⚡ 遭火力壓制','城鎮交戰壓制');
-   else if(fAttackers.length)recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'miss',false,b.pinned&&!e.pinned,'🛡 未命中','城鎮交戰未命中');
-  }
-  for(const u of friends){
-   const b=snap.get(u.id);if(!b)continue;
-   if(u.casualty||u.steps<b.steps)recordShot('enemy',eAttackers,eHazardMark,{x:c.x,y:s.rows},u,'hit',!!u.casualty,false,u.casualty?'💀 命中成為傷亡':'💥 命中受傷（剩 '+u.steps+' 階）','城鎮交戰命中');
-   else if(u.pinned&&!b.pinned)recordShot('enemy',eAttackers,eHazardMark,{x:c.x,y:s.rows},u,'pin',false,false,'⚡ 遭敵火壓制','城鎮交戰壓制');
-   else if(eAttackers.length)recordShot('enemy',eAttackers,eHazardMark,{x:c.x,y:s.rows},u,'miss',false,b.pinned&&!u.pinned,'🛡 未命中','城鎮交戰未命中');
-  }
-  G.updateActivityLevel?.(s);
-  G.note(s,G.nameAt(c)+' 城鎮雙方戰鬥同時結算（13.8.1）：'+(uSum.join('；')||'本牌各區域無有效火力。'));
-  return;
- }
-
- // 7.13 Demolition & 7.14 Flamethrower resolve before general combat
- const summary=[];
- if(c.marks.some(m=>/^爆破攻擊/.test(m))){
-  for(const e of enemies){
-   const prevS=Math.max(1,e.steps||1);
-   e.casualty=true;e.steps=0;e.casualtySteps=prevS;
-   const msg=e.name+' 遭爆破包摧毀成為傷亡（7.13）';
-   summary.push(msg);
-   recordShot('friendly',fAttackers,'友軍工兵爆破包',{x:c.x,y:Math.max(0,c.y-1)},e,'hit',true,false,'💀 爆破包摧毀退場',msg);
-  }
-  c.marks=c.marks.map(m=>/掩體|碉堡/.test(m)?'散兵坑 +1':m);
- }
- if(c.marks.some(m=>/^火焰攻擊/.test(m))){
-  c.marks=c.marks.filter(m=>!/掩體|碉堡/.test(m));
-  for(const e of enemies.filter(x=>!x.casualty)){
-   const msg=applyHitEffect(e,'火焰噴射器（7.14）');
-   summary.push(msg);
-   if(!e.casualty){e.covered=false;e.exposed=true;}
-   recordShot('friendly',fAttackers,'友軍火焰噴射器',{x:c.x,y:Math.max(0,c.y-1)},e,'hit',!!e.casualty,false,e.casualty?'💀 火焰命中傷亡退場':'💥 火焰命中（剩 '+e.steps+' 階・失去掩蔽）',msg);
-  }
- }
- // 6.4.1 Simultaneous combat: snapshot attacker net VOF (including per-source visibility 9.0/9.2/9.3) before applying hits
+ // 6.4.1 Simultaneous combat: snapshot attacker net VOF before applying hits
  const fUnitNet=fShooters.length?bestUnitNetVof(fShooters,true):null;
  const fMarkNet=markNetVof(c.marks,true);
  const fVof=[fUnitNet,fMarkNet].filter(v=>v!==null).length?Math.min(...[fUnitNet,fMarkNet].filter(v=>v!==null)):null;
  const eVofList=[bestUnitNetVof(eShooters,true),markNetVof(c.marks,false)].filter(v=>v!==null);
  const eVof=eVofList.length?Math.min(...eVofList):null;
  const hasEVof=eVof!==null&&Number.isFinite(eVof);
- // 7.15 Sniper single-target selection (prioritize exposed friendly unit)
  let sniperVictim=null;
  if(c.marks.some(m=>/VOF\s+S!/i.test(m))&&friends.length){
   const expFriends=friends.filter(u=>u.exposed);
@@ -2509,105 +2487,303 @@ function resolveCombatOnCell(c,acc){
   sniperVictim=pool[0];
  }
  const stripEnemyCover=c.marks.some(m=>/致命榴彈|致命集中/.test(m));
- // Friendly fires at spotted enemies (8.5 cannot fire at unspotted)
- if(fVof!==null&&enemies.some(e=>!e.casualty)&&!unspottedE){
-  for(const e of enemies.filter(x=>!x.casualty)){
-   const ncm=calcNcm(e,fVof,stripEnemyCover);
-   const card=G.draw(s,1,'友軍戰鬥檢定 '+e.name+'（6.4 / 9.0）')[0];
-   const r=card.results[ncm+4];
-   if(r==='HIT'){
-    const msg=applyHitEffect(e,'友軍');
-    summary.push(msg);
-    recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'hit',!!e.casualty,false,e.casualty?'💀 命中成為傷亡退場':'💥 命中受傷！（剩 '+e.steps+' 階'+(e.pinned?'・受壓制':'')+'）',msg);
-   }else if(r==='PIN'){
-    if(!/人海|wave/i.test(e.name))e.pinned=true;
-    const msg='友軍壓制 '+e.name+'（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）';
-    summary.push(msg);
-    recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'pin',false,false,'⚡ 受壓制！（NCM '+(ncm>=0?'+':'')+ncm+'）',msg);
-   }else{
-    const wasPin=!!e.pinned;
-    const unpin=wasPin?(e.pinned=false,'，解除原壓制 6.4.2A'):'';
-    const msg='友軍射擊 '+e.name+' 未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）';
-    summary.push(msg);
-    recordShot('friendly',fAttackers,fHazardMark,{x:c.x,y:0},e,'miss',false,wasPin,'🛡 未命中（NCM '+(ncm>=0?'+':'')+ncm+(wasPin?'・解除壓制':'')+'）',msg);
-   }
-  }
-  const ammoUsers=dedupUnits([...fShooters,...incFire.friendlyShooters]).filter(a=>typeof a.ammo==='number'&&a.ammo>0&&a._ammoSpentTurn!==s.turn);
-  for(const u of ammoUsers){
-   const sameHere=G.same(u,c);
-   const up=AT?.profile(s,u);
-   if(up&&(up.targetClass==='V'||up.targetClass==='A')){
-    if(up.vof==='A'||up.vof==='H'){
-     u._ammoSpentTurn=s.turn;
-     const ammoMsg=consumeAmmo(u,1);
-     if(ammoMsg)summary.push(u.name+' 基本火力量消耗彈藥（10.3）'+ammoMsg);
-    }
-   }else if(!u.pinned&&!weaponFireBlockReason(u,G.at(s,u),sameHere)){
-    u._ammoSpentTurn=s.turn;
-    const ammoMsg=consumeAmmo(u,1);
-    if(ammoMsg)summary.push(u.name+' 射擊消耗彈藥'+ammoMsg);
-   }
-  }
- }else if(unspottedE&&friends.length){
-  summary.push('敵軍尚未被發現（8.5），友軍無法開火');
- }
- // Enemy / VOF fires at friendly units
- if((hasEVof||sniperVictim)&&friends.length){
-  const sniperNet=-3+baseVisOnCell;
-  for(const u of friends){
-   const isSniped=!!(sniperVictim&&sniperVictim.id===u.id);
-   const baseV=isSniped?(eVof!==null?Math.min(eVof,sniperNet):sniperNet):(eVof??baseVisOnCell);
-   const ncm=calcNcm(u,baseV,false);
-   const card=G.draw(s,1,'敵軍戰鬥檢定 '+u.name+'（6.4'+(isSniped?' / 7.15 狙擊目標':'')+'）')[0];
-   const r=card.results[ncm+4];
-   const curEAtk=isSniped&&eSniper?dedupUnits([eSniper,...eAttackers]):eAttackers;
-   const curEFallback=isSniped?'敵方狙擊手（S!）':eHazardMark;
-   if(r==='HIT'){
-    const msg=applyHitEffect(u,isSniped?'狙擊手':'敵軍');
-    summary.push(msg);
-    recordShot('enemy',curEAtk,curEFallback,{x:c.x,y:s.rows},u,'hit',!!u.casualty,false,u.casualty?'💀 命中成為傷亡退場':'💥 命中受傷！（剩 '+u.steps+' 階'+(u.pinned?'・受壓制':'')+'）',msg);
-   }else if(r==='PIN'){
-    u.pinned=true;
-    const msg=u.name+' 遭'+(isSniped?'狙擊':'敵軍')+'壓制（6.4.2B，NCM '+(ncm>=0?'+':'')+ncm+'）';
-    summary.push(msg);
-    recordShot('enemy',curEAtk,curEFallback,{x:c.x,y:s.rows},u,'pin',false,false,'⚡ 受壓制！（NCM '+(ncm>=0?'+':'')+ncm+'）',msg);
-   }else{
-    const wasPin=!!u.pinned;
-    const unpin=wasPin?(u.pinned=false,'，依 6.4.2A 解除壓制'):'';
-    const msg=u.name+' 承受射擊未命中（MISS，NCM '+(ncm>=0?'+':'')+ncm+unpin+'）';
-    summary.push(msg);
-    recordShot('enemy',curEAtk,curEFallback,{x:c.x,y:s.rows},u,'miss',false,wasPin,'🛡 未命中（NCM '+(ncm>=0?'+':'')+ncm+(wasPin?'・解除壓制':'')+'）',msg);
-   }
+ return {AT,all,dedupUnits,friends,enemies,fShooters,eShooters,unspottedE,hasWreckCover,baseVisOnCell,incFire,fAttackers,fHazardMark,eAttackers,eSniper,eHazardMark,markNetVof,bestUnitNetVof,vofMods,fmtSigned,calcNcmInfo,calcNcm,applyHitEffect,fVof,eVof,hasEVof,sniperVictim,stripEnemyCover};
+}
+function buildPlannedCombatShots(c,ctx){
+ const toSnap=arr=>arr.slice(0,4).map(a=>({id:a.id,name:a.name,x:a.x,y:a.y}));
+ const fSnap=toSnap(ctx.fAttackers);
+ const eSnap=toSnap(ctx.eAttackers);
+ const shots=[];
+ if(c.marks.some(m=>/^爆破攻擊/.test(m))){
+  for(const e of ctx.enemies){
+   shots.push({kind:'demo',side:'friendly',targetId:e.id,atkSnap:fSnap,fallbackLabel:'友軍工兵爆破包',fallbackFrom:{x:c.x,y:Math.max(0,c.y-1)},specialDesc:'工兵爆破包直接摧毀（7.13，免抽牌）'});
   }
  }
- // 4.3.4 Combat damage to Field Telephone Wire ('電話線')
+ if(c.marks.some(m=>/^火焰攻擊/.test(m))){
+  for(const e of ctx.enemies){
+   shots.push({kind:'flame',side:'friendly',targetId:e.id,atkSnap:fSnap,fallbackLabel:'友軍火焰噴射器',fallbackFrom:{x:c.x,y:Math.max(0,c.y-1)},specialDesc:'火焰噴射器自動命中（7.14，抽 1 張命中效果牌）'});
+  }
+ }
+ let ammoUserIds=[];
+ if(ctx.fVof!==null&&ctx.enemies.some(e=>!e.casualty)&&!ctx.unspottedE){
+  for(const e of ctx.enemies.filter(x=>!x.casualty)){
+   shots.push({kind:'friendly',side:'friendly',targetId:e.id,baseV:ctx.fVof,stripCover:ctx.stripEnemyCover,isSniped:false,atkSnap:fSnap,fallbackLabel:ctx.fHazardMark,fallbackFrom:{x:c.x,y:0}});
+  }
+  ammoUserIds=ctx.dedupUnits([...ctx.fShooters,...ctx.incFire.friendlyShooters]).filter(a=>{
+   if(typeof a.ammo!=='number'||a.ammo<=0||a._ammoSpentTurn===s.turn)return false;
+   const sameHere=G.same(a,c);
+   const up=ctx.AT?.profile(s,a);
+   if(up&&(up.targetClass==='V'||up.targetClass==='A'))return up.vof==='A'||up.vof==='H';
+   return !a.pinned&&!weaponFireBlockReason(a,G.at(s,a),sameHere);
+  }).map(a=>a.id);
+ }
+ if((ctx.hasEVof||ctx.sniperVictim)&&ctx.friends.length){
+  const sniperNet=-3+ctx.baseVisOnCell;
+  for(const u of ctx.friends){
+   const isSniped=!!(ctx.sniperVictim&&ctx.sniperVictim.id===u.id);
+   const baseV=isSniped?(ctx.eVof!==null?Math.min(ctx.eVof,sniperNet):sniperNet):(ctx.eVof??ctx.baseVisOnCell);
+   const curESnap=isSniped&&ctx.eSniper?toSnap(ctx.dedupUnits([ctx.eSniper,...ctx.eAttackers])):eSnap;
+   const curEFallback=isSniped?'敵方狙擊手（S!）':ctx.eHazardMark;
+   shots.push({kind:'enemy',side:'enemy',targetId:u.id,baseV,stripCover:false,isSniped,atkSnap:curESnap,fallbackLabel:curEFallback,fallbackFrom:{x:c.x,y:s.rows}});
+  }
+ }
+ return {shots,ammoUserIds,unspottedBlocked:Boolean(ctx.unspottedE&&ctx.friends.length&&!shots.some(sh=>sh.side==='friendly'))};
+}
+function previewNextCombatDuel(c){
+ if(!c)return null;
+ const coord=G.nameAt(c);
+ if(window.FOF_URBAN?.isUrban(c)){
+  return {isUrban:true,coord,x:c.x,y:c.y,idx:1,total:1,side:'friendly',atkWho:coord+' 城鎮各區交戰雙方',atkIds:[],targetId:null,targetName:coord+' 城鎮區域敵我單位',targetShort:'城鎮各區交戰',breakdown:'依規則 13.8.1 城鎮近接與分區交戰結算'};
+ }
+ const ctx=prepareCellCombatContext(c);
+ const active=(s.activeCombat?.turn===s.turn&&s.activeCombat.coord===coord&&s.activeCombat.shots?.length>0)?s.activeCombat:null;
+ const rawShots=active?active.shots:buildPlannedCombatShots(c,ctx).shots;
+ const shot=rawShots.find(sh=>{const t=s.units.find(u=>u.id===sh.targetId);return t&&!t.casualty;});
+ if(!shot){
+  return {isEmpty:true,coord,x:c.x,y:c.y,idx:1,total:1,side:'friendly',atkWho:coord,atkIds:[],targetId:null,targetName:coord,targetShort:coord,breakdown:ctx.unspottedE&&ctx.friends.length?'敵軍尚未被發現（8.5），友軍無法開火':'本牌目前無有效雙向火力檢定'};
+ }
+ const target=s.units.find(u=>u.id===shot.targetId);
+ const atkWho=formatSnapAttackers(shot.atkSnap,shot.fallbackLabel);
+ const ncmInfo=(shot.kind==='friendly'||shot.kind==='enemy')?ctx.calcNcmInfo(target,shot.baseV,shot.stripCover):null;
+ const idx=active?(active.done+1):1;
+ const total=active?active.total:rawShots.length;
+ return {coord,x:c.x,y:c.y,idx,total,kind:shot.kind,side:shot.side,isSniped:!!shot.isSniped,atkWho,atkIds:(shot.atkSnap||[]).map(a=>a.id),targetId:target.id,targetName:coord+' '+target.name,targetShort:target.name,ncm:ncmInfo?.ncm??null,breakdown:ncmInfo?.breakdown||shot.specialDesc||''};
+}
+function ensureActiveCombatOnCell(c,ctx){
+ const coord=G.nameAt(c);
+ if(s.activeCombat?.turn===s.turn&&s.activeCombat.coord===coord&&Array.isArray(s.activeCombat.shots)){
+  return s.activeCombat;
+ }
+ const plan=buildPlannedCombatShots(c,ctx);
+ s.activeCombat={
+  turn:s.turn,
+  coord,
+  x:c.x,
+  y:c.y,
+  total:plan.shots.length,
+  done:0,
+  ammoUserIds:plan.ammoUserIds,
+  unspottedBlocked:plan.unspottedBlocked,
+  summary:[],
+  shots:plan.shots
+ };
+ return s.activeCombat;
+}
+function executeNextActiveShot(c,active,ctx,acc,buildSingleModal=false){
+ let shot=null,target=null;
+ while(active.shots.length){
+  const cand=active.shots.shift();
+  const t=s.units.find(u=>u.id===cand.targetId);
+  if(t&&!t.casualty){shot=cand;target=t;break;}
+ }
+ if(!shot||!target)return false;
+ active.done=(active.done||0)+1;
+ const coord=G.nameAt(c);
+ const atkWho=formatSnapAttackers(shot.atkSnap,shot.fallbackLabel);
+ const recordShotSnap=(side,atkSnap,fallbackLabel,fallbackFrom,tgt,outcome,fatal,wasUnpinned,detailShort,fullNote)=>{
+  for(const a of (atkSnap||[]))mergeCombatRole(acc.roles,a.id,'attacker','⚔攻擊','對 '+coord+' '+tgt.name+' 發動攻擊');
+  const tRole=outcome==='hit'?'hit':outcome==='pin'?'pinned':'miss';
+  const tBadge=outcome==='hit'?(fatal?'💀傷亡':'💥受傷'):outcome==='pin'?'⚡受壓制':'🛡未中';
+  mergeCombatRole(acc.roles,tgt.id,tRole,tBadge,fullNote||detailShort);
+  const shootersPayload=(atkSnap||[]).slice(0,4).map(a=>({piece:a.id,name:a.name,from:{x:a.x,y:a.y}}));
+  const atkLabel=formatSnapAttackers(atkSnap,fallbackLabel);
+  const line='【'+atkLabel+'】 ➔ 攻擊 ➔ 【'+coord+' '+tgt.name+'】：'+detailShort;
+  acc.events.push({
+   kind:'fire',side,shooters:shootersPayload,shooter:shootersPayload[0]?.piece||null,
+   from:shootersPayload[0]?.from||fallbackFrom,attackerTag:'⚔ 攻擊',target:tgt.name,targetPiece:tgt.id,
+   to:{x:c.x,y:c.y},outcome,fatal:!!fatal,unpinned:!!wasUnpinned,
+   impactTag:outcome==='hit'?(fatal?'💀 重創傷亡！':'💥 命中受傷！'):outcome==='pin'?'⚡ 受壓制！':(wasUnpinned?'🛡 未中・解壓制':'🛡 未命中'),
+   impactSub:detailShort,label:line
+  });
+  acc.records.push(line);
+  return line;
+ };
+ if(shot.kind==='demo'){
+  c.marks=c.marks.map(m=>/掩體|碉堡/.test(m)?'散兵坑 +1':m);
+  const prevS=Math.max(1,target.steps||1);
+  target.casualty=true;target.steps=0;target.casualtySteps=prevS;
+  const msg=target.name+' 遭爆破包摧毀成為傷亡（7.13）';
+  active.summary.push(msg);
+  const line=recordShotSnap('friendly',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'hit',true,false,'💀 爆破包摧毀退場',msg);
+  if(buildSingleModal)lastSingleShotCaption=line;
+  return true;
+ }
+ if(shot.kind==='flame'){
+  c.marks=c.marks.filter(m=>!/掩體|碉堡/.test(m));
+  const msg=ctx.applyHitEffect(target,'火焰噴射器（7.14）');
+  active.summary.push(msg);
+  if(!target.casualty){target.covered=false;target.exposed=true;}
+  const line=recordShotSnap('friendly',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'hit',!!target.casualty,false,target.casualty?'💀 火焰命中傷亡退場':'💥 火焰命中（剩 '+target.steps+' 階・失去掩蔽）',msg);
+  if(buildSingleModal){
+   lastDrawDuelHtml='<div class="ddb-vs"><span class="ddb-atk">⚔ 攻擊方：'+esc(atkWho)+'</span><span class="ddb-arrow">➔</span><span class="ddb-tgt">🎯 受擊方：'+esc(coord+' '+target.name)+'</span></div><div class="ddb-meta"><b>第 '+active.done+' / '+active.total+' 筆交戰檢定</b>｜火焰噴射器自動命中（7.14）</div>';
+   lastSingleShotCaption=line;
+  }
+  return true;
+ }
+ const ncmInfo=ctx.calcNcmInfo(target,shot.baseV,shot.stripCover);
+ const ncm=ncmInfo.ncm;
+ const card=G.draw(s,1,'① 戰鬥命中檢定：【'+atkWho+'】➔ 射擊【'+coord+' '+target.name+'】（6.4'+(shot.isSniped?' / 7.15 狙擊':'')+'）')[0];
+ const hitGrp=s.pendingDraws?.at(-1);
+ const r=card.results[ncm+4];
+ const rZh=r==='HIT'?'HIT 命中！（需再抽 1 張命中效果牌）':r==='PIN'?'PIN 壓制':'MISS 未命中';
+ if(hitGrp)hitGrp.detail=ncmInfo.breakdown+' ➔ 讀左側戰鬥欄得【'+rZh+'】';
+ let line='';
+ if(shot.side==='friendly'){
+  if(r==='HIT'){
+   const msg=ctx.applyHitEffect(target,'友軍');
+   active.summary.push(msg);
+   line=recordShotSnap('friendly',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'hit',!!target.casualty,false,target.casualty?'💀 命中成為傷亡退場':'💥 命中受傷！（剩 '+target.steps+' 階'+(target.pinned?'・受壓制':'')+'）',msg);
+  }else if(r==='PIN'){
+   if(!/人海|wave/i.test(target.name))target.pinned=true;
+   const msg='友軍壓制 '+target.name+'（6.4.2B，NCM '+ctx.fmtSigned(ncm)+'）';
+   active.summary.push(msg);
+   line=recordShotSnap('friendly',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'pin',false,false,'⚡ 受壓制！（NCM '+ctx.fmtSigned(ncm)+'）',msg);
+  }else{
+   const wasPin=!!target.pinned;
+   const unpin=wasPin?(target.pinned=false,'，解除原壓制 6.4.2A'):'';
+   const msg='友軍射擊 '+target.name+' 未命中（MISS，NCM '+ctx.fmtSigned(ncm)+unpin+'）';
+   active.summary.push(msg);
+   line=recordShotSnap('friendly',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'miss',false,wasPin,'🛡 未命中（NCM '+ctx.fmtSigned(ncm)+(wasPin?'・解除壓制':'')+'）',msg);
+  }
+ }else{
+  const hitLbl=shot.isSniped?'狙擊手':'敵軍';
+  if(r==='HIT'){
+   const msg=ctx.applyHitEffect(target,hitLbl);
+   active.summary.push(msg);
+   line=recordShotSnap('enemy',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'hit',!!target.casualty,false,target.casualty?'💀 命中成為傷亡退場':'💥 命中受傷！（剩 '+target.steps+' 階'+(target.pinned?'・受壓制':'')+'）',msg);
+  }else if(r==='PIN'){
+   target.pinned=true;
+   const msg=target.name+' 遭'+(shot.isSniped?'狙擊':'敵軍')+'壓制（6.4.2B，NCM '+ctx.fmtSigned(ncm)+'）';
+   active.summary.push(msg);
+   line=recordShotSnap('enemy',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'pin',false,false,'⚡ 受壓制！（NCM '+ctx.fmtSigned(ncm)+'）',msg);
+  }else{
+   const wasPin=!!target.pinned;
+   const unpin=wasPin?(target.pinned=false,'，依 6.4.2A 解除壓制'):'';
+   const msg=target.name+' 承受射擊未命中（MISS，NCM '+ctx.fmtSigned(ncm)+unpin+'）';
+   active.summary.push(msg);
+   line=recordShotSnap('enemy',shot.atkSnap,shot.fallbackLabel,shot.fallbackFrom,target,'miss',false,wasPin,'🛡 未命中（NCM '+ctx.fmtSigned(ncm)+(wasPin?'・解除壓制':'')+'）',msg);
+  }
+ }
+ if(buildSingleModal){
+  const stepTag='第 '+active.done+' / '+active.total+' 筆交戰檢定 · 座標 '+coord+(shot.side==='enemy'?'（規則 6.4.1 敵我同時射擊）':'');
+  lastDrawDuelHtml=
+   '<div class="ddb-vs">'+
+    '<span class="ddb-atk">⚔ 攻擊方：'+esc(atkWho)+'</span>'+
+    '<span class="ddb-arrow">➔</span>'+
+    '<span class="ddb-tgt">🎯 受擊方：'+esc(coord+' '+target.name)+'</span>'+
+   '</div>'+
+   '<div class="ddb-meta"><b>'+esc(stepTag)+'</b>｜修正：'+esc(ncmInfo.breakdown)+'</div>';
+  lastSingleShotCaption=line;
+ }
+ return true;
+}
+function finalizeActiveCombatOnCell(c,active,ctx){
+ for(const uid of (active.ammoUserIds||[])){
+  const u=s.units.find(x=>x.id===uid&&!x.casualty);
+  if(!u||typeof u.ammo!=='number'||u.ammo<=0||u._ammoSpentTurn===s.turn)continue;
+  u._ammoSpentTurn=s.turn;
+  const up=ctx.AT?.profile(s,u);
+  const ammoMsg=consumeAmmo(u,1);
+  if(ammoMsg)active.summary.push(u.name+((up&&(up.targetClass==='V'||up.targetClass==='A'))?' 基本火力量消耗彈藥（10.3）':' 射擊消耗彈藥')+ammoMsg);
+ }
+ if(active.unspottedBlocked)active.summary.push('敵軍尚未被發現（8.5），友軍無法開火');
  if(c.marks.includes('電話線')){
   let cutReason='';
   if(c.marks.some(m=>/^(?:來襲|空襲)/.test(m))){
-   const r2=G.draw(s,1,'電話線砲擊損毀檢定 '+G.nameAt(c)+'（4.3.4）')[0]?.rand?.[2]||2;
+   const r2=G.draw(s,1,'④ 電話線損毀檢定：'+G.nameAt(c)+' 受砲擊／空襲檢查（4.3.4）')[0]?.rand?.[2]||2;
+   const wg=s.pendingDraws?.at(-1);
+   if(wg)wg.detail='讀底部隨機數 R2='+r2+' ➔ '+(r2===1?'電話線被炸斷':'電話線完好');
    if(r2===1)cutReason='受來襲砲火／空襲切斷（R2=1，4.3.4）';
   }
   if(!cutReason){
    const hasNormEnemy=G.livingUnitsAt(s,c,'enemy').some(e=>!e.pinned&&!latKind(e));
    const hasNormFriend=G.livingUnitsAt(s,c,'friendly').some(f=>!f.pinned&&!latKind(f));
    if(hasNormEnemy&&!hasNormFriend){
-    const r3=G.draw(s,1,'敵軍切斷電話線檢定 '+G.nameAt(c)+'（4.3.4）')[0]?.rand?.[3]||3;
+    const r3=G.draw(s,1,'④ 電話線損毀檢定：'+G.nameAt(c)+' 敵軍切斷檢查（4.3.4）')[0]?.rand?.[3]||3;
+    const wg=s.pendingDraws?.at(-1);
+    if(wg)wg.detail='讀底部隨機數 R3='+r3+' ➔ '+(r3<=2?'遭敵軍切斷':'電話線未被發現');
     if(r3<=2)cutReason='遭敵軍發現並切斷（R3='+r3+'，4.3.4）';
    }
   }
   if(cutReason){
    c.marks=c.marks.map(m=>m==='電話線'?'電話線（斷線）':m);
-   summary.push(G.nameAt(c)+' 電話線'+cutReason+'，翻至斷線面（可依 4.2.1k 修復）');
+   active.summary.push(G.nameAt(c)+' 電話線'+cutReason+'，翻至斷線面（可依 4.2.1k 修復）');
   }
  }
+ if(!(s.foughtCells||[]).includes(G.nameAt(c)))s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
  G.updateActivityLevel?.(s);
- G.note(s,G.nameAt(c)+' 雙方戰鬥同時結算（6.4 / 7.0）：'+(summary.join('；')||'本牌無有效火力。'));
+ G.note(s,G.nameAt(c)+' 雙方戰鬥同時結算（6.4 / 7.0）：'+(active.summary.join('；')||'本牌無有效火力。'));
+ delete s.activeCombat;
+}
+function resolveCombatOnCell(c,acc){
+ const ctx=prepareCellCombatContext(c);
+ if(window.FOF_URBAN?.isUrban(c)){
+  if(!(s.foughtCells||[]).includes(G.nameAt(c)))s.foughtCells=[...(s.foughtCells||[]),G.nameAt(c)];
+  const recordUrban=(side,atkUnits,fallbackLabel,fallbackFrom,target,outcome,fatal,wasUnpinned,detailShort,fullNote)=>{
+   for(const a of atkUnits)mergeCombatRole(acc.roles,a.id,'attacker','⚔攻擊','對 '+G.nameAt(c)+' '+target.name+' 發動攻擊');
+   const tRole=outcome==='hit'?'hit':outcome==='pin'?'pinned':'miss';
+   const tBadge=outcome==='hit'?(fatal?'💀傷亡':'💥受傷'):outcome==='pin'?'⚡受壓制':'🛡未中';
+   mergeCombatRole(acc.roles,target.id,tRole,tBadge,fullNote||detailShort);
+   const shootersPayload=atkUnits.slice(0,4).map(a=>({piece:a.id,name:a.name,from:{x:a.x,y:a.y}}));
+   const atkLabel=atkUnits.length?atkUnits.slice(0,2).map(a=>G.nameAt(a)+' '+a.name).join('、')+(atkUnits.length>2?'等 '+atkUnits.length+' 單位':''):fallbackLabel;
+   const line='【'+atkLabel+'】 ➔ 攻擊 ➔ 【'+G.nameAt(c)+' '+target.name+'】：'+detailShort;
+   acc.events.push({kind:'fire',side,shooters:shootersPayload,shooter:shootersPayload[0]?.piece||null,from:shootersPayload[0]?.from||fallbackFrom,attackerTag:'⚔ 攻擊',target:target.name,targetPiece:target.id,to:{x:c.x,y:c.y},outcome,fatal:!!fatal,unpinned:!!wasUnpinned,impactTag:outcome==='hit'?(fatal?'💀 重創傷亡！':'💥 命中受傷！'):outcome==='pin'?'⚡ 受壓制！':'🛡 未命中',impactSub:detailShort,label:line});
+   acc.records.push(line);
+  };
+  const snap=new Map([...ctx.friends,...ctx.enemies].map(u=>[u.id,{steps:u.steps,pinned:!!u.pinned,casualty:!!u.casualty}]));
+  const uSum=window.FOF_URBAN.resolveUrbanCombatCell(s,c,{weaponFireBlockReason,consumeAmmo,applyHitEffect:ctx.applyHitEffect});
+  for(const e of ctx.enemies){
+   const b=snap.get(e.id);if(!b)continue;
+   if(e.casualty||e.steps<b.steps)recordUrban('friendly',ctx.fAttackers,ctx.fHazardMark,{x:c.x,y:0},e,'hit',!!e.casualty,false,e.casualty?'💀 命中成為傷亡':'💥 命中受傷（剩 '+e.steps+' 階）','城鎮交戰命中');
+   else if(e.pinned&&!b.pinned)recordUrban('friendly',ctx.fAttackers,ctx.fHazardMark,{x:c.x,y:0},e,'pin',false,false,'⚡ 遭火力壓制','城鎮交戰壓制');
+   else if(ctx.fAttackers.length)recordUrban('friendly',ctx.fAttackers,ctx.fHazardMark,{x:c.x,y:0},e,'miss',false,b.pinned&&!e.pinned,'🛡 未命中','城鎮交戰未命中');
+  }
+  for(const u of ctx.friends){
+   const b=snap.get(u.id);if(!b)continue;
+   if(u.casualty||u.steps<b.steps)recordUrban('enemy',ctx.eAttackers,ctx.eHazardMark,{x:c.x,y:s.rows},u,'hit',!!u.casualty,false,u.casualty?'💀 命中成為傷亡':'💥 命中受傷（剩 '+u.steps+' 階）','城鎮交戰命中');
+   else if(u.pinned&&!b.pinned)recordUrban('enemy',ctx.eAttackers,ctx.eHazardMark,{x:c.x,y:s.rows},u,'pin',false,false,'⚡ 遭敵火壓制','城鎮交戰壓制');
+   else if(ctx.eAttackers.length)recordUrban('enemy',ctx.eAttackers,ctx.eHazardMark,{x:c.x,y:s.rows},u,'miss',false,b.pinned&&!u.pinned,'🛡 未命中','城鎮交戰未命中');
+  }
+  G.updateActivityLevel?.(s);
+  G.note(s,G.nameAt(c)+' 城鎮雙方戰鬥同時結算（13.8.1）：'+(uSum.join('；')||'本牌各區域無有效火力。'));
+  return;
+ }
+ const active=ensureActiveCombatOnCell(c,ctx);
+ while(active.shots.length){
+  if(!executeNextActiveShot(c,active,ctx,acc,false))break;
+ }
+ finalizeActiveCombatOnCell(c,active,ctx);
+}
+function stepCombatShotOnCell(c){
+ if(window.FOF_URBAN?.isUrban(c))return resolveCombatCellsInEdit([c]);
+ lastDrawDuelHtml='';lastSingleShotCaption='';
+ const prevRoles=lastCombatReplay?.turn===s.turn&&lastCombatReplay.roles?lastCombatReplay.roles:[];
+ const prevRecs=lastCombatReplay?.turn===s.turn&&lastCombatReplay.records?lastCombatReplay.records:[];
+ const acc={events:[],records:[...prevRecs],roles:new Map(prevRoles)};
+ const ctx=prepareCellCombatContext(c);
+ const active=ensureActiveCombatOnCell(c,ctx);
+ const fired=executeNextActiveShot(c,active,ctx,acc,true);
+ const hasMoreLive=active.shots.some(sh=>{const t=s.units.find(u=>u.id===sh.targetId);return t&&!t.casualty;});
+ if(!fired||!hasMoreLive){
+  finalizeActiveCombatOnCell(c,active,ctx);
+ }else{
+  G.updateActivityLevel?.(s);
+  G.note(s,lastSingleShotCaption||(G.nameAt(c)+' 完成單筆交戰檢定'));
+ }
+ if(acc.events.length){
+  pendingMotionEvents=acc.events;
+  pendingCombatMeta={combatRecords:acc.records,combatRoles:acc.roles};
+ }
+ focus=c;
+ return true;
 }
 function resolveCombatCellsInEdit(cells){
+ lastDrawDuelHtml='';lastSingleShotCaption='';
  const prevRoles=lastCombatReplay?.turn===s.turn&&lastCombatReplay.roles?lastCombatReplay.roles:[];
  const prevRecs=lastCombatReplay?.turn===s.turn&&lastCombatReplay.records?lastCombatReplay.records:[];
  const acc={events:[],records:[...prevRecs],roles:new Map(prevRoles)};
  for(const c of cells)resolveCombatOnCell(c,acc);
+ flushBatchDrawsWithoutPopup();
  if(acc.events.length){
   pendingMotionEvents=acc.events;
   pendingCombatMeta={combatRecords:acc.records,combatRoles:acc.roles};
@@ -3512,11 +3688,19 @@ function tablePanel(){
   const combatCell=combatCells[0]||null;
   if(nextPc)h+=button('checkPC','判定 '+G.nameAt(nextPc)+'・PC '+nextPc.pc+'（3.7.2）','primary wide',nextPc.x+','+nextPc.y);
   else if(eligible.length>1)h+=button('choosePC','抽牌決定同級 PC 順序（3.7.2）','primary wide');
-  else if(combatCells.length>1){
-   h+=button('autoCombatAll','自動結算全部雙方戰鬥（'+combatCells.length+' 處交戰動畫・3.7.4）','primary wide')+
-      button('autoCombatCell','逐牌結算 '+G.nameAt(combatCell)+' 雙方戰鬥（3.7.4）','secondary wide',combatCell.x+','+combatCell.y);
-  }else if(combatCell){
-   h+=button('autoCombatCell','自動結算 '+G.nameAt(combatCell)+' 雙方戰鬥（3.7.4）','primary wide',combatCell.x+','+combatCell.y);
+  else if(combatCell){
+   const duel=previewNextCombatDuel(combatCell);
+   if(duel&&!duel.isEmpty){
+    h+='<div class="combat-duel-preview">'+
+     '<div class="cdp-head"><span>⚔ 待結算交戰（'+esc(duel.coord)+'・第 '+duel.idx+'/'+duel.total+' 筆）</span><small>'+(duel.side==='enemy'?'6.4.1 敵我同時還擊':'6.4 戰鬥檢定')+'</small></div>'+
+     '<div class="cdp-vs"><b>攻擊方：'+esc(duel.atkWho)+'</b> ➔ <b style="color:#991b1b">受擊方：'+esc(duel.targetName)+'</b></div>'+
+     '<div class="cdp-sub">'+esc(duel.breakdown)+'（單筆檢定僅抽 1 張牌；若 HIT 命中才加抽 1 張命中效果牌）</div>'+
+    '</div>';
+   }
+   const stepLbl=(duel&&!duel.isUrban&&!duel.isEmpty)?'⚔ 抽牌檢定：攻擊「'+duel.targetShort+'」（'+duel.idx+'/'+duel.total+'）':'⚔ 結算 '+G.nameAt(combatCell)+' 交戰（3.7.4）';
+   h+=button('stepCombatShot',stepLbl,'primary wide',combatCell.x+','+combatCell.y)+
+      button('autoCombatCell','⚡ 快速結算 '+G.nameAt(combatCell)+' 本牌交戰（略過翻牌窗直接看動畫）','secondary wide',combatCell.x+','+combatCell.y)+
+      (combatCells.length>1?button('autoCombatAll','⚡ 快速結算全部 '+combatCells.length+' 處交戰（略過翻牌窗直接看動畫）','flat wide'):'');
   }
  }
  return h+campaignUI.setupPanel(s);
@@ -3574,9 +3758,12 @@ function buildStickyFooterHtml(){
   const nextPc=G.nextPC(s),elig=G.pcCandidates(s),cCells=!nextPc&&!(elig.length>1)?getPendingCombatCells():[];
   if(nextPc){primaryBtnHtml=button('checkPC','判定 '+G.nameAt(nextPc)+'・PC '+nextPc.pc,'primary dock-main-btn',nextPc.x+','+nextPc.y);}
   else if(elig.length>1){primaryBtnHtml=button('choosePC','抽牌決定 PC 順序','primary dock-main-btn');}
-  else if(cCells.length>1){primaryBtnHtml=button('autoCombatAll','結算全部戰鬥 ('+cCells.length+')','primary dock-main-btn');subAdvHtml=button('advance',advLbl,'flat tiny');}
-  else if(cCells.length===1){primaryBtnHtml=button('autoCombatCell','結算 '+G.nameAt(cCells[0])+' 戰鬥','primary dock-main-btn',cCells[0].x+','+cCells[0].y);subAdvHtml=button('advance',advLbl,'flat tiny');}
-  else{primaryBtnHtml=button(advAct,advLbl,'primary dock-main-btn');}
+  else if(cCells.length>=1){
+   const duel=previewNextCombatDuel(cCells[0]);
+   const lbl=(duel&&!duel.isUrban&&!duel.isEmpty)?'⚔ 抽牌：攻擊「'+duel.targetShort+'」('+duel.idx+'/'+duel.total+')':'⚔ 結算 '+G.nameAt(cCells[0])+' 交戰';
+   primaryBtnHtml=button('stepCombatShot',lbl,'primary dock-main-btn',cCells[0].x+','+cCells[0].y);
+   subAdvHtml=button('advance',advLbl,'flat tiny');
+  }else{primaryBtnHtml=button(advAct,advLbl,'primary dock-main-btn');}
  }else if(s.phase==='enemy'){
   const enemies=s.units.filter(u=>u.side==='enemy'&&!u.casualty);
   const evKey=s.turn+'-enemy';
@@ -5649,6 +5836,7 @@ document.addEventListener('click',ev=>{
    s.enemyActReport={turn:s.turn,tableTitle:mainTableTitle,cardSeqText,entries:reportEntries};
    G.syncVofAndPdf?.(s);
    G.updateActivityLevel?.(s);
+   flushBatchDrawsWithoutPopup();
    lastNotice='依規則 ('+(isDefMode?'3.2.2':'3.4.2')+' / 8.6.2 敵軍活動檢查流程表・'+mainTableTitle+') 完成 '+reportEntries.length+' 項敵軍活動判定：'+(notes.length?notes.join('；'):'本階段無敵軍活動')+'。';
    G.note(s,lastNotice);
   });
@@ -5789,6 +5977,7 @@ document.addEventListener('click',ev=>{
     }
    }
    G.updateActivityLevel?.(s);
+   flushBatchDrawsWithoutPopup();
    G.note(s,'依規則 (3.5 / 4.4.3 / 8.15) 完成雙方俘虜與撤退階段：'+(notes.join('；')||'目前無符合俘虜或強制後撤條件之單位')+'。');
   });
   break;
@@ -6075,6 +6264,12 @@ document.addEventListener('click',ev=>{
  }
  case 'emptyContact':case 'finishContact':edit(()=>{const c=G.at(s,focus);if(!c?.pending)return false;s.activity=Number($('contactActivity').value);c.pending=false;G.note(s,G.nameAt(c)+(a==='emptyContact'?' 無可用組合，未發生接敵。':' 已完成接敵配置。')+'活動程度為'+actLabels[s.activity]+'。');});close();break;
  case 'tableDraw':tableDraw();break;
+ case 'stepCombatShot':{
+  const c=v?G.at(s,readPos(v)):getPendingCombatCells()[0];
+  if(!c)break;
+  edit(()=>stepCombatShotOnCell(c));
+  break;
+ }
  case 'autoCombatAll':{
   const cells=getPendingCombatCells();
   if(!cells.length)break;

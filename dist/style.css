@@ -259,24 +259,35 @@ body{min-width:1080px;--campaign-nav-height:42px}
 
 
 /* Printed faces and a reading area are separate, so annotations never obscure the cards. */
-#drawViewer{width:fit-content;min-width:min(660px,94vw);max-width:96vw;max-height:96dvh;background:#f3f3e8}
+#drawViewer{width:fit-content;min-width:min(620px,94vw);max-width:96vw;max-height:94dvh;background:#f3f3e8;overflow-y:auto}
 #drawViewer::backdrop{background:#14251fe0}
-.draw-head,.draw-foot{padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}
-.draw-head{background:var(--forest);color:#faf8ec}
-.draw-head small{font-size:.8rem;color:#d2dbc8}
-.draw-head h2{font-size:1.23rem}
-#drawCount{font:700 .95rem var(--mono);white-space:nowrap}
-#drawFaces{display:grid;grid-template-columns:repeat(var(--draw-cols),var(--draw-width));align-items:start;justify-content:center;gap:8px 12px;padding:12px 18px 8px}
-#drawFaces figure{margin:0;min-width:0;width:var(--draw-width);display:grid;gap:6px;justify-items:center}
-#drawFaces figcaption{width:100%;display:grid;line-height:1.22;color:#425a46;font-size:.88rem}
-#drawFaces figcaption span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#drawFaces figcaption strong{color:#233c2a}
+.draw-head,.draw-foot{padding:11px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.draw-head{position:sticky;top:0;z-index:3;background:var(--forest);color:#faf8ec}
+.draw-head small{font-size:.78rem;color:#d2dbc8}
+.draw-head h2{font-size:1.14rem}
+#drawCount{font:700 .9rem var(--mono);white-space:nowrap}
+.draw-duel-box{margin:10px 14px 2px;padding:9px 12px;background:#fff7ed;border:1.5px solid #f59e0b;border-left:4px solid #dc2626;border-radius:6px;font-size:.84rem;line-height:1.45;color:#1f2937}
+.draw-duel-box .ddb-vs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:800;font-size:.9rem;margin-bottom:3px}
+.draw-duel-box .ddb-atk{padding:2px 7px;border-radius:4px;background:#dbeafe;color:#1e40af;border:1px solid #93c5fd}
+.draw-duel-box .ddb-atk.enemy{background:#ffedd5;color:#9a3412;border-color:#fdba74}
+.draw-duel-box .ddb-tgt{padding:2px 7px;border-radius:4px;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.draw-duel-box .ddb-meta{font-size:.8rem;color:#4b5563}
+#drawFaces{display:grid;grid-template-columns:repeat(var(--draw-cols),var(--draw-width));align-items:start;justify-content:center;gap:10px 12px;padding:10px 14px 8px}
+#drawFaces figure{margin:0;min-width:0;width:var(--draw-width);display:grid;gap:5px;justify-items:center}
+#drawFaces figcaption{width:100%;display:grid;gap:2px;line-height:1.3;color:#334b37;font-size:.8rem}
+#drawFaces figcaption span.draw-why{white-space:normal;overflow-wrap:anywhere;font-weight:650;color:#2b4130}
+#drawFaces figcaption strong{color:#1b3121;font-size:.82rem}
+#drawFaces figcaption em.draw-detail{font-style:normal;display:block;margin-top:2px;padding:2px 6px;border-radius:4px;background:#fef3c7;border:1px solid #fcd34d;color:#78350f;font-size:.76rem;font-weight:700;line-height:1.28;overflow-wrap:anywhere}
 .draw-face,.draw-face:disabled{display:block;background:transparent;padding:0;border:0;opacity:1;cursor:zoom-in}
 .draw-face:disabled{cursor:default}
 .draw-face img{display:block;height:auto;width:var(--draw-width);object-fit:contain;box-shadow:0 2px 7px #2235264a;border-radius:3px}
-#drawHint{max-width:780px;margin:0 auto;padding:5px 20px 10px;line-height:1.45;color:#344936}
-.draw-foot{border-top:1px solid #c5ccb9;background:#e9eddf}
+#drawHint{max-width:780px;margin:0 auto;padding:6px 16px 10px;line-height:1.48;font-size:.86rem;color:#283d2b;white-space:pre-line}
+.draw-foot{position:sticky;bottom:0;z-index:3;border-top:1px solid #c5ccb9;background:#e9eddf}
 .draw-foot>div{display:flex;gap:6px}
+.combat-duel-preview{margin:6px 0 8px;padding:9px 11px;background:#fff7ed;border:1.5px solid #fb923c;border-left:4px solid #dc2626;border-radius:6px;font-size:.82rem;line-height:1.45}
+.combat-duel-preview .cdp-head{display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:800;color:#9a3412;margin-bottom:4px}
+.combat-duel-preview .cdp-row{margin:2px 0;color:#1f2937}
+.combat-duel-preview .cdp-why{margin-top:4px;padding-top:4px;border-top:1px dashed #fdba74;font-size:.77rem;color:#7c2d12}
 #panel[data-kind="courseMenu"]{width:790px}
 .course-intro{margin-bottom:14px}
 .lesson-list{margin:7px 0 16px;display:grid;gap:4px}
@@ -930,10 +941,12 @@ body{min-width:1080px;--campaign-nav-height:42px}
   pointer-events: none;
 }
 .combat-role-pill[data-role="attacker"] { background: #1d4ed8; }
+.combat-role-pill[data-role="target"] { background: #be123c; }
 .combat-role-pill[data-role="hit"] { background: #dc2626; }
 .combat-role-pill[data-role="pinned"] { background: #d97706; }
 .combat-role-pill[data-role="miss"] { background: #475569; }
 .map-chit[data-combat-role="attacker"] { box-shadow: 0 0 0 2.5px #60a5fa, 0 0 10px #3b82f6aa !important; z-index: 5; }
+.map-chit[data-combat-role="target"] { box-shadow: 0 0 0 2.5px #fb7185, 0 0 12px #e11d48cc !important; z-index: 6; }
 .map-chit[data-combat-role="hit"] { box-shadow: 0 0 0 2.5px #f87171, 0 0 12px #ef4444cc !important; z-index: 5; }
 .map-chit[data-combat-role="pinned"] { box-shadow: 0 0 0 2.5px #fbbf24, 0 0 10px #f59e0baa !important; z-index: 5; }
 
