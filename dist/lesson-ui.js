@@ -119,7 +119,7 @@ window.FOF_LESSON_UI=function({state,slots,switchState,edit,render,dialog,close,
   }
   case 'draw':
    art='<img class="cue-card" src="assets/action-back.webp" alt="行動牌背面">';
-   gesture=drawInstruction||'點桌上的行動牌組，每點一次翻一張。';
+   gesture=drawInstruction||'點擊下方按鈕抽取本步驟所需的行動牌。';
    break;
   case 'choice':
    art='<span class="cue-options" role="img" aria-label="選擇答案">'+t.options.map(()=>'<i></i>').join('')+'</span>';
@@ -161,7 +161,7 @@ window.FOF_LESSON_UI=function({state,slots,switchState,edit,render,dialog,close,
    (previousDraw&&!drawInstruction?feedback:'')+
    '<section class="lesson-reading" aria-label="本步手冊講解"><h2>'+esc(note.title)+'</h2>'+noteBody(note)+'</section>'+
    instruction(t,drawInstruction);
-  if(t.kind==='draw')body+=button('focusDraw','前往行動牌組','secondary wide');
+  if(t.kind==='draw')body+=button('lessonDraw','🃏 抽取行動牌','primary wide');
   if(t.kind==='choice')body+='<div class="answer-list">'+t.options.map((v,i)=>button('lessonAnswer',v,'',i)).join('')+'</div>';
   if(t.kind==='amount')body+='<form id="lessonAmount" class="lesson-amount"><label for="lessonNumber">'+esc(t.label||'數量')+'</label><div><input id="lessonNumber" name="amount" type="number" min="0" step="1" required><button type="submit" class="primary">登記</button></div></form>';
   if(t.figure)body+='<button type="button" class="lesson-figure" data-action="lessonFigure"><img src="'+esc(t.figure.src)+'" alt=""><span>'+esc(t.figure.alt)+'</span></button>';

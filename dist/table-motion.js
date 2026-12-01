@@ -162,34 +162,38 @@ function createPlayer(catalog){
   if(current!==run)return;
   path.arrow.remove();traveller.remove();run.tokens.delete(id);unitMask(run,id,false);
  }
+ const normCoord=v=>typeof v==='string'?v:(v&&Number.isInteger(v.x)&&Number.isInteger(v.y)?String.fromCharCode(65+v.x)+v.y:null);
  function counterAt(run,id,coord){
+  const cKey=normCoord(coord);
   const ghost=id&&run.tokens.get(id);
   if(ghost&&!ghost.hidden)return {x:parseFloat(ghost.style.left),y:parseFloat(ghost.style.top),w:ghost.offsetWidth};
-  const now=run.after.units.get(id),old=run.before.units.get(id);
-  return (now&&(!coord||now.coord===coord)?now:null)||old||cell(run.after,coord)||cell(run.before,coord);
+  const now=id&&run.after.units.get(id),old=id&&run.before.units.get(id);
+  return (now&&(!cKey||now.coord===cKey)?now:null)||old||(cKey&&(cell(run.after,cKey)||cell(run.before,cKey)))||null;
  }
  async function shoot(run,e){
-  const b=counterAt(run,e.target,e.to);
+  const targetId=(typeof e.targetPiece==='string'?e.targetPiece:e.targetPiece?.id)||e.target;
+  const toCoord=normCoord(e.to);
+  const b=counterAt(run,targetId,toCoord);
   if(!b)return;
-  const shooterIds=Array.isArray(e.shooters)&&e.shooters.length?e.shooters:(e.shooter?[e.shooter]:[]);
+  const rawShooters=Array.isArray(e.shooters)&&e.shooters.length?e.shooters:(e.shooter?[e.shooter]:[]);
   const attackerRings=[];
   const sources=[];
-  for(const sid of shooterIds.slice(0,4)){
-   const sp=counterAt(run,sid,null);
+  for(const sItem of rawShooters.slice(0,4)){
+   const sid=typeof sItem==='string'?sItem:(sItem?.piece||sItem?.id);
+   const sCoord=typeof sItem==='object'&&sItem?.from?normCoord(sItem.from):null;
+   const sp=counterAt(run,sid,sCoord);
    if(sp){
     sources.push(sp);
     const ar=create('span','motion-attacker-ring');
     ar.dataset.side=e.side||'friendly';
     pos(ar,sp);
     ar.style.setProperty('--diameter',Math.max(32,Math.min(68,(sp.w||32)+8))+'px');
-    const atag=create('b','attacker-tag');
-    atag.textContent=e.attackerTag||'⚔ 攻擊';
-    ar.append(atag);layer.append(ar);
-    attackerRings.push({ring:ar,chip:board.querySelector('.map-chit[data-value="'+CSS.escape(sid)+'"]'),sp});
+    layer.append(ar);
+    attackerRings.push({ring:ar,chip:sid&&(board.querySelector('[data-counter-id="'+CSS.escape(sid)+'"]')||board.querySelector('.map-chit[data-value="'+CSS.escape(sid)+'"]')),sp});
    }
   }
   if(!sources.length&&e.from){
-   const fc=counterAt(run,null,e.from);
+   const fc=counterAt(run,null,normCoord(e.from));
    if(fc)sources.push(fc);
   }
   const primarySource=sources[0]||{x:b.x,y:b.y-68};
@@ -211,7 +215,7 @@ function createPlayer(catalog){
   }
   const path=await showDirection(run,primarySource,b,'shot');
   if(current!==run){attackerRings.forEach(r=>r.ring.remove());extraPaths.forEach(p=>p.arrow.remove());return;}
-  if(e.outcome)await impact(run,e,b);
+  if(e.outcome)await impact(run,{...e,target:targetId},b);
   path.arrow.remove();
   extraPaths.forEach(p=>p.arrow.remove());
   attackerRings.forEach(r=>r.ring.remove());
@@ -221,9 +225,10 @@ function createPlayer(catalog){
   frameRoute(b,b);
   layer.dataset.stage='impact';
   const outcome=e.outcome;
-  const text=e.impactTag||({hit:e.fatal?'💀 重創傷亡！':'💥 命中受傷！',miss:e.unpinned?'↑ 未命中・解除壓制':'🛡 未命中',pin:'⚡ 受壓制！',success:'↶ 撤退'}[outcome]||'命中');
-  const ring=create('span','motion-impact');ring.dataset.outcome=outcome;ring.dataset.target=e.target||'';pos(ring,b);
-  ring.style.setProperty('--diameter',Math.max(38,Math.min(78,(e.target?b.w:38)||36)+12)+'px');
+  const targetId=(typeof e.targetPiece==='string'?e.targetPiece:e.targetPiece?.id)||e.target;
+  const text=e.impactTag||({hit:e.fatal?'傷亡退場!':'命中!',miss:'Miss!',pin:'受壓制!',success:'撤退!'}[outcome]||'命中!');
+  const ring=create('span','motion-impact');ring.dataset.outcome=outcome;ring.dataset.target=targetId||'';pos(ring,b);
+  ring.style.setProperty('--diameter',Math.max(36,Math.min(72,(targetId?b.w:36)||36)+10)+'px');
   if(outcome==='hit'){
    const burst=document.createElement('span');burst.className='motion-burst-svg';
    burst.innerHTML='<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,4 61,28 88,14 74,40 97,52 72,63 85,89 58,75 47,97 38,73 12,84 26,58 3,46 29,36 16,11 42,26" fill="#ff5722cc" stroke="#ffd54f" stroke-width="3"/><circle cx="50" cy="50" r="18" fill="#fff59d"/></svg>';
@@ -236,19 +241,20 @@ function createPlayer(catalog){
   const tag=create('b','impact-tag');tag.textContent=text;ring.append(tag);
   if(e.impactSub){const sub=create('span','impact-sub');sub.textContent=e.impactSub;ring.append(sub);}
   layer.append(ring);
-  const chip=e.target&&(run.tokens.get(e.target)||board.querySelector('.map-chit[data-value="'+CSS.escape(e.target)+'"]'));
-  const victim=chip||(!run.before.units.has(e.target)&&e.targetPiece&&token(run,{piece:e.targetPiece},b));
+  const chip=targetId&&(run.tokens.get(targetId)||board.querySelector('[data-counter-id="'+CSS.escape(targetId)+'"]')||board.querySelector('.map-chit[data-value="'+CSS.escape(targetId)+'"]'));
+  const pieceObj=typeof e.targetPiece==='object'?e.targetPiece:null;
+  const victim=chip||(!run.before.units.has(targetId)&&pieceObj&&token(run,{piece:pieceObj},b));
   const steady=[{opacity:1},{opacity:1}],reactions={
    hit:[{transform:'translateX(0)'},{transform:'translateX(-6px) rotate(-7deg) scale(1.1)',filter:'brightness(1.65) saturate(1.5)',offset:.14},{transform:'translateX(6px) rotate(6deg)',offset:.28},{transform:'translateX(-4px) rotate(-3deg)',offset:.42},{transform:'none',offset:.58},{transform:'none'}],
-   miss:[{filter:'brightness(1)'},{filter:'brightness(1.4)',offset:.25},{filter:'brightness(1)'}],
+   miss:[{filter:'brightness(1)'},{filter:'brightness(1.4)',offset:.25},{transform:'none'}],
    pin:[{transform:'translateY(0)'},{transform:'translateY(6px) scale(.86)',filter:'brightness(1.3)',offset:.22},{transform:'translateY(5px) translateX(-2px) scale(.88)',offset:.45},{transform:'translateY(5px) translateX(2px) scale(.88)',offset:.68},{transform:'none'}],
    success:[{transform:'none'},{transform:'translateY(-6px)',offset:.35},{transform:'none'}]
   };
-  const dur=e.fast?1150:1550;
-  const animations=[anim(run,ring,run.quiet?steady:[{opacity:.45,transform:'scale(.7)'},{opacity:1,transform:'scale(1.06)',offset:.16},{opacity:1,transform:'scale(1)',offset:.88},{opacity:.75}],dur)];
+  const dur=e.fast?1050:1400;
+  const animations=[anim(run,ring,run.quiet?steady:[{opacity:.45,transform:'scale(.7)'},{opacity:1,transform:'scale(1.06)',offset:.16},{opacity:1,transform:'scale(1)',offset:.88},{opacity:0}],dur)];
   if(victim)animations.push(anim(run,victim,run.quiet?steady:(reactions[outcome]||steady),dur));
   await Promise.all(animations);ring.remove();
-  if(victim&&!chip){victim.remove();run.tokens.delete(e.target);}
+  if(victim&&!chip){victim.remove();run.tokens.delete(targetId);}
  }
  function spark(run,e,p,ms){
   const mark=create('span','motion-signal');mark.dataset.kind=e.kind;mark.dataset.side=e.side||'neutral';

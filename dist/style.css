@@ -1062,9 +1062,31 @@ body{min-width:1080px;--campaign-nav-height:42px}
   line-height: 1.45;
 }
 .mobile-unit-toast b { color: #ffe58f; }
-.mobile-unit-toast .mut-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 3px; }
+.mobile-unit-toast .toast-head,
+.mobile-unit-toast .mut-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.mobile-unit-toast .toast-close {
+  margin-left: auto;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-unit-toast .toast-acts,
 .mobile-unit-toast .mut-acts { display: flex; gap: 6px; margin-top: 6px; }
-.mobile-unit-toast .mut-acts button { padding: 4px 9px; font-size: 12px; }
+.mobile-unit-toast .toast-acts button,
+.mobile-unit-toast .mut-acts button { padding: 4px 9px; font-size: 12px; min-height: 30px; }
 .pile-plt-pill {
   display: inline-block;
   font-style: normal;

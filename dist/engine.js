@@ -780,23 +780,36 @@ function computeIncomingHits(s){
  return incoming;
 }
 function incomingFireSummary(s,c){
- if(!s||!c)return {hits:[],shooters:[],friendlyShooters:[],enemyShooters:[],attackerCells:[],directions:[],bestNetWithVis:null};
+ if(!s||!c)return {hits:[],shooters:[],friendlyShooters:[],enemyShooters:[],attackerCells:[],friendlyAttackerCells:[],enemyAttackerCells:[],directions:[],bestNetWithVis:null,friendlyBestNetWithVis:null,enemyBestNetWithVis:null,friendlyCrossfire:false,enemyCrossfire:false};
  const hits=(computeIncomingHits(s).get(nameAt(c))||[]).filter(h=>h.shooter);
  const dedup=arr=>{const seen=new Set();return arr.filter(x=>x&&!seen.has(x.id)&&(seen.add(x.id),true));};
  const cellDedup=arr=>{const seen=new Set();return arr.filter(x=>x&&!seen.has(nameAt(x))&&(seen.add(nameAt(x)),true));};
- let bestNet=Infinity;
+ let bestNet=Infinity,fBestNet=Infinity,eBestNet=Infinity;
  for(const h of hits){
   const uVis=effectiveVisFor(s,c,h.shooter,h.dist,c);
-  bestNet=Math.min(bestNet,h.vofVal+uVis);
+  const net=h.vofVal+uVis;
+  bestNet=Math.min(bestNet,net);
+  if(h.side==='friendly')fBestNet=Math.min(fBestNet,net);
+  else if(h.side==='enemy')eBestNet=Math.min(eBestNet,net);
  }
+ const fHits=hits.filter(h=>h.side==='friendly');
+ const eHits=hits.filter(h=>h.side==='enemy');
+ const fDirs=new Set(fHits.map(h=>h.dirFromShooter).filter(Boolean));
+ const eDirs=new Set(eHits.map(h=>h.dirFromShooter).filter(Boolean));
  return {
   hits,
   shooters:dedup(hits.map(h=>h.shooter)),
-  friendlyShooters:dedup(hits.filter(h=>h.side==='friendly').map(h=>h.shooter)),
-  enemyShooters:dedup(hits.filter(h=>h.side==='enemy').map(h=>h.shooter)),
+  friendlyShooters:dedup(fHits.map(h=>h.shooter)),
+  enemyShooters:dedup(eHits.map(h=>h.shooter)),
   attackerCells:cellDedup(hits.map(h=>h.srcCell)),
+  friendlyAttackerCells:cellDedup(fHits.map(h=>h.srcCell)),
+  enemyAttackerCells:cellDedup(eHits.map(h=>h.srcCell)),
   directions:[...new Set(hits.map(h=>h.dirFromShooter).filter(Boolean))],
-  bestNetWithVis:Number.isFinite(bestNet)?bestNet:null
+  bestNetWithVis:Number.isFinite(bestNet)?bestNet:null,
+  friendlyBestNetWithVis:Number.isFinite(fBestNet)?fBestNet:null,
+  enemyBestNetWithVis:Number.isFinite(eBestNet)?eBestNet:null,
+  friendlyCrossfire:fDirs.size>=2,
+  enemyCrossfire:eDirs.size>=2
  };
 }
 function hasValidTargetForEnemyBasicFire(s,c,allowVehicles=false){
@@ -840,6 +853,12 @@ function syncVofAndPdf(s,opts={}){
     // 8.6.4 Cease fire if target card no longer has valid living friendly targets
     const hasSniper=shooters.some(({prof})=>prof.fire==='S!');
     if(!hasValidTargetForEnemyBasicFire(s,tc,hasSniper))return false;
+   }
+   if(pdf.side==='friendly'){
+    const hasSpottedE=!tc.marks.includes('未發現')&&livingUnitsAt(s,tc,'enemy').length>0;
+    // Never maintain an automatic friendly PDF onto a card with no spotted enemies, and never maintain ANY friendly PDF onto a friendly-only card!
+    if(!pdf.manual&&!hasSpottedE)return false;
+    if(!hasSpottedE&&livingUnitsAt(s,tc,'friendly').length>0)return false;
    }
    return true;
   });
@@ -925,6 +944,14 @@ function syncVofAndPdf(s,opts={}){
    c.marks=c.marks.filter(m=>m!==c.pdfVof);
    delete c.pdfVof;
   }
+  delete c.pdfVofSides;
+  delete c.crossfireSides;
+  if(!livingUnitsAt(s,c,'enemy').length){
+   c.marks=c.marks.filter(m=>!/^(?:集中火力|致命集中|友軍榴彈|致命榴彈|爆破攻擊|火焰攻擊)$/.test(m));
+  }
+  if(!livingUnitsAt(s,c,'friendly').length){
+   c.marks=c.marks.filter(m=>!/^(?:敵集中火力|敵軍榴彈)/.test(m));
+  }
   if(c._autoCrossfire){
    c.marks=c.marks.filter(m=>m!=='交叉火力');
    c._autoCrossfire=false;
@@ -965,11 +992,16 @@ function syncVofAndPdf(s,opts={}){
    vofHits.sort((a,b)=>a.vofVal-b.vofVal);
    const bestMark=vofHits[0].vofMark;
    tc.pdfVof=bestMark;
+   const fVofs=vofHits.filter(h=>h.side==='friendly').sort((a,b)=>a.vofVal-b.vofVal);
+   const eVofs=vofHits.filter(h=>h.side==='enemy').sort((a,b)=>a.vofVal-b.vofVal);
+   tc.pdfVofSides={friendly:fVofs[0]?.vofMark||null,enemy:eVofs[0]?.vofMark||null};
    if(!tc.marks.includes(bestMark))tc.marks.push(bestMark);
   }
-  // 6.2.4 Crossfire (-1): Placed whenever >= 2 PDFs from DIFFERENT directions point at this card (Pinned units DO count; Overhead from same direction does NOT!)
-  const distinctDirs=new Set(hits.map(h=>h.dirFromShooter).filter(Boolean));
-  if(distinctDirs.size>=2){
+  // 6.2.4 Crossfire (-1): Placed whenever >= 2 PDFs of the SAME side from DIFFERENT directions point at this card!
+  const fDirs=new Set(hits.filter(h=>h.side!=='enemy').map(h=>h.dirFromShooter).filter(Boolean));
+  const eDirs=new Set(hits.filter(h=>h.side==='enemy'||h.side==='scripted').map(h=>h.dirFromShooter).filter(Boolean));
+  tc.crossfireSides={friendly:fDirs.size>=2,enemy:eDirs.size>=2};
+  if(fDirs.size>=2||eDirs.size>=2){
    if(!tc.marks.includes('交叉火力')){
     tc.marks.push('交叉火力');
     tc._autoCrossfire=true;
@@ -1016,8 +1048,26 @@ function updatePendingFireMissions(s){
 }
 function cardHasVofOrMineForPin(s,c,forSide){
  if(!c||c.y===0)return false;
- // 3.7.3 Mines count as a VOF marker whether triggered or un-triggered!
- if(c.marks.some(m=>/^(?:VOF|來襲|空襲|間接迫砲|友軍榴彈|敵軍榴彈|致命榴彈|榴彈未命中|爆破|火焰|詭雷|闊刀|地雷|雷區)/i.test(m)))return true;
+ // 3.7.3 Mines count as a VOF marker whether triggered or un-triggered; ignore same-side friendly/enemy fire markers!
+ const hasHostileMark=c.marks.some(m=>{
+  if(/^(?:來襲|空襲|榴彈未命中|詭雷|闊刀|地雷|雷區)/i.test(m))return true;
+  if(forSide==='friendly'){
+   if(/^(?:敵軍榴彈|VOF\s+S!)/i.test(m))return true;
+   if(/^VOF\s+[SAHP]\b/i.test(m)){
+    if(c._friendlyFpl||c._friendlyShiftVof===m)return false;
+    if(c.pdfVof===m)return Boolean(c.pdfVofSides?.enemy);
+    return true;
+   }
+   return false;
+  }
+  if(/^(?:間接迫砲|友軍榴彈|致命榴彈|爆破|火焰)/i.test(m))return true;
+  if(/^VOF\s+[SAHP]\b/i.test(m)){
+   if(c.pdfVof===m)return Boolean(c.pdfVofSides?.friendly||c._friendlyFpl||c._friendlyShiftVof===m);
+   return true;
+  }
+  return false;
+ });
+ if(hasHostileMark)return true;
  if(unitsAt(s,c).some(u=>u.side==='marker'&&/^(?:vof-|incoming-|grenade|mine|claymore|booby-trap)/.test(u.art||'')))return true;
  const oppSide=forSide==='friendly'?'enemy':'friendly';
  if(oppSide==='enemy'&&c.marks.includes('未發現'))return false;
