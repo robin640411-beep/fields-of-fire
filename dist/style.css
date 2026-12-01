@@ -249,7 +249,7 @@ body{min-width:1080px;--campaign-nav-height:42px}
 #terrainPreview[data-unit-face] small{margin-top:8px;padding-top:6px;border-top:1px solid #687963;color:#dae4d4}
 .mapkey{border-top:1px solid #546950;gap:14px;flex-wrap:wrap;justify-content:flex-start;color:#d2dcc4;font-size:.79rem}
 .mapkey span{display:flex;align-items:center;gap:5px}
-.key-cmd-co{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #3b82f6;box-shadow:0 0 4px #2563ebcc}.key-cmd-staff{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #facc15;box-shadow:0 0 4px #eab308cc}.key-cmd-plt{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #22c55e;box-shadow:0 0 4px #16a34acc}.key-piece{width:10px;height:10px;background:#8eb36d;border:2px solid #45e080}.key-out-cmd{width:10px;height:10px;background:#7f8b6e;border:2px dashed #ff9f1c}.key-no-act{width:11px;height:11px;background:#787b78;border:1px solid #9ca3af;filter:grayscale(1);opacity:.72}.key-destination{width:12px;height:10px;border:1px dashed #f0c56d}.key-target{color:#f0c56d;font-style:normal}
+.key-cmd-co{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #3b82f6;box-shadow:0 0 4px #2563ebcc}.key-cmd-staff{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #facc15;box-shadow:0 0 4px #eab308cc}.key-cmd-plt{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #22c55e;box-shadow:0 0 4px #16a34acc}.key-line-radio{width:15px;height:4px;background:#92400e;border:1px solid #fef3c7;border-radius:2px}.key-line-phone{width:15px;height:4px;background:#7e22ce;border:1px solid #f3e8ff;border-radius:2px}.key-piece{width:10px;height:10px;background:#8eb36d;border:2px solid #45e080}.key-out-cmd{width:10px;height:10px;background:#7f8b6e;border:2px dashed #ff9f1c}.key-no-act{width:11px;height:11px;background:#787b78;border:1px solid #9ca3af;filter:grayscale(1);opacity:.72}.key-destination{width:12px;height:10px;border:1px dashed #f0c56d}.key-target{color:#f0c56d;font-style:normal}
 .mapkey .play-edge{margin-left:auto}
 .modalmessage{background:#f3dfab;color:#503c18;margin:0;padding:8px 16px;font-size:.9rem;font-weight:600}
 
@@ -806,6 +806,17 @@ body{min-width:1080px;--campaign-nav-height:42px}
   color: #b7c3ad !important;
   border-color: #60725a !important;
 }
+.comms-net-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px #09150ebb);
+}
+.comms-net-svg[hidden] { display: none !important; }
 .map-chit.unit-cmd-co {
   outline: 2.5px solid #2563eb;
   outline-offset: 1px;

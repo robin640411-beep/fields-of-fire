@@ -172,7 +172,16 @@ function init(s,m,previous,options={}){
  if(!options.company&&m.katusa?.standalone)for(const [i,exp] of m.katusa.standalone.entries()){
    const u=manifest.filter(u=>u.rifle)[i*3];u.name+='（韓籍班）';u.katusa=true;u.experience=exp;u.art=katusaArt(i);
  }
- deploy(s,m,manifest,s.patrol);if(options.series)s.series=options.series;if(m.weather){s.raining=true;s.weatherDue=true;}
+ deploy(s,m,manifest,s.patrol);
+ // Heartbreak Ridge Defense missions replace SCR536 with EE8 Field Telephones + 4 Phone Wires (cam-H.js p.34 / 4.3.4)
+ if(m.book==='H'&&m.mode==='defense'){
+  s.coTacMode='phone';
+  let wires=4;
+  for(const u of s.units.filter(x=>x.side==='friendly'&&/連指揮部|排指揮部|副官/.test(x.name))){
+   if(wires>0){u.phoneWire=(u.phoneWire||0)+1;wires--;}
+  }
+ }
+ if(options.series)s.series=options.series;if(m.weather){s.raining=true;s.weatherDue=true;}
 }
 function switchFormation(s,form){
  const m=G.scenario(s.id),old=s.startingForm;

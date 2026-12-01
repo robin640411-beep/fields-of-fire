@@ -288,7 +288,7 @@ function renderBoard(){
   }
  }
  $('board').closest('.board-pane').classList.toggle('worksheet-pane',sheet);
- if(sheet){$('mapSize').textContent='任務間';$('terrainGrid').innerHTML=lessons.worksheet();return;}
+ if(sheet){$('mapSize').textContent='任務間';$('terrainGrid').innerHTML=lessons.worksheet();renderCommsOverlay();return;}
  $('mapSize').textContent=s.cols+' × '+s.rows;
  const cells=s.map.slice().sort((a,b)=>b.y-a.y||a.x-b.x);
  const chosen=course()?lessons.chosen():selected;
@@ -297,6 +297,7 @@ function renderBoard(){
  grid.style.setProperty('--cols',s.cols);
  grid.innerHTML=cells.map(c=>tabletop.tile(s,c,destination(c),G.same(focus,c),chosen)).join('');
  sizeBoard();
+ renderCommsOverlay();
 }
 const scaleSteps=[46,60,72,88,104,128,152,180,220,268,325];
 let fixedWidth=null,faceWidth=152;
@@ -327,6 +328,7 @@ function sizeBoard(){
  $('fitBoard').setAttribute('aria-pressed',String(fixedWidth===null));
  document.querySelector('[data-action="zoomOut"]').disabled=faceWidth<=scaleSteps[0];
  document.querySelector('[data-action="zoomIn"]').disabled=faceWidth>=scaleSteps.at(-1);
+ renderCommsOverlay();
 }
 function boardZoom(direction){
  if(!direction){fixedWidth=null;}
@@ -748,81 +750,270 @@ function bestSpotEnemyOnCell(u,tc){
  if(!list.length)return null;
  return list.reduce((best,cur)=>spotDrawCount(u,tc,cur)>spotDrawCount(u,tc,best)?cur:best,list[0]);
 }
+function isFoOrFacUnit(x){
+ return Boolean(x&&/觀測|空管|\bfo\b|arty-fo|fac/i.test((x.id||'')+' '+(x.name||''))&&!isCoHq(x)&&!isBnHq(x)&&!isCoStaff(x));
+}
 function hasRadio(u){
  if(!u||u.commsLost)return false;
  if(u.radio)return true;
  const s1=String(u.id||'')+' '+String(u.name||'');
- return /^(co-hq|co-xo|first-sgt|hq\d*|vn-hq4|mtr|arty-fo|fo|fac|hmg-hq|tank)/i.test(u.id||'')||/指揮部|排部|HQ|副官|士官長|觀測員|FAC|迫砲|戰車/i.test(s1);
+ return /^(?:company-)?(co-hq|co-xo|first-sgt|hq\d*|vn-hq4|mtr|arty-fo|fo|fac|hmg-hq|tank)/i.test(u.id||'')||/指揮部|排部|HQ|副官|士官長|觀測員|FAC|迫砲|迫擊砲|戰車/i.test(s1);
 }
-function hasPhoneLink(a,b){
- // 4.3.4 Field Telephones & Wire: unbroken chain of adjacent cards with intact '電話線' or Primary Staging Area (y===0)
- if(!a||!b||a.commsLost||b.commsLost||!hasRadio(a)||!hasRadio(b))return false;
+function hasCoTacRadio(u){
+ // 4.3.3(1) Forward Observers and FACs CANNOT use the CO TAC network!
+ return Boolean(u&&!u.casualty&&hasRadio(u)&&!isFoOrFacUnit(u));
+}
+function findPhonePath(a,b){
+ // 4.3.4 Field Telephones & Wire + 4.3.3(1) CO HQ Hub Rule:
+ // - Phone units themselves count as phone wire nodes ("電話算子本身也視為電話線，可延伸網路"), including phones of other nets!
+ // - Staging Area (y === 0) has built-in phone wire connecting all Staging cards and adjacent Row 1 phone/wire cards (2.5A).
+ // - CO TAC phone network MUST include the CO HQ phone in its connected wire component (no need to connect to Staging if CO HQ is in the component!).
+ if(!a||!b||a.commsLost||b.commsLost||!hasRadio(a)||!hasRadio(b))return null;
+ if(isFoOrFacUnit(a)||isFoOrFacUnit(b))return null;
+ const phoneMode=s.coTacMode==='phone';
+ const anyWireOnMap=s.map.some(c=>c.y>0&&c.marks.includes('電話線'));
+ if(!phoneMode&&!anyWireOnMap)return null;
  const start=G.at(s,a),goal=G.at(s,b);
- if(!start||!goal)return false;
- const hasNode=c=>Boolean(c&&(c.y===0||c.marks.includes('電話線')));
- if(!hasNode(start)||!hasNode(goal))return false;
- const seen=new Set([G.nameAt(start)]),q=[start];
- while(q.length){
-  const cur=q.shift();
-  if(G.same(cur,goal))return true;
-  for(const nxt of s.map){
+ if(!start||!goal)return null;
+ const isPhoneNode=c=>{
+  if(!c)return false;
+  if(c.y===0||c.marks.includes('電話線'))return true;
+  if(phoneMode)return G.livingUnitsAt(s,c,'friendly').some(x=>!x.commsLost&&hasRadio(x));
+  return false;
+ };
+ if(!isPhoneNode(start)||!isPhoneNode(goal))return null;
+ const adjNodes=cur=>s.map.filter(nxt=>{
+  if(G.same(cur,nxt)||!isPhoneNode(nxt))return false;
+  if(cur.y===0&&nxt.y===0)return Math.abs(cur.x-nxt.x)===1;
+  return G.near(cur,nxt);
+ });
+ // 1) Find full connected component from start to verify 4.3.3(1) CO HQ hub requirement
+ const compSeen=new Set([G.nameAt(start)]),compQ=[start];
+ while(compQ.length){
+  const cur=compQ.shift();
+  for(const nxt of adjNodes(cur)){
    const k=G.nameAt(nxt);
-   if(seen.has(k))continue;
-   const linked=(cur.y===0&&nxt.y===0)||G.near(cur,nxt);
-   if(linked&&hasNode(nxt)){seen.add(k);q.push(nxt);}
+   if(!compSeen.has(k)){compSeen.add(k);compQ.push(nxt);}
   }
  }
- return false;
-}
-function inComms(hq,u,actionKind=''){
- if(!hq||!u)return false;
- if(hq.id===u.id)return true;
- const AT=window.FOF_AT,up=AT?.profile(s,u);
- // 10.1.1 & 10.8.1 Vehicle communication rules
- if(up&&(up.targetClass==='V'||up.targetClass==='A')){
-  if(up.softSkin){
-   if(hq.embarkedOn===u.id)return true;
-   if(hq.x===u.x&&hq.y===u.y&&!hq.pinned&&!u.pinned)return true;
-   if(hq.y===0&&u.y===0)return true;
-   return false;
+ if(!compSeen.has(G.nameAt(goal)))return null;
+ const coInMission=s.units.some(isCoHq);
+ if(coInMission){
+  const coHub=s.units.find(x=>x.side==='friendly'&&!x.casualty&&isCoHq(x)&&!x.commsLost&&!s.coCommsLost&&hasRadio(x));
+  const coCell=coHub&&G.at(s,coHub);
+  if(!coCell||!isPhoneNode(coCell)||!compSeen.has(G.nameAt(coCell)))return null;
+ }else if(![...compSeen].some(k=>k.endsWith('0'))){
+  return null;
+ }
+ // 2) Reconstruct shortest cell-by-cell wire path from start to goal
+ const parent=new Map([[G.nameAt(start),null]]),cellByKey=new Map([[G.nameAt(start),start]]),q=[start];
+ while(q.length){
+  const cur=q.shift(),ck=G.nameAt(cur);
+  if(G.same(cur,goal)){
+   const path=[];let p=ck;
+   while(p){path.unshift(cellByKey.get(p));p=parent.get(p);}
+   return path;
   }
-  if(unitPlatoon(hq)==='tank'&&unitPlatoon(u)==='tank')return !hq.commsLost&&!u.commsLost;
-  if(hq.y===0&&u.y===0)return true;
-  return hasRadio(hq)&&!u.commsLost;
+  for(const nxt of adjNodes(cur)){
+   const nk=G.nameAt(nxt);
+   if(parent.has(nk))continue;
+   parent.set(nk,ck);cellByKey.set(nk,nxt);q.push(nxt);
+  }
+ }
+ return null;
+}
+function hasPhoneLink(a,b){
+ return Boolean(findPhonePath(a,b));
+}
+function findRadioPath(hq,u){
+ // 4.3.5A/B/C Radio Networks + 4.3.3(1) CO HQ Hub Rule
+ if(!hq||!u||hq.commsLost||u.commsLost)return null;
+ const hc=G.at(s,hq),uc=G.at(s,u);
+ if(!hc||!uc)return null;
+ const AT=window.FOF_AT,up=AT?.profile(s,u);
+ // 10.1.1 Tank Platoon & Armored Vehicle Radio Net
+ if(up&&(up.targetClass==='V'||up.targetClass==='A')&&!up.softSkin){
+  if(unitPlatoon(hq)==='tank'&&unitPlatoon(u)==='tank')return [hc,uc];
+  if(hasRadio(hq))return [hc,uc];
+  return null;
+ }
+ // 4.3.5C Advanced Hand-Held Squad Radios (ICOM / PRR): Platoon HQ <-> own platoon squads on same/adjacent card
+ if((u.squadRadio||hq.squadRadio||conf()?.squadRadios)&&unitPlatoon(hq)&&unitPlatoon(hq)===unitPlatoon(u)&&(G.same(hc,uc)||G.near(hc,uc))){
+  return [hc,uc];
+ }
+ // 4.3.3(2) BN TAC Net (Bn HQ <-> CO HQ via SCR300/PRC25 backpack VHF radio)
+ if(((isBnHq(hq)&&isCoHq(u))||(isCoHq(hq)&&isBnHq(u)))&&hasRadio(hq)&&hasRadio(u)&&!s.coCommsLost){
+  return [hc,uc];
+ }
+ // 4.3.3(1) If CO TAC is configured to Field Telephones ('phone'), CO TAC cannot mix radios!
+ if(s.coTacMode==='phone')return null;
+ if(!hasCoTacRadio(hq)||!hasCoTacRadio(u))return null;
+ const bk=conf()?.book;
+ const isEarlyScr536=(bk==='N'||bk==='K'||bk==='H')&&!conf()?.vhfCoTac;
+ const canDirectCoTac=(x,y)=>{
+  if(!hasCoTacRadio(x)||!hasCoTacRadio(y))return false;
+  if(!isEarlyScr536)return true; // 4.3.5B Backpack / VHF-FM (PRC25) works anywhere on map/staging
+  // 4.3.5A Early Hand-Held SCR536: CANNOT operate under Cover on map (y > 0), and requires Daylight LOS ignoring smoke!
+  if((x.y>0&&x.covered)||(y.y>0&&y.covered))return false;
+  const cx=G.at(s,x),cy=G.at(s,y);
+  if(window.FOF_URBAN&&(window.FOF_URBAN.isUrban(cx)||window.FOF_URBAN.isUrban(cy))&&!window.FOF_URBAN.canSeeCells(s,cx,cy,x))return false;
+  return Boolean(G.canTraceDaylightRadioLos?.(s,cx,cy,x,y));
+ };
+ const coInMission=s.units.some(isCoHq);
+ if(coInMission){
+  // 4.3.3(1) Company HQ's radio is the CO TAC hub; units without LOS to CO HQ cannot communicate via CO TAC!
+  const coHub=s.units.find(x=>x.side==='friendly'&&!x.casualty&&isCoHq(x));
+  if(!coHub||s.coCommsLost||!hasCoTacRadio(coHub))return null;
+  const coCell=G.at(s,coHub);
+  if(hq.id===coHub.id)return canDirectCoTac(coHub,u)?[hc,uc]:null;
+  if(u.id===coHub.id)return canDirectCoTac(hq,coHub)?[hc,uc]:null;
+  if(!canDirectCoTac(hq,coHub)||!canDirectCoTac(coHub,u))return null;
+  if(canDirectCoTac(hq,u)||G.same(hc,coCell)||G.same(uc,coCell))return [hc,uc];
+  return [hc,coCell,uc];
+ }
+ return canDirectCoTac(hq,u)?[hc,uc]:null;
+}
+function commsLinkDetail(hq,u,actionKind=''){
+ if(!hq||!u)return null;
+ const hc=G.at(s,hq),uc=G.at(s,u);
+ if(!hc||!uc)return null;
+ if(hq.id===u.id)return {kind:'self',cells:[hc]};
+ const AT=window.FOF_AT,up=AT?.profile(s,u);
+ // 10.8.1 Soft-skinned vehicles (Jeep/Truck) have no radio; require embarked, same card unpinned, or Staging
+ if(up&&(up.targetClass==='V'||up.targetClass==='A')&&up.softSkin){
+  if(hq.embarkedOn===u.id||(hq.x===u.x&&hq.y===u.y&&!hq.pinned&&!u.pinned))return {kind:'visual',cells:[hc]};
+  if(hq.y===0&&u.y===0)return {kind:'staging',cells:[hc,uc]};
+  return null;
  }
  // 4.3.1 Visual / Verbal communication: same card & same location (same cover state or urban comms), both unpinned
  // Exception (4.3.1): Unpinned HQ/Staff MAY issue Remove Pin (4.2.3a) & subsequent Urge (4.2.1b) to a Pinned unit via Visual/Verbal!
  if(hq.x===u.x&&hq.y===u.y){
-  const uc=G.at(s,u);
   const sameCoverLoc=Boolean(hq.covered)===Boolean(u.covered)&&(!hq.covered||String(hq.upperStory||'')===String(u.upperStory||''));
   const sameLoc=window.FOF_URBAN?.isUrban(uc)?window.FOF_URBAN.sameUrbanComms(uc,hq,u):sameCoverLoc;
   const pinOk=!hq.pinned&&(!u.pinned||actionKind==='rally'||actionKind==='urgeRally');
-  if(sameLoc&&pinOk)return true;
+  if(sameLoc&&pinOk)return {kind:'visual',cells:[hc]};
  }
- // 2.5A Primary Staging Area cards share LOS & built-in phone net, and connect to adjacent Row 1 map cards
- if(hq.y===0&&u.y===0)return true;
- if(((hq.y===0&&u.y===1)||(u.y===0&&hq.y===1))&&G.near(hq,u)&&!hq.commsLost&&!u.commsLost)return true;
- // 4.3.4 Field Telephone wire network (works across cards, different cover locations, or while Pinned!)
- if(hasPhoneLink(hq,u))return true;
- // 4.3.5C Advanced Hand-Held Squad Radios (ICOM / PRR): Platoon HQ communicates with same/adjacent-card squads
- if((u.squadRadio||hq.squadRadio||conf()?.squadRadios)&&!hq.commsLost&&!u.commsLost&&unitPlatoon(hq)&&unitPlatoon(hq)===unitPlatoon(u)&&(G.same(hq,u)||G.near(hq,u)))return true;
- // 4.3.5A/B Radio net
- if(hasRadio(hq)&&hasRadio(u)){
-  // 4.3.3 Forward Observers & FAC are NOT on CO TAC radio net (must use visual/verbal, Staging, or phone wire to receive CO/Plt orders)
-  const isFoOrFac=x=>/觀測|空管|\bfo\b|arty-fo|fac/i.test((x.id||'')+' '+(x.name||''))&&!isCoHq(x)&&!isBnHq(x)&&!isCoStaff(x);
-  if(isFoOrFac(u)||isFoOrFac(hq))return false;
-  // 4.3.5A Early Hand-Held SCR536 (WWII N / Korea K CO TAC net on map y > 0): requires daylight LOS & cannot operate under Cover!
-  const bk=conf()?.book;
-  const onEarlyCoTac=(bk==='N'||bk==='K')&&!isBnHq(hq)&&!isBnHq(u)&&hq.y>0&&u.y>0;
-  if(onEarlyCoTac){
-   if(hq.covered||u.covered)return false;
-   const hc=G.at(s,hq),uc2=G.at(s,u);
-   if(hc&&uc2&&(hc.faceDown||uc2.faceDown||Math.max(Math.abs(hc.x-uc2.x),Math.abs(hc.y-uc2.y))>3))return false;
-   if(window.FOF_URBAN&&(window.FOF_URBAN.isUrban(hc)||window.FOF_URBAN.isUrban(uc2))&&!window.FOF_URBAN.canSeeCells(s,hc,uc2,hq))return false;
+ // 4.3.4 Field Telephone network (Purple line — works across cards, different cover locations, or while Pinned!)
+ const phoneCells=findPhonePath(hq,u);
+ if(phoneCells)return {kind:'phone',cells:phoneCells};
+ // 4.3.5 Radio network (Brown line — works across cards, different cover locations, or while Pinned!)
+ const radioCells=findRadioPath(hq,u);
+ if(radioCells)return {kind:'radio',cells:radioCells};
+ // 2.5A Primary Staging Area cards share communication within y === 0
+ if(hq.y===0&&u.y===0)return {kind:'staging',cells:[hc,uc]};
+ return null;
+}
+function inComms(hq,u,actionKind=''){
+ return Boolean(commsLinkDetail(hq,u,actionKind));
+}
+function centerMostUnitOnCell(cell,cardEl,boardRect){
+ // When a terrain card has multiple units, pick the single unit closest to the center of the card (grid-area p1)!
+ const living=G.unitsAt(s,cell).filter(x=>x.side!=='marker'&&!x.casualty);
+ if(!living.length)return null;
+ if(cardEl&&boardRect&&boardRect.width>0){
+  const faceEl=cardEl.querySelector('.board-face');
+  const fr=faceEl?.getBoundingClientRect();
+  if(fr&&fr.width>0&&fr.height>0){
+   const cx=fr.left+fr.width/2,cy=fr.top+fr.height/2;
+   let bestUnit=null,bestDist=Infinity,bestPos=null;
+   for(const u of living){
+    const el=cardEl.querySelector('[data-counter-id="'+CSS.escape(u.id)+'"]');
+    const r=el?.getBoundingClientRect();
+    if(r&&r.width>0&&r.height>0){
+     const ux=r.left+r.width/2,uy=r.top+r.height/2;
+     const d=Math.hypot(ux-cx,uy-cy);
+     if(d<bestDist-0.5){
+      bestDist=d;bestUnit=u;
+      bestPos={x:ux-boardRect.left,y:uy-boardRect.top,isUnit:true,unitId:u.id};
+     }
+    }
+   }
+   if(bestPos)return bestPos;
   }
-  return true;
  }
- return false;
+ // Deterministic fallback (first unit in contents() sits in grid-area p1 at the exact center of the card!)
+ const u0=living[0];
+ return {x:cell.x*140+70,y:(s.rows-cell.y)*190+95,isUnit:true,unitId:u0.id};
+}
+function cellOverlayAnchor(cell,boardRect){
+ const grid=$('terrainGrid');
+ const cardEl=grid?.querySelector?.('.card-location[data-coord="'+cell.x+','+cell.y+'"]')||null;
+ const unitHit=centerMostUnitOnCell(cell,cardEl,boardRect);
+ if(unitHit)return unitHit;
+ if(cardEl&&boardRect&&boardRect.width>0){
+  const wireEl=cardEl.querySelector('[data-piece-art="phone-line"]');
+  const wr=wireEl?.getBoundingClientRect();
+  if(wr&&wr.width>0&&wr.height>0){
+   return {x:wr.left-boardRect.left+wr.width/2,y:wr.top-boardRect.top+wr.height/2,isUnit:true,unitId:'phone-line'};
+  }
+  const faceEl=cardEl.querySelector('.board-face');
+  const fr=faceEl?.getBoundingClientRect();
+  if(fr&&fr.width>0&&fr.height>0){
+   return {x:fr.left-boardRect.left+fr.width/2,y:fr.top-boardRect.top+fr.height/2,isUnit:false,unitId:''};
+  }
+ }
+ return {x:cell.x*140+70,y:(s.rows-cell.y)*190+95,isUnit:false,unitId:cell.marks?.includes('電話線')?'phone-line':''};
+}
+function renderCommsOverlay(){
+ const svg=$('commsNetSvg');
+ if(!svg)return;
+ if(!isTable()||quick()||course()||s.outcome||s.phase!=='orders'||!s.activeCmd||s.activeCmd==='general'){
+  svg.innerHTML='';svg.hidden=true;return;
+ }
+ const actHq=friendlyHqs().find(x=>x.id===s.activeCmd);
+ const hqCell=actHq&&G.at(s,actHq);
+ if(!actHq||!hqCell){svg.innerHTML='';svg.hidden=true;return;}
+ const boardEl=$('board');
+ const br=boardEl?.getBoundingClientRect?.()||{left:0,top:0,width:0,height:0};
+ const segMap=new Map(); // Deduplicate shared segments (especially shared Phone Wire trunks!)
+ for(const u of s.units){
+  if(u.side!=='friendly'||u.casualty||u.id===actHq.id)continue;
+  if(!hasExecutableAction(u))continue;
+  const link=commsLinkDetail(actHq,u)||((u.pinned&&commsLinkDetail(actHq,u,'rally'))||null);
+  if(!link||(link.kind!=='radio'&&link.kind!=='phone'))continue;
+  const cells=link.cells||[];
+  if(cells.length<2&&G.same(hqCell,G.at(s,u)))continue;
+  for(let i=0;i<cells.length-1;i++){
+   const cA=cells[i],cB=cells[i+1];
+   if(!cA||!cB||G.same(cA,cB))continue;
+   const kA=G.nameAt(cA),kB=G.nameAt(cB);
+   const pairKey=link.kind+':'+(kA<kB?kA+'-'+kB:kB+'-'+kA);
+   if(!segMap.has(pairKey)){
+    segMap.set(pairKey,{kind:link.kind,fromCell:cA,toCell:cB,fromKey:kA,toKey:kB,stagingBus:link.kind==='phone'&&cA.y===0&&cB.y===0});
+   }
+  }
+ }
+ if(!segMap.size){svg.innerHTML='';svg.hidden=true;return;}
+ const w=Math.max(1,boardEl?.scrollWidth||boardEl?.offsetWidth||600);
+ const h=Math.max(1,boardEl?.scrollHeight||boardEl?.offsetHeight||600);
+ svg.setAttribute('viewBox','0 0 '+w+' '+h);
+ let defs='<defs>'+
+  '<marker id="comms-arrow-radio" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.2" markerHeight="5.2" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#92400e" stroke="#fef3c7" stroke-width="0.8"/></marker>'+
+  '<marker id="comms-arrow-phone" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.2" markerHeight="5.2" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#7e22ce" stroke="#f3e8ff" stroke-width="0.8"/></marker>'+
+  '</defs>';
+ let linesHtml='';
+ for(const seg of segMap.values()){
+  const pA=cellOverlayAnchor(seg.fromCell,br);
+  const pB=cellOverlayAnchor(seg.toCell,br);
+  const dx=pB.x-pA.x,dy=pB.y-pA.y,len=Math.hypot(dx,dy);
+  if(len<2)continue;
+  const ux=dx/len,uy=dy/len;
+  const trimA=pA.isUnit?Math.min(13,len*0.26):4;
+  const trimB=pB.isUnit?Math.min(13,len*0.26):4;
+  const x1=(pA.x+ux*trimA).toFixed(1),y1=(pA.y+uy*trimA).toFixed(1);
+  const x2=(pB.x-ux*trimB).toFixed(1),y2=(pB.y-uy*trimB).toFixed(1);
+  const isPhone=seg.kind==='phone';
+  const stroke=isPhone?'#7e22ce':'#92400e';
+  const halo=isPhone?'#f3e8ff':'#fef3c7';
+  const dash=seg.stagingBus?' stroke-dasharray="7 5"':'';
+  const markers=seg.stagingBus?'':' marker-start="url(#comms-arrow-'+seg.kind+')" marker-end="url(#comms-arrow-'+seg.kind+')"';
+  linesHtml+='<g class="comms-net-seg comms-'+seg.kind+'" data-comms-type="'+seg.kind+'" data-from-card="'+seg.fromKey+'" data-to-card="'+seg.toKey+'" data-from-unit="'+(pA.unitId||'')+'" data-to-unit="'+(pB.unitId||'')+'">'+
+   '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+halo+'" stroke-width="6.5" stroke-linecap="round" opacity="0.9"/>'+
+   '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+stroke+'" stroke-width="3.6" stroke-linecap="round"'+dash+markers+'/>'+
+   '</g>';
+ }
+ svg.innerHTML=defs+linesHtml;
+ svg.hidden=false;
 }
 function isTripodMG(u){
  return /重機槍|HMG|\.30|\.50/i.test((u?.name||'')+(u?.id||'')+(u?.art||''));
@@ -2506,9 +2697,10 @@ function tablePanel(){
         }).join('')+'</div>';
       }
      }
+     const netModeTag=s.coTacMode==='phone'?'☎️ 野戰電話網（紫色連線・4.3.4）':'📡 無線電網（棕色連線・4.3.5）';
      h+='<div class="sidebox" style="margin:6px 0;padding:10px;background:'+boxTheme.bg+';border:2px solid '+boxTheme.bd+';border-radius:6px">'+
       '<div style="font-size:.9rem;color:'+boxTheme.fg+';margin-bottom:3px"><b>🎖 目前行動時段：'+esc(actHq.name)+'</b>'+(isNamedFireTeamFace(actHq)?' <small>[火力組面僅能命令自身・4.1.4]</small>':'')+'</div>'+
-      '<div style="font-size:.8rem;color:'+boxTheme.fg+';margin-bottom:4px">'+boxTheme.tag+'</div>'+
+      '<div style="font-size:.8rem;color:'+boxTheme.fg+';margin-bottom:4px">'+boxTheme.tag+'　｜　'+netModeTag+'</div>'+
       '<div style="font-size:.83rem;color:#1f2937;margin-bottom:6px">本時段尚可花費 <b>'+usable+' 點</b>　｜　持有 '+pts+' 點・已花 '+spent+'/'+cap+' 點'+(isBnHq(actHq)?'（營部不保留）':'・保留上限 '+hqSaveCap(actHq))+'</div>'+
       subActBox+
       button('finishHqImpulse','結束「'+actHq.name+'」時段（'+(saveAfter>0?'不花費／保留 '+saveAfter+' 點':'0 點完成')+' ➔ '+nextHint+'）','primary wide',actHq.id)+

@@ -518,6 +518,33 @@ function canSeeInVis(s,fromCell,toCell,observerUnit=null,targetUnit=null){
  }
  return true;
 }
+function canTraceDaylightRadioLos(s,fromCell,toCell,observerUnit=null,targetUnit=null){
+ // 4.3.5A Early Hand-Held Radio (SCR536) LOS:
+ // Evaluated as Daylight (ignores night/weather visibility) and ignores Smoke!
+ // 2.5A Primary Staging Area cards (y === 0) share LOS with each other and with adjacent Row 1 map cards.
+ if(!fromCell||!toCell)return false;
+ if((fromCell.y>0&&fromCell.faceDown)||(toCell.y>0&&toCell.faceDown))return false;
+ if(fromCell.y===0&&toCell.y===0)return true;
+ const dx=toCell.x-fromCell.x,dy=toCell.y-fromCell.y;
+ const dist=Math.max(Math.abs(dx),Math.abs(dy));
+ if(dist===0||dist===1)return true;
+ if(dist>3)return false;
+ // 5.2.1 LOS can ONLY be traced along the 8 straight cardinal/diagonal lines (never knight's-move offsets!)
+ if(dx!==0&&dy!==0&&Math.abs(dx)!==Math.abs(dy))return false;
+ const sx=Math.sign(dx),sy=Math.sign(dy),entryDir=compassDir(-sx,-sy),exitDir=compassDir(sx,sy);
+ const fromLevel=fromCell.y===0?1:elevationOf(s,fromCell,observerUnit);
+ const toLevel=toCell.y===0?1:elevationOf(s,toCell,targetUnit);
+ const low=Math.min(fromLevel,toLevel),high=Math.max(fromLevel,toLevel);
+ for(let i=1;i<dist;i++){
+  const mid=at(s,{x:fromCell.x+i*sx,y:fromCell.y+i*sy});
+  if(!mid||(mid.y>0&&mid.faceDown))return false;
+  const midLevel=mid.y===0?1:elevationOf(s,mid,null);
+  if(midLevel>high||(low<high&&midLevel===high))return false; // 5.2.2 Higher or plateau card blocks LOS to lower card
+  if(midLevel<high&&midLevel<=low)continue; // 5.2.2 Elevated hill sees over strictly lower card regardless of dark borders
+  if(mid.y>0&&!clearBordersAt(mid,entryDir,exitDir))return false; // 5.2.1 Dark terrain border blocks equal/slope LOS
+ }
+ return true;
+}
 function coordCell(s,code){
  const m=/^([A-Z])(\d+)$/i.exec(String(code||'').trim());
  if(!m)return null;
@@ -1656,5 +1683,5 @@ function validSave(s,inDraw=false){
  if(s.id==='T1'&&(s.units.length!==7||!templates.every(t=>s.units.some(u=>u.id===t[0]))))return false;
  return ['points','saved','spent','serial','drawCount','activity'].every(k=>Number.isInteger(s[k])&&s[k]>=0)&&s.activity<=3;
 }
-Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,coordCell,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,phasesFor,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,hasLosBlockingMark,isUnitInUpperStory,elevationOf,hasWhiteEdge,clearBordersAt,terrainCoverFor,coverCountAt,isDiagonalBlockedByPdf,canSeeInVis,unitFireProfile,canEngageTargetAlongRay,setCardPdf,clearCardPdfs,incomingFireSummary,syncVofAndPdf,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
+Object.assign(E,{hillLayers,hqEvent,card,terrain,scenario,nameAt,same,near,at,coordCell,unitsAt,livingUnitsAt,infantryStepsAt,isUnoccupied,isOccupied,cardStatusLabel,shuffle,note,draw,recordDraw,training,tabletop,isTable,trainingStatus,atThird,movers,allowedMove,moveTraining,advanceTraining,phasesFor,advanceTable(s){const old=s.phase,ok=advanceTable(s);if(ok&&window.FOF_CAMPAIGNS&&s.id!=='Q1'&&scenario(s.id)?.book)window.FOF_CAMPAIGNS.afterPhase(s,old);return ok;},placeObjective,needed,goals,pcCheck,pcCandidates,nextPC,choosePC,contactGroup,setPC,secured,isClear,phaseNames,validSave,piece,updateActivityLevel,weatherVis,lightVis,totalVis,illumOffset,isIlluminated,nightVisionType,smokeModAt,effectiveVisFor,hasLosBlockingMark,isUnitInUpperStory,elevationOf,hasWhiteEdge,clearBordersAt,terrainCoverFor,coverCountAt,isDiagonalBlockedByPdf,canSeeInVis,canTraceDaylightRadioLos,unitFireProfile,canEngageTargetAlongRay,setCardPdf,clearCardPdfs,incomingFireSummary,syncVofAndPdf,updatePendingFireMissions,pinRecoveryStep,refreshEnemyVofAndPdf,processRunnersForOrders});
 })();

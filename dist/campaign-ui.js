@@ -246,6 +246,18 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     html+='<div class="formation-grid"><label>階段線 PL 1 <select id="plLine1">'+rowOpts(pls[0]||0)+'</select></label><label>階段線 PL 2 <select id="plLine2">'+rowOpts(pls[1]||0)+'</select></label></div>';
    }
   }
+  if(m.book!=='V'&&m.mode!=='patrol'){
+   const curNet=s.coTacMode==='phone'?'phone':'radio';
+   html+='<h3>連戰術網通信方式（4.3.3–4.3.5）</h3>';
+   if(locked){
+    html+='<p><b>'+(curNet==='phone'?'EE8 野戰電話網（紫色連線・4.3.4，含 4 條電話線）':'SCR536 無線電網（棕色連線・4.3.5A，需日間視線且掩蔽下不可用）')+'</b></p>';
+   }else{
+    html+='<div class="formation-grid"><label>連戰術網器材 <select id="coTacModeSel">'+
+     opt('radio','SCR536 無線電（棕色連線・需視線且掩蔽下不可用・4.3.5A）',curNet==='radio')+
+     opt('phone','EE8 野戰電話＋4 條電話線（紫色連線・掩蔽與壓制下可跨牌通話・4.3.4）',curNet==='phone')+
+     '</select></label></div>';
+   }
+  }
   html+='<h3>信號煙火預設指令（2.3.4 / 4.4.1）</h3>';
   const colors=[['red','紅色星簇信號彈'],['green','綠色星簇信號彈'],['white','白色星簇信號彈']];
   if(locked){
@@ -364,6 +376,19 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
      const pl1=Number($('plLine1')?.value||0),pl2=Number($('plLine2')?.value||0);
      const pls=[...new Set([pl1,pl2].filter(r=>r>=1&&r<=s.rows))].sort((a,b)=>a-b);
      s.phaseLines=pls;
+     const netSel=$('coTacModeSel')?.value;
+     if(netSel==='phone'||netSel==='radio'){
+      const prevNet=s.coTacMode||'radio';
+      s.coTacMode=netSel;
+      if(netSel==='phone'&&prevNet!=='phone'){
+       let wires=4;
+       for(const u of s.units.filter(x=>x.side==='friendly'&&!x.casualty&&/連指揮部|排部|排指揮部|副官/.test(x.name))){
+        if(wires>0){u.phoneWire=(u.phoneWire||0)+1;wires--;}
+       }
+      }else if(netSel==='radio'&&prevNet==='phone'){
+       for(const u of s.units.filter(x=>x.side==='friendly'))delete u.phoneWire;
+      }
+     }
      const plan={};
      for(const sel of document.querySelectorAll('.pyro-plan-sel'))plan[sel.dataset.color]=sel.value;
      if(Object.keys(plan).length)s.pyroPlan=plan;
