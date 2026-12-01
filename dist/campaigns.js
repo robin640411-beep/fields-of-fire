@@ -160,7 +160,7 @@ function deploy(s,m,manifest,patrol=1){
    }else{
      p={x:i%m.cols,y};
    }
-   s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,p.x,p.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience||'line',max:u.max??u.steps,ammo:u.ammo,skills:clone(u.skills||[]),attached:!!u.attachment});
+   s.units.push({...G.piece('company-'+u.id,u.name,u.id,u.steps,p.x,p.y,'friendly',u.art),rosterId:u.attachment?null:u.id,experience:u.experience||'line',max:u.max??u.steps,ammo:u.ammo,skills:clone(u.skills||[]),attached:!!u.attachment,...(u.platoon?{platoon:u.platoon}:{}),...(u.command?{command:true}:{})});
  }
  s.company=clone(manifest);
 }

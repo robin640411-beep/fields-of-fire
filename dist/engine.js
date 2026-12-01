@@ -1109,6 +1109,13 @@ function advanceTable(s){
    const gs=goals(s);s.outcome=gs.length&&gs.every(g=>g.done)?'win':'loss';note(s,s.outcome==='win'?'任務目標全部達成。':'回合用盡，尚有未達成的目標。');return true;
   }
   window.FOF_AT?.resetPhaseFlags?.(s);
+  // 4.1.4 Wipe any saved Command Points on HQs/Staff converted to Casualty, Paralyzed, or Litter
+  for(const u of s.units){
+   if(u.side==='friendly'&&(u.casualty||u.latType==='paralyzed'||u.latType==='litter')&&s.tracks?.[u.id]>0){
+    s.tracks[u.id]=0;
+    if(s.commandAreas)s.commandAreas[u.id]='done';
+   }
+  }
   updateActivityLevel(s);
   const prevVis=s.vis;
   s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.finishedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.coActivatedByBn;delete s.coWasActivatedTurn;delete s.pinRecoveredTurn;delete s.canUrge;delete s.defPcPlacedTurn;

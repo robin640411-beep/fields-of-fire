@@ -247,9 +247,9 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .piece-legend dd{margin:1px 0 0;color:#f5f4e9;overflow-wrap:anywhere}
 #terrainPreview[data-unit-face] small,#terrainPreview[data-unit-face] .marker-rule{grid-column:1/-1;max-height:4.5em;overflow:auto}
 #terrainPreview[data-unit-face] small{margin-top:8px;padding-top:6px;border-top:1px solid #687963;color:#dae4d4}
-.mapkey{border-top:1px solid #546950;gap:18px;justify-content:flex-start;color:#d2dcc4;font-size:.79rem}
-.mapkey span{display:flex;align-items:center;gap:6px}
-.key-piece{width:10px;height:10px;background:#8eb36d;border:2px solid #45e080}.key-out-cmd{width:10px;height:10px;background:#7f8b6e;border:2px dashed #ff9f1c}.key-no-act{width:10px;height:10px;background:#6d6f6a;border:2px solid #e05252;opacity:.85}.key-destination{width:12px;height:10px;border:1px dashed #f0c56d}.key-target{color:#f0c56d;font-style:normal}
+.mapkey{border-top:1px solid #546950;gap:14px;flex-wrap:wrap;justify-content:flex-start;color:#d2dcc4;font-size:.79rem}
+.mapkey span{display:flex;align-items:center;gap:5px}
+.key-cmd-co{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #3b82f6;box-shadow:0 0 4px #2563ebcc}.key-cmd-staff{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #facc15;box-shadow:0 0 4px #eab308cc}.key-cmd-plt{width:11px;height:11px;background:#7c9a6c;border:2.5px solid #22c55e;box-shadow:0 0 4px #16a34acc}.key-piece{width:10px;height:10px;background:#8eb36d;border:2px solid #45e080}.key-out-cmd{width:10px;height:10px;background:#7f8b6e;border:2px dashed #ff9f1c}.key-no-act{width:11px;height:11px;background:#787b78;border:1px solid #9ca3af;filter:grayscale(1);opacity:.72}.key-destination{width:12px;height:10px;border:1px dashed #f0c56d}.key-target{color:#f0c56d;font-style:normal}
 .mapkey .play-edge{margin-left:auto}
 .modalmessage{background:#f3dfab;color:#503c18;margin:0;padding:8px 16px;font-size:.9rem;font-weight:600}
 
@@ -806,13 +806,31 @@ body{min-width:1080px;--campaign-nav-height:42px}
   color: #b7c3ad !important;
   border-color: #60725a !important;
 }
+.map-chit.unit-cmd-co {
+  outline: 2.5px solid #2563eb;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #60a5fa, 0 0 10px #2563ebcc, 0 1px 4px #0e1d13cc;
+  z-index: 3;
+}
+.map-chit.unit-cmd-staff {
+  outline: 2.5px solid #eab308;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #fde047, 0 0 10px #eab308cc, 0 1px 4px #0e1d13cc;
+  z-index: 3;
+}
+.map-chit.unit-cmd-plt {
+  outline: 2.5px solid #16a34a;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #4ade80, 0 0 10px #16a34acc, 0 1px 4px #0e1d13cc;
+  z-index: 3;
+}
 .map-chit.unit-actionable {
   box-shadow: 0 0 0 2px #45e080, 0 1px 4px #0e1d13cc;
 }
 .map-chit.unit-out-of-cmd {
-  outline: 2.5px dashed #ff9f1c;
-  outline-offset: 1px;
-  box-shadow: 0 0 0 1px #422400, 0 1px 4px #0e1d13cc;
+  outline: none;
+  filter: grayscale(1) contrast(.92) brightness(.86);
+  opacity: .6;
 }
 .map-chit.unit-out-of-cmd-init {
   outline: 2.5px dashed #ff9f1c;
@@ -820,13 +838,18 @@ body{min-width:1080px;--campaign-nav-height:42px}
   box-shadow: 0 0 0 2px #45e080, 0 1px 4px #0e1d13cc;
 }
 .map-chit.unit-cannot-act {
-  outline: 2px solid #e05252;
-  outline-offset: 0px;
-  filter: saturate(.58) brightness(.84);
-  opacity: .84;
+  outline: none;
+  box-shadow: none;
+  filter: grayscale(1) contrast(.92) brightness(.86);
+  opacity: .6;
 }
-.map-chit.chosen, .map-chit[data-next-spotlight="true"] {
-  outline: 3px solid #ffd866 !important;
+.map-chit.chosen {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 2px #ffffff, 0 0 14px 3px #ffffffbb !important;
+  z-index: 6 !important;
+}
+.map-chit[data-next-spotlight="true"] {
+  outline: 3px solid #38bdf8 !important;
   outline-offset: 2px !important;
   filter: none !important;
   opacity: 1 !important;
@@ -895,10 +918,15 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .map-chit[data-combat-role="hit"] { box-shadow: 0 0 0 2.5px #f87171, 0 0 12px #ef4444cc !important; z-index: 5; }
 .map-chit[data-combat-role="pinned"] { box-shadow: 0 0 0 2.5px #fbbf24, 0 0 10px #f59e0baa !important; z-index: 5; }
 
+.pile-choice.unit-cmd-co, .ubtn.unit-cmd-co { border: 2px solid #2563eb; box-shadow: 0 0 0 1px #93c5fd; background: #eff6ff; }
+.pile-choice.unit-cmd-staff, .ubtn.unit-cmd-staff { border: 2px solid #eab308; box-shadow: 0 0 0 1px #fde047; background: #fefce8; }
+.pile-choice.unit-cmd-plt, .ubtn.unit-cmd-plt { border: 2px solid #16a34a; box-shadow: 0 0 0 1px #86efac; background: #f0fdf4; }
 .pile-choice.unit-actionable, .ubtn.unit-actionable { border: 2px solid #2e9e5b; }
-.pile-choice.unit-out-of-cmd, .ubtn.unit-out-of-cmd { border: 2px dashed #ea580c; background: #fff8ed; }
+.pile-choice.unit-out-of-cmd, .ubtn.unit-out-of-cmd { border: 1.5px solid #cbd5e1; opacity: .68; background: #f1f5f9; }
+.pile-choice.unit-out-of-cmd img, .ubtn.unit-out-of-cmd img { filter: grayscale(1); opacity: .65; }
 .pile-choice.unit-out-of-cmd-init, .ubtn.unit-out-of-cmd-init { border: 2px dashed #d97706; box-shadow: inset 3px 0 0 #2e9e5b; }
-.pile-choice.unit-cannot-act, .ubtn.unit-cannot-act { border: 1.5px solid #dc2626; opacity: .82; background: #f6eeee; }
+.pile-choice.unit-cannot-act, .ubtn.unit-cannot-act { border: 1.5px solid #cbd5e1; opacity: .68; background: #f1f5f9; }
+.pile-choice.unit-cannot-act img, .ubtn.unit-cannot-act img { filter: grayscale(1); opacity: .62; }
 .pile-state-pill, .pile-combat-pill {
   display: inline-block;
   font-style: normal;
@@ -909,9 +937,12 @@ body{min-width:1080px;--campaign-nav-height:42px}
   margin-left: 4px;
   vertical-align: middle;
 }
+.pile-state-pill.cmd-co { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+.pile-state-pill.cmd-staff { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+.pile-state-pill.cmd-plt { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .pile-state-pill.actionable { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .pile-state-pill.out-of-cmd, .pile-state-pill.out-of-cmd-init { background: #ffedd5; color: #9a3412; border: 1px dashed #fb923c; }
-.pile-state-pill.cannot-act { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.pile-state-pill.cannot-act { background: #e2e8f0; color: #475569; border: 1px solid #cbd5e1; }
 .pile-combat-pill.attacker { background: #dbeafe; color: #1e40af; }
 .pile-combat-pill.hit { background: #fee2e2; color: #991b1b; }
 .pile-combat-pill.pinned { background: #fef3c7; color: #92400e; }
