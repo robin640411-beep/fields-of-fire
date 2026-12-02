@@ -506,19 +506,7 @@ body{min-width:1080px;--campaign-nav-height:42px}
   white-space: nowrap;
 }
 .board-phase:empty { display: none; }
-.rule-ref {
-  display: inline;
-  padding: 0 4px;
-  margin: 0 1px;
-  border: 0;
-  border-bottom: 1.5px dashed #8a6d2b;
-  border-radius: 3px;
-  background: #f2e8c9;
-  color: #263b2e;
-  font: 700 .92em/1.3 var(--mono);
-  vertical-align: baseline;
-}
-.rule-ref:hover { background: #ead9a6; filter: none; }
+.rule-ref { display: none !important; }
 #ruleDialog { width: min(520px, calc(100vw - 24px)); z-index: 40; }
 #ruleDialog .modalcontent p { line-height: 1.7; font-size: .96rem; }
 #langGateway { width: min(460px, calc(100vw - 24px)); z-index: 50; }

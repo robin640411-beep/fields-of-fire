@@ -9,11 +9,11 @@ let entries=[],offset=0,enlarged=null,onClose=null,baseDesc='',duelHtml='',hasMo
 const pad=id=>String(id).padStart(2,'0');
 const pageCap=()=>window.innerWidth<=640?4:8;
 function cardZoneSummary(id){
- if(id===51)return '重洗牌（2.2.3）：不計入本次要求抽牌張數；完成當次抽牌後將全副 51 張洗混。';
+ if(id===51)return '重洗牌：不計入本次要求抽牌張數；完成當次抽牌後將全副 51 張洗混。';
  const c=window.FOF?.card?.(id);
  if(!c)return '';
  const icons=[c.contact&&'Contact',c.cover&&'Cover',c.rally&&'Rally',c.spot&&'準星',c.infiltrate&&'滲透',c.grenade&&'榴彈',c.bursts>0&&('爆炸×'+c.bursts),c.short&&'Short',c.hq&&'HQ',(c.jam||c.id===38||c.id===49)&&'卡彈Jam'].filter(Boolean).join('・')||'無圖示';
- return '2.8 判讀｜命令 '+c.command+'/'+c.initiative+' ｜ 嘗試區：'+icons+'（AT +'+c.at+'）｜ 命中 老'+c.hitEffect.veteran+'/般'+c.hitEffect.line+'/新'+c.hitEffect.green+' ｜ R6='+c.rand[6]+'・R10='+c.rand[10];
+ return '判讀｜命令 '+c.command+'/'+c.initiative+' ｜ 嘗試區：'+icons+'（AT +'+c.at+'）｜ 命中 老'+c.hitEffect.veteran+'/般'+c.hitEffect.line+'/新'+c.hitEffect.green+' ｜ R6='+c.rand[6]+'・R10='+c.rand[10];
 }
 function render(){
  const cap=pageCap();
@@ -36,7 +36,7 @@ function render(){
   const order=document.createElement('span'),title=document.createElement('strong');
   order.className='draw-why';
   if(entry.id===51){
-   order.textContent='🔄 翻出重洗牌（規則 2.2.3 不計入張數，自動補抽下一張）';
+   order.textContent='🔄 翻出重洗牌（不計入張數，自動補抽下一張）';
    title.textContent='重洗牌（Reshuffle）';
   }else{
    order.textContent=entry.why;

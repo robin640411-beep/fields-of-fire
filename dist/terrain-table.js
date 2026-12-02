@@ -12,7 +12,7 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
    notes.push(window.FOF_URBAN.cardSummary(c));
    for(const [sk,sv] of Object.entries(c.urban.sectorSmoke||{})){
     const [z,lv]=sk.split(':');
-    notes.push(window.FOF_URBAN.zoneLabel(c,z,Number(lv||0))+'：'+sv+'（13.9.3）');
+    notes.push(window.FOF_URBAN.zoneLabel(c,z,Number(lv||0))+'：'+sv+'');
    }
   }
   const nextPC=c.pc&&!window.FOF_COURSE.has(s.id)&&s.id!=='Q1'&&G.isTable(s)&&G.nextPC(s)===c;
@@ -133,7 +133,7 @@ window.FOF_TERRAIN_TABLE=function({state,catalog,esc,pic,terrain,backFace,backNa
   const stLabel=layer===null&&G.cardStatusLabel?G.cardStatusLabel(s,cell):'';
   const infSteps=layer===null&&cell.y>0&&G.infantryStepsAt?G.infantryStepsAt(s,cell):null;
   return '<p class="legend-summary">'+esc(summary)+'</p>'+
-   (stLabel?'<p class="legend-pieces"><b>牌面狀態</b>　'+esc(stLabel)+(infSteps!==null?'　｜　步兵容量 '+infSteps+'/16 階（傷亡不計・1.2.3G）':'')+'</p>':'')+
+   (stLabel?'<p class="legend-pieces"><b>牌面狀態</b>　'+esc(stLabel)+(infSteps!==null?'　｜　步兵容量 '+infSteps+'/16 階（傷亡不計）':'')+'</p>':'')+
    '<dl>'+description.rows.map(row).join('')+'</dl>'+
    notes.map(label=>'<p class="legend-pieces"><b>'+esc(label)+'</b>　'+esc(FOF_MARKER_GUIDE.explain('',label,'',s.id))+'</p>').join('')+
    (units.length?'<p class="legend-pieces"><b>本牌算子</b>　'+names(units)+'</p>':'')+

@@ -78,9 +78,9 @@ function shelters(s,c){
 }
 function occupancyError(art,units){
   const live=units.filter(u=>!u.casualty&&u.side!=='marker');
-  if(new Set(live.map(u=>u.side)).size>1)return '同一處掩蔽只能容納同一方的單位（5.3）。';
+  if(new Set(live.map(u=>u.side)).size>1)return '同一處掩蔽只能容納同一方的單位。';
   const limit={bunker:4,pillbox:2,'deep-bunker':3,cave:3,tower:1}[art];
-  return limit&&live.reduce((n,u)=>n+(u.steps||0),0)>limit?'這處掩蔽的上限是 '+limit+' 階（5.3.2–5.3.4）。':'';
+  return limit&&live.reduce((n,u)=>n+(u.steps||0),0)>limit?'這處掩蔽的上限是 '+limit+' 階。':'';
 }
 function leave(s,u){
  const cell=FOF.at(s,u);
@@ -162,7 +162,7 @@ function layout(s,c,units,raw){
    const sidePrefix=pdfSides?.length?(pdfSides.includes('friendly')&&pdfSides.includes('enemy')?'雙方主要射向':pdfSides.includes('friendly')?'友軍主要射向':'敵軍主要射向'):'主要射向';
    const entry=placement==='boundary'
     ?{...m,info:to?here+' 與 '+to+' 的交界':'可在地圖標記中指定相鄰牌邊',bearing}
-    :{...m,label:to?sidePrefix+' → '+to:m.label,info:to?sidePrefix+'：由 '+here+' 射向 '+to+'（6.3）':'選擇此標記可指定射向',bearing};
+    :{...m,label:to?sidePrefix+' → '+to:m.label,info:to?sidePrefix+'：由 '+here+' 射向 '+to+'':'選擇此標記可指定射向',bearing};
    if(bearing&&!edges.some(v=>v.art===m.art&&v.bearing.angle===bearing.angle))edges.push(entry);else if(!bearing)center.push(entry);
    locations.push(entry);
   }else if(bound||placement==='target'){
@@ -176,7 +176,7 @@ function layout(s,c,units,raw){
      if(group){(group.conditions||=[]).push(entry);continue;}
     }
     ids.forEach(id=>addUnit(id,m));
-   }else{const entry={...m,info:/遺落/.test(m.label)||['scr536','prc25','extra-bazooka'].includes(m.art)?'遺落於本牌，友軍可依 4.2.2h 拾取':'作用於本牌目標'};center.push(entry);locations.push(entry);}
+   }else{const entry={...m,info:/遺落/.test(m.label)||['scr536','prc25','extra-bazooka'].includes(m.art)?'遺落於本牌，友軍可拾取':'作用於本牌目標'};center.push(entry);locations.push(entry);}
   }else if(placement==='vof'){
    (vofs[m.scope]||vofs.top).push(m);
   }else{

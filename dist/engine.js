@@ -45,7 +45,7 @@ function draw(s,n,why){
     out.push(id);s.discard.push(id);
   }
   recordDraw(s,seen,why,remaining,reshuffle);
-  if(reshuffle){s.deck=newDeck(false);s.discard=[];note(s,'依規則 §2 抽到重洗牌，完成本次抽牌後自動重新洗混全副 51 張行動牌。');}
+  if(reshuffle){s.deck=newDeck(false);s.discard=[];note(s,'抽到重洗牌，完成本次抽牌後自動重新洗混全副 51 張行動牌。');}
   return out.map(card);
 }
 const templates=[
@@ -91,15 +91,15 @@ function isClear(s,c){return !!c?.hadPC && !c.pc && !c.pending && !isOccupied(s,
 function secured(s,c){return isClear(s,c)&&isOccupied(s,c,'friendly');}
 function cardStatusLabel(s,c){
  if(!c)return '';
- if(c.y===0)return '集結區（無堆疊上限・1.2.6）';
+ if(c.y===0)return '集結區（無堆疊上限）';
  const f=isOccupied(s,c,'friendly'),e=isOccupied(s,c,'enemy');
- if(secured(s,c))return '已控制牌（己方佔據＋已肅清・1.2.6）';
- if(isClear(s,c))return '已肅清牌（無人・1.2.6）';
- if(f&&e)return '有人牌：雙方共同佔據（1.2.6）';
- if(f)return '有人牌：己方佔據'+(c.pc||c.pending?'（尚有 PC 待結算）':'')+'（1.2.6）';
- if(e)return '有人牌：敵方佔據（1.2.6）';
- if(c.pc||c.pending)return '潛在接敵牌（無單位但有 PC，非無人牌・1.2.6）';
- return '無人牌（1.2.6）';
+ if(secured(s,c))return '已控制牌（己方佔據＋已肅清）';
+ if(isClear(s,c))return '已肅清牌（無人）';
+ if(f&&e)return '有人牌：雙方共同佔據';
+ if(f)return '有人牌：己方佔據'+(c.pc||c.pending?'（尚有 PC 待結算）':'')+'';
+ if(e)return '有人牌：敵方佔據';
+ if(c.pc||c.pending)return '潛在接敵牌（無單位但有 PC，非無人牌）';
+ return '無人牌';
 }
 function atThird(s){return s.units.filter(u=>u.y===3).length;}
 function validPos(s,p){return p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.x<s.cols&&p.y>=0&&p.y<=s.rows&&!!at(s,p);}
@@ -130,7 +130,7 @@ function moveTraining(s,uid,p,group=false){
  const us=movers(s,uid,group),cost=group?2:1;
  for(const u of us){if(p.y!==0||u.y!==0)u.exposed=true;u.x=p.x;u.y=p.y;u.moved=s.phase;}
  s.points-=cost;s.spent+=cost;
- note(s,(group?'全排移動（'+us.length+' 枚）':us[0].name)+'移至 '+nameAt(p)+'，花費 '+cost+' 點；依規則 §4.2.2a 抵達新牌後自動標記暴露並失去原本掩蔽。');
+ note(s,(group?'全排移動（'+us.length+' 枚）':us[0].name)+'移至 '+nameAt(p)+'，花費 '+cost+' 點；抵達新牌後自動標記暴露並失去原本掩蔽。');
  if(atThird(s)===7){s.outcome='win';note(s,'七枚算子全數抵達第三列，演練完成。');}
  return true;
 }
@@ -138,13 +138,13 @@ function advanceTraining(s){
  if(s.outcome)return false;
  if(s.phase==='ready'){
   const c=draw(s,1,'排部啟動')[0];s.phase='command';s.spent=0;s.points=s.saved+c.command;s.saved=0;
-  note(s,'依規則 §4 抽取啟動命令 '+c.command+' 點，本時段最多花費 6 點。');
+  note(s,'抽取啟動命令 '+c.command+' 點，本時段最多花費 6 點。');
  }else if(s.phase==='command'){
   s.saved=Math.min(6,s.points);const c=draw(s,1,'一般主動行動')[0];s.phase='initiative';s.spent=0;
-  s.points=Math.floor(c.initiative/2);note(s,'依規則 §4 排部保留 '+s.saved+' 點；主動值 '+c.initiative+'，單排折半捨去後可用 '+s.points+' 點一般主動點。');
+  s.points=Math.floor(c.initiative/2);note(s,'排部保留 '+s.saved+' 點；主動值 '+c.initiative+'，單排折半捨去後可用 '+s.points+' 點一般主動點。');
  }else if(s.phase==='initiative'){
   for(const u of s.units){u.exposed=false;u.moved='';}
-  note(s,'依規則 §3 整理階段自動移除所有單位的暴露標記，準備進入下一回合。');s.turn++;s.phase='ready';s.points=0;s.spent=0;
+  note(s,'整理階段自動移除所有單位的暴露標記，準備進入下一回合。');s.turn++;s.phase='ready';s.points=0;s.spent=0;
  }else return false;
  return true;
 }
@@ -282,13 +282,13 @@ function isPhaseEmpty(s,p){
  return false;
 }
 function skipReason(s,p){
- if(p==='events')return '自動略過友軍上級事件（3.1）：第 1 回合不檢查上級事件。';
+ if(p==='events')return '自動略過友軍上級事件：第 1 回合不檢查上級事件。';
  if(p==='enemy')return scenario(s.id)?.mode==='defense'
-  ? '自動略過敵軍活動（3.2）：第 1 回合無敵軍事件、無時程 PC 且場上尚無敵軍。'
-  : '自動略過敵軍活動（3.4）：第 1 回合無敵軍事件且場上尚無敵軍。';
- if(p==='retreat')return '自動略過雙方俘虜與撤退（3.5）：場上沒有癱瘓組或擔架組。';
- if(p==='vehicles')return '自動略過反戰車與車輛階段（3.6）：場上沒有已啟動的車輛或反戰車單位。';
- if(p==='combat')return '自動略過雙方戰鬥（3.7）：目前沒有待判定 PC 或交火中敵軍。';
+  ? '自動略過敵軍活動：第 1 回合無敵軍事件、無時程 PC 且場上尚無敵軍。'
+  : '自動略過敵軍活動：第 1 回合無敵軍事件且場上尚無敵軍。';
+ if(p==='retreat')return '自動略過雙方俘虜與撤退：場上沒有癱瘓組或擔架組。';
+ if(p==='vehicles')return '自動略過反戰車與車輛階段：場上沒有已啟動的車輛或反戰車單位。';
+ if(p==='combat')return '自動略過雙方戰鬥：目前沒有待判定 PC 或交火中敵軍。';
  return '';
 }
 function weatherVis(s){
@@ -1043,7 +1043,7 @@ function updatePendingFireMissions(s){
  if(cleared.length||flipped.length)syncVofAndPdf(s);
  updateActivityLevel(s);
  if(cleared.length||flipped.length){
-  note(s,'依規則 (3.7.1 火力任務更新步驟)：'+(cleared.length?'移除既有來襲／空襲標記（'+cleared.join('、')+'）':'')+(cleared.length&&flipped.length?'；':'')+(flipped.length?'待發火力翻面生效 → '+flipped.join('、'):'')+'（目前活動等級：'+actNames[s.activity]+'）。');
+  note(s,'(火力任務更新步驟)：'+(cleared.length?'移除既有來襲／空襲標記（'+cleared.join('、')+'）':'')+(cleared.length&&flipped.length?'；':'')+(flipped.length?'待發火力翻面生效 → '+flipped.join('、'):'')+'（目前活動等級：'+actNames[s.activity]+'）。');
  }
 }
 function cardHasVofOrMineForPin(s,c,forSide){
@@ -1085,7 +1085,7 @@ function pinRecoveryStep(s){
   }
  }
  s.pinRecoveredTurn=s.turn;
- if(unpinned.length)note(s,'依規則 (3.7.3 壓制恢復步驟) 未受任何火力量或地雷標記影響，自動移除壓制標記：'+unpinned.join('、')+'。');
+ if(unpinned.length)note(s,'(壓制恢復步驟) 未受任何火力量或地雷標記影響，自動移除壓制標記：'+unpinned.join('、')+'。');
  return unpinned;
 }
 function processRunnersForOrders(s){
@@ -1112,7 +1112,7 @@ function processRunnersForOrders(s){
  }
  s.units=remaining;
  if(delivered.length||returned.length){
-  note(s,'依規則 (4.3.2 傳令兵啟動)：'+(delivered.length?'傳令兵成功送達命令並啟動 '+delivered.join('、')+'，自動返回連指揮部裝備格':'')+(delivered.length&&returned.length?'；':'')+(returned.length?returned.join('、')+' 因目標不在原處／非指揮面而返回連指揮部裝備格':'')+'（目前連部可用傳令兵：'+(s.coRunners||0)+'）。');
+  note(s,'(傳令兵啟動)：'+(delivered.length?'傳令兵成功送達命令並啟動 '+delivered.join('、')+'，自動返回連指揮部裝備格':'')+(delivered.length&&returned.length?'；':'')+(returned.length?returned.join('、')+' 因目標不在原處／非指揮面而返回連指揮部裝備格':'')+'（目前連部可用傳令兵：'+(s.coRunners||0)+'）。');
  }
 }
 function advanceTable(s){
@@ -1130,14 +1130,14 @@ function advanceTable(s){
    if(isPhaseEmpty(s,'enemy')){
     s.phase='orders';
     processRunnersForOrders(s);
-    note(s,'設置完成，第 1 回合防禦任務無預定 PC 或在場敵軍（3.2），直接進入友軍指揮階段（3.3）。');
+    note(s,'設置完成，第 1 回合防禦任務無預定 PC 或在場敵軍，直接進入友軍指揮階段。');
    }else{
-    note(s,'設置完成，依防禦任務流程進入第 1 回合敵軍活動階段（3.2 / 3.2.2），已按任務時程放置潛在接敵標記。');
+    note(s,'設置完成，依防禦任務流程進入第 1 回合敵軍活動階段，已按任務時程放置潛在接敵標記。');
    }
    return true;
   }
   s.phase='orders';
-  processRunnersForOrders(s);note(s,'設置完成，進入第 1 回合友軍指揮階段（3.3）。');return true;
+  processRunnersForOrders(s);note(s,'設置完成，進入第 1 回合友軍指揮階段。');return true;
  }
  if(s.phase==='cleanup'){
   window.FOF_MARKERS?.cleanup(s);
@@ -1158,7 +1158,7 @@ function advanceTable(s){
   });
   if(evacCount>0){
    s.evacuatedSteps=(s.evacuatedSteps||0)+evacCount;
-   note(s,'依規則 (3.8 / 5.1.7) 清理階段從後送點／集結區撤離 '+evacCount+' 階友軍傷亡人員至指揮展示板後送格（累計後送 '+s.evacuatedSteps+' 階，結算可獲 +2 XP／階・12.1）！');
+   note(s,'清理階段從後送點／集結區撤離 '+evacCount+' 階友軍傷亡人員至指揮展示板後送格（累計後送 '+s.evacuatedSteps+' 階，結算可獲 +2 XP／階）！');
   }
   // 3.8 & 8.2.2 Defense missions remove all unresolved PC markers during Cleanup
   if(m?.mode==='defense'){
@@ -1198,8 +1198,8 @@ function advanceTable(s){
   const prevVis=s.vis;
   s.turn++;s.phase='events';s.foughtCells=[];s.activatedHqs=[];s.finishedHqs=[];s.hqActivatedByCo={};s.hqSpentTurn={};s.generalPoints=0;s.activeCmd=null;delete s.coActivatedByBn;delete s.coWasActivatedTurn;delete s.pinRecoveredTurn;delete s.canUrge;delete s.defPcPlacedTurn;
   if(window.FOF_CAMPAIGNS&&!window.FOF_CAMPAIGNS.moon(s)&&!m?.weather)s.vis=window.FOF_CAMPAIGNS.light(s);
-  const visNote=s.vis!==prevVis?'；新回合能見度更新為 +'+s.vis+(totalVis(s)>=2?'（受限能見度 9.1）':''):'';
-  note(s,'依規則 (3.8 / 8.1 / 8.6.4 / 9.0) 清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」'+visNote+'，進入第 '+s.turn+' 回合。');return true;
+  const visNote=s.vis!==prevVis?'；新回合能見度更新為 +'+s.vis+(totalVis(s)>=2?'（受限能見度）':''):'';
+  note(s,'清理階段自動移除暫時標記與空牌過期火力、更新活動等級為「'+actNames[s.activity]+'」'+visNote+'，進入第 '+s.turn+' 回合。');return true;
  }
  if(s.phase==='enemy'&&m?.mode==='defense'&&s.defPcPlacedTurn!==s.turn){
   // 3.2.2 Ensure scheduled Defense PC markers are placed even if advancing out of Enemy phase directly
@@ -1232,7 +1232,7 @@ function advanceTable(s){
   delete s.coActivatedByBn;
   delete s.coWasActivatedTurn;
   delete s.canUrge;
-  if(trimmed.length)note(s,'依規則 ('+(lim?'9.1 受限能見度保留上限':'4.1.3 指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
+  if(trimmed.length)note(s,'('+(lim?'受限能見度保留上限':'指揮保留上限')+') 結算保留命令點：'+trimmed.join('、')+'。');
  }
  if(s.phase==='vehicles'){
   // 11.1.1 Fuel limit: airborne helicopters in Inbound/LZ/Outbound/Loiter must advance each turn if not already moved!
@@ -1278,7 +1278,7 @@ function advanceTable(s){
   }
  }while(idx<seq.length-1);
  if(skipped.length)note(s,skipped.join(' ')+' 直接進入'+phaseNames[s.phase]+'。');
- else note(s,'依規則 (3) 順序進入'+phaseNames[s.phase]+'。');
+ else note(s,'(3) 順序進入'+phaseNames[s.phase]+'。');
  return true;
 }
 function eligiblePCs(s){
@@ -1330,7 +1330,7 @@ function resolveContactPlacement(s,c,maxRange,allowSame){
   {dx:-1,dy:0,label:'左側'},
   {dx:1,dy:0,label:'右側'}
  ];
- const rCard=draw(s,1,'敵軍接觸方向 '+nameAt(c)+'（8.4.2）')[0];
+ const rCard=draw(s,1,'敵軍接觸方向 '+nameAt(c)+'')[0];
  const startIdx=((rCard?.rand?.[5]||1)-1)%dirs.length;
  const order=[...dirs.slice(startIdx),...dirs.slice(0,startIdx)];
  const m=scenario(s.id);
@@ -1489,7 +1489,7 @@ function autoDeployContact(s,c,item,rollNote){
  if(/地雷/.test(t)){
   addTargetMark('地雷');
   for(const u of unitsAt(s,c).filter(x=>!x.casualty&&x.side!=='marker')){
-   const mCards=draw(s,3,'地雷觸發檢查 '+u.name+'（7.9.1 / 8.7.1）');
+   const mCards=draw(s,3,'地雷觸發檢查 '+u.name+'');
    if(mCards.some(x=>x.bursts>0||x.short)){
     u.minePinned=true;
     if(!c.marks.includes('地雷命中 −4'))c.marks.push('地雷命中 −4');
@@ -1594,12 +1594,12 @@ function autoDeployContact(s,c,item,rollNote){
  if(!hadCrossBefore&&c.marks.includes('交叉火力')&&!addedTargetMarks.includes('交叉火力'))addedTargetMarks.push('交叉火力');
  const prevAct=s.activity;
  updateActivityLevel(s);
- const actNote=s.activity!==prevAct?'；活動等級依 (8.1) 由「'+actNames[prevAct]+'」更新為「'+actNames[s.activity]+'」':'（目前活動等級：'+actNames[s.activity]+'）';
+ const actNote=s.activity!==prevAct?'；活動等級由「'+actNames[prevAct]+'」更新為「'+actNames[s.activity]+'」':'（目前活動等級：'+actNames[s.activity]+'）';
  const parts=[];
  if(spawned.length)parts.push('敵軍配置於 '+nameAt(ec)+'（方向：'+place.dirLabel+(place.dist?'・距離 '+place.dist+' 格':'')+'）：'+spawned.join('、')+(addedEnemyMarks.length?'（'+addedEnemyMarks.join('、')+'）':''));
  if(addedTargetMarks.length)parts.push('觸發牌 '+nameAt(c)+' 標記：'+addedTargetMarks.join('、'));
- if(place.removedPCs.length)parts.push('依 (8.4.4) 移除射線同高度 PC：'+place.removedPCs.join('、'));
- const reason='依規則 (8.3 / 8.4) 抽中「'+t+'」'+rollNote+'，'+parts.join('；')+actNote+'。';
+ if(place.removedPCs.length)parts.push('移除射線同高度 PC：'+place.removedPCs.join('、'));
+ const reason='抽中「'+t+'」'+rollNote+'，'+parts.join('；')+actNote+'。';
  c.contactDetail='組合 '+item.id+'・'+t+rollNote+' — '+reason;
  note(s,nameAt(c)+' '+c.contactDetail);
 }
@@ -1624,15 +1624,15 @@ function pcCheck(s,c){
  revealPCs(s);updateActivityLevel(s);s.pcOrder=null;
  const actIdx=s.activity||0;
  const n=({A:[0,7,5,3],B:[0,5,3,2],C:[4,3,2,1]})[c.pc]?.[actIdx];if(n===undefined)return false;
- const grade=c.pc;const cs=n?draw(s,n,'潛在接敵 '+nameAt(c)+'（PC '+grade+'・'+actNames[actIdx]+'・8.2.4）'):[];
+ const grade=c.pc;const cs=n?draw(s,n,'潛在接敵 '+nameAt(c)+'（PC '+grade+'・'+actNames[actIdx]+'）'):[];
  c.pending=n===0||cs.some(a=>a.contact);c.hidden=false;c.pc=null;
  c.contactGrade=grade;c.contactDetail='';
  if(c.pending){
-  if(n===0)note(s,nameAt(c)+' 的 PC '+grade+' 在「'+actNames[actIdx]+'」狀態依規則 (8.2.4) 為 Auto（自動觸發接敵，無須抽牌）！');
+  if(n===0)note(s,nameAt(c)+' 的 PC '+grade+' 在「'+actNames[actIdx]+'」狀態為 Auto（自動觸發接敵，無須抽牌）！');
   contactGroup(s,c);
  }else{
   updateActivityLevel(s);
-  note(s,nameAt(c)+'（PC '+grade+'，活動等級：'+actNames[actIdx]+'）依規則 (8.2.4) 抽 '+n+' 張牌未出現 Contact 圖示，安全移除 PC 標記。');
+  note(s,nameAt(c)+'（PC '+grade+'，活動等級：'+actNames[actIdx]+'）抽 '+n+' 張牌未出現 Contact 圖示，安全移除 PC 標記。');
  }
  // 3.7.3 Once the final PC on the map is resolved, automatically execute Pin Recovery Step before 3.7.4 Combat Effects!
  if(!nextPC(s)&&pcCandidates(s).length===0&&s.pinRecoveredTurn!==s.turn){
@@ -1646,9 +1646,9 @@ function hqEvent(s){
  const k=s.turn+'-'+side;if(s.events?.[k])return false;s.events=s.events||{};
  const first=draw(s,1,side==='friendly'?'友軍 HQ 檢查':'敵軍 HQ 檢查')[0];
  const sideLabel=side==='friendly'?'友軍':'敵軍';
- let detail='依規則 (3) 檢查'+sideLabel+'上級事件：抽出的行動牌未出現 HQ 圖示，本階段沒有觸發額外事件。';
+ let detail='(3) 檢查'+sideLabel+'上級事件：抽出的行動牌未出現 HQ 圖示，本階段沒有觸發額外事件。';
  if(first.hq){const tab=window.FOF_TABLES[s.id][side].find(t=>t.from<=s.turn&&t.to>=s.turn);const n=draw(s,1,'上級事件表')[0].rand[tab.rand],e=tab.results[n-1];
-  detail='依規則 (3) 牌面出現 HQ 圖示，觸發'+sideLabel+'事件「'+e.title+'」（R'+tab.rand+'＝'+n+'）：'+e.text+(e.xp?' 達成後可另記 '+e.xp+' XP。':'');
+  detail='(3) 牌面出現 HQ 圖示，觸發'+sideLabel+'事件「'+e.title+'」（R'+tab.rand+'＝'+n+'）：'+e.text+(e.xp?' 達成後可另記 '+e.xp+' XP。':'');
   if(['反攻','反擊'].includes(e.title)){
    s.counterUntil=s.turn+2;
    // 8.2.3 Counterattack adds PC A on top-row or friendly-adjacent cards (highest letter kept, revealed)
@@ -1659,7 +1659,7 @@ function hqEvent(s){
      added.push(nameAt(cell));
     }
    }
-   if(added.length)detail+='（依 8.2.3 於 '+added.join('、')+' 追加／升級為 PC A。）';
+   if(added.length)detail+='（於 '+added.join('、')+' 追加／升級為 PC A。）';
   }
   if(e.title==='彈藥補給'){
    const u=s.units.find(x=>x.side==='friendly'&&Number.isFinite(x.ammo));
@@ -1680,7 +1680,7 @@ function hqEvent(s){
     s.units.push(eu);
     syncVofAndPdf(s);
     updateActivityLevel(s);
-    detail+='（依 3.2.1 / 3.4.1 於 '+nameAt(ec)+' 部署事件增援敵軍，本回合不再重複作活動檢定。）';
+    detail+='（於 '+nameAt(ec)+' 部署事件增援敵軍，本回合不再重複作活動檢定。）';
    }
   }
  }

@@ -16,7 +16,7 @@
  const veryLong=['右下 V','極遠距離，最遠到距本牌三張牌的位置。'];
  const fireA=['左下 A','自動武器基本火力量，數值為 −1。'];
  const long=['右下 L','遠距離，最遠到距本牌兩張牌的位置。'];
- const limitedAT=['A 旁上標 G!','此車具有有限反戰車能力。結算反戰車射擊時適用規則 10.6.2 的抽牌檢定。'];
+ const limitedAT=['A 旁上標 G!','此車具有有限反戰車能力。結算反戰車射擊時適用抽牌檢定。'];
  const hqRow=['HQ 與淡色圓圈','這輛車是該排的指揮車。HQ 表示指揮部。'];
  function numbered(prefix,model,name,nums,hq,fireAndRange=[heavy,veryLong]){
   for(const n of nums){
@@ -43,7 +43,7 @@
  ]);
  register('aircraft-uh1m-pending','UH-1M 攻擊直升機（待執行）',[
   ['Pending Attack Helicopters','攻擊直升機已獲呼叫，當前是待執行面。'],
-  ['黃色準星與黑色機影','將本面置於目標地形牌；編隊在規則 10.8.5 的時機翻到 UH-1M 面。']
+  ['黃色準星與黑色機影','將本面置於目標地形牌；編隊在指定時機翻到 UH-1M 面。']
  ]);
  register('aircraft-o2','O-2 前進空中管制機',[
   ['O-2 FAC 與飛機圖','O-2 是機型，FAC 是前進空中管制。'],

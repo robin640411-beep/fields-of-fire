@@ -96,7 +96,7 @@ function splitSquad(s, unitId) {
   det.detachedStick = true;
   if (s.units.includes(sq)) s.units.push(det);
   else (s.offboard ||= []).push(det);
-  G.note(s, '依規則 (11.2.1) 將「' + sq.name + '」拆出 1 階分遣突擊組（原班剩 ' + sq.steps + ' 階），方便搭配 3 階機位編組（Stick）。');
+  G.note(s, '將「' + sq.name + '」拆出 1 階分遣突擊組（原班剩 ' + sq.steps + ' 階），方便搭配 3 階機位編組（Stick）。');
   return true;
 }
 
@@ -137,7 +137,7 @@ function commit(s, assignment, waveTurns = {}) {
   s.offboard = load;
   s.units = s.units.filter(u => u.side !== 'friendly').concat(all.filter(armored));
   s.deploymentConfirmed = true;
-  G.note(s, '依規則 (11.2.1) 完成空中突擊裝載計畫：共 ' + stowed.length + ' 枚算子編入機位，第一波位於進場格準備第 1 回合著陸。');
+  G.note(s, '完成空中突擊裝載計畫：共 ' + stowed.length + ' 枚算子編入機位，第一波位於進場格準備第 1 回合著陸。');
   return true;
 }
 
@@ -211,21 +211,21 @@ function move(s, key, landing, opts = {}) {
   if (craft.stage === 0 || craft.stage === 4) {
     if (craft.stage === 4) craft.planned = false; // Subsequent sorties are Direct Support (11.1.1)
     craft.stage = 1;
-    G.note(s, craft.model + ' ' + key + ' 從接載區起飛移至進場格（11.1.1）。');
+    G.note(s, craft.model + ' ' + key + ' 從接載區起飛移至進場格。');
     return true;
   }
 
   // B. Explicit Loiter choice from Inbound (1 -> 5, Rule 11.1.2)
   if (craft.stage === 1 && opts.loiter) {
     craft.stage = 5;
-    G.note(s, craft.model + ' ' + key + ' 依規則 (11.1.2) 由進場格改入盤旋格，延後一回合降落。');
+    G.note(s, craft.model + ' ' + key + ' 由進場格改入盤旋格，延後一回合降落。');
     return true;
   }
 
   // C. Explicit Abort from Loiter (5 -> 3, Rule 11.1.2)
   if (craft.stage === 5 && opts.abort) {
     craft.stage = 3;
-    G.note(s, craft.model + ' ' + key + ' 依規則 (11.1.2) 由盤旋格放棄降落移至返航格，返回接載區加油。');
+    G.note(s, craft.model + ' ' + key + ' 由盤旋格放棄降落移至返航格，返回接載區加油。');
     return true;
   }
 
@@ -241,7 +241,7 @@ function move(s, key, landing, opts = {}) {
     // 11.1.1 & 11.1.3 Non-preplanned Direct Support requires Colored Smoke on LZ!
     if (!craft.planned && !hasColoredSmoke(cell)) {
       craft.stage = fromLoiter ? 3 : 5;
-      G.note(s, craft.model + ' ' + key + ' 欲降落之 ' + targetLz + ' 未施放彩色信號煙霧（11.1.3），自動改入' + stages[craft.stage] + '！');
+      G.note(s, craft.model + ' ' + key + ' 欲降落之 ' + targetLz + ' 未施放彩色信號煙霧，自動改入' + stages[craft.stage] + '！');
       return true;
     }
 
@@ -249,7 +249,7 @@ function move(s, key, landing, opts = {}) {
     const landedCount = s.lzLandingsTurn[turnKey(targetLz)] || 0;
     if (lzOccupancy(s, targetLz) >= 4 || landedCount >= 4) {
       craft.stage = fromLoiter ? 3 : 5;
-      G.note(s, targetLz + ' 已達著陸區 4 架／殘骸堆疊或單回降落上限（11.1.3 / 11.2.1），' + craft.model + ' ' + key + ' 立即中止降落改入' + stages[craft.stage] + '！');
+      G.note(s, targetLz + ' 已達著陸區 4 架／殘骸堆疊或單回降落上限，' + craft.model + ' ' + key + ' 立即中止降落改入' + stages[craft.stage] + '！');
       return true;
     }
 
@@ -270,7 +270,7 @@ function move(s, key, landing, opts = {}) {
       }
       s.offboard = (s.offboard || []).filter(u => !ids.has(u.id));
       craft.cargo = [];
-      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 著陸時遭擊落墜毀（11.1.5 / 10.7）！化為燃燒殘骸（計入 LZ 堆疊上限），機上人員全數陣亡' + hotSuffix);
+      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 著陸時遭擊落墜毀！化為燃燒殘骸（計入 LZ 堆疊上限），機上人員全數陣亡' + hotSuffix);
       return true;
     }
 
@@ -289,20 +289,20 @@ function move(s, key, landing, opts = {}) {
           s.units.push(ft);
         }
       }
-      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 著陸重創自轉迫降（11.1.5 / 10.7）！化為殘骸（計入 LZ 堆疊上限），機上人員轉為受壓制火力組置於殘骸下' + hotSuffix);
+      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 著陸重創自轉迫降！化為殘骸（計入 LZ 堆疊上限），機上人員轉為受壓制火力組置於殘骸下' + hotSuffix);
       return true;
     }
 
     if (hot.outcome === 'ABORT_DAMAGED') {
       craft.stage = 3;
       craft.damaged = true;
-      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 遭火力受損中止（11.1.5 / 10.7），載同乘員移至返航格（下回合返抵接載區後停飛）' + hotSuffix);
+      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 遭火力受損中止，載同乘員移至返航格（下回合返抵接載區後停飛）' + hotSuffix);
       return true;
     }
 
     if (hot.outcome === 'ABORT_UNDAMAGED') {
       craft.stage = fromLoiter ? 3 : 5;
-      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 遭敵火中止降落（未受損・11.1.5 / 10.7），載同乘員移至' + stages[craft.stage] + '，可於後續回合重新進場' + hotSuffix);
+      G.note(s, craft.model + ' ' + key + ' 於 ' + targetLz + ' 遭敵火中止降落（未受損），載同乘員移至' + stages[craft.stage] + '，可於後續回合重新進場' + hotSuffix);
       return true;
     }
 
@@ -316,8 +316,8 @@ function move(s, key, landing, opts = {}) {
     }
     window.FOF_TERRAIN_VISIBILITY?.refresh(s);
     const unloadText = unloaded.length ? '卸下 ' + unloaded.map(u => u.name).join('、') : '完成著陸';
-    const capWarn = keptAboard.length ? '；因 ' + targetLz + ' 達 16 階步兵上限（11.2.1），' + keptAboard.map(u => u.name).join('、') + ' 暫留機上' : '';
-    G.note(s, craft.model + ' ' + key + ' 降落於 ' + targetLz + '（11.2.2）：' + unloadText + capWarn + hotSuffix + '。');
+    const capWarn = keptAboard.length ? '；因 ' + targetLz + ' 達 16 階步兵上限，' + keptAboard.map(u => u.name).join('、') + ' 暫留機上' : '';
+    G.note(s, craft.model + ' ' + key + ' 降落於 ' + targetLz + '：' + unloadText + capWarn + hotSuffix + '。');
     return true;
   }
 
@@ -354,12 +354,12 @@ function move(s, key, landing, opts = {}) {
     if (depHot.outcome === 'CRASHED' || depHot.outcome === 'FORCED') {
       craft.destroyed = true;
       craft.stage = 4;
-      G.note(s, craft.model + ' ' + key + ' 從 ' + lzKey + ' 起飛離場時遭地面火力擊落（11.1.5）！');
+      G.note(s, craft.model + ' ' + key + ' 從 ' + lzKey + ' 起飛離場時遭地面火力擊落！');
       return true;
     }
     craft.stage = 3;
-    const evacText = evacCnt > 0 ? '，並後送撤離 ' + evacCnt + ' 階友軍傷亡（11.1.1）' : '';
-    G.note(s, craft.model + ' ' + key + ' 從 ' + (lzKey || '著陸區') + ' 起飛移至返航格（11.1.5）' + evacText + '。');
+    const evacText = evacCnt > 0 ? '，並後送撤離 ' + evacCnt + ' 階友軍傷亡' : '';
+    G.note(s, craft.model + ' ' + key + ' 從 ' + (lzKey || '著陸區') + ' 起飛移至返航格' + evacText + '。');
     return true;
   }
 
@@ -369,9 +369,9 @@ function move(s, key, landing, opts = {}) {
     if (craft.damaged) {
       craft.grounded = true;
       craft.cargo = []; // Passengers disembark in PZ and may board an undamaged helicopter (10.7)
-      G.note(s, craft.model + ' ' + key + ' 受損返抵接載區（10.7 / 11.1.1），機上人員安全下機，該機本場停飛。');
+      G.note(s, craft.model + ' ' + key + ' 受損返抵接載區，機上人員安全下機，該機本場停飛。');
     } else {
-      G.note(s, craft.model + ' ' + key + ' 從返航格返回接載區完成加油待命（無須命令・11.1.1）。');
+      G.note(s, craft.model + ' ' + key + ' 從返航格返回接載區完成加油待命（無須命令）。');
     }
     return true;
   }

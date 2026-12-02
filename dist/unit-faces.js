@@ -35,9 +35,9 @@
     arrow:'指向橫線的黃箭頭代表癱瘓組，屬有限行動小組。',
     cross:'紅十字代表傷亡人員，等待後送或被俘。'
   };
-  const tripod = ['帶刻線的黃箭頭','火力量上方的箭頭表示三腳架機槍，可使用掠射、超越射擊及最終防護射線（7.2.1）。'];
-  const grenade = ['上標 G!','保有左下的基本火力量，另可依規則 7.10 嘗試榴彈攻擊。'];
-  const launcherGrenade = ['上標 G!','除基本火力外，班內榴彈發射器可對相鄰牌嘗試榴彈攻擊（7.7）。'];
+  const tripod = ['帶刻線的黃箭頭','火力量上方的箭頭表示三腳架機槍，可使用掠射、超越射擊及最終防護射線。'];
+  const grenade = ['上標 G!','保有左下的基本火力量，另可嘗試榴彈攻擊。'];
+  const launcherGrenade = ['上標 G!','除基本火力外，班內榴彈發射器可對相鄰牌嘗試榴彈攻擊。'];
   const namedFire = ['Fire Team','這一面是原單位的具名火力組，使用本面印的數值與有限行動小組規則。'];
   const koreanFlag = ['太極旗','韓國國旗標示編入美軍的韓籍增援兵（KATUSA）。'];
   function put(id, label, description, symbol, steps, fire, range, extras = []) {

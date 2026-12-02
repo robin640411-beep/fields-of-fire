@@ -171,7 +171,7 @@ function create({state,esc,button,edit}){
   return '<span class="sheet-paper"><img class="printed-sheet" width="1836" height="2376" src="'+sheet.image+'" alt="美國陸軍'+sheet.label+'指揮顯示表" draggable="false">'+marks+'</span>';
  }
  function editor(current){
-  return '<div class="sheet-edit"><h3>'+esc(current.label)+'</h3><p>目前可用命令點：<b>'+current.points+' 點</b>（由系統依 3.3 自動計算）</p></div>';
+  return '<div class="sheet-edit"><h3>'+esc(current.label)+'</h3><p>目前可用命令點：<b>'+current.points+' 點</b>（由系統自動計算）</p></div>';
  }
  function render(){
   const s=state(),data=snapshot(s),markers=data.markers;
@@ -189,8 +189,8 @@ function create({state,esc,button,edit}){
   }).join('');
   const mapCas=manual(s)?(s.units||[]).filter(u=>u.side==='friendly'&&u.casualty&&!u.vehicleLoss).reduce((n,u)=>n+Math.max(1,u.steps||1),0):0;
   const holdHtml=manual(s)?'<ul class="sheet-ledger" style="margin-top:6px;border-top:1px dashed var(--line);padding-top:6px">'+
-   '<li><strong>俘虜格（1.2.5C）</strong><span>'+Number(s.capturedEnemySteps||0)+' 階</span><small>看守 '+Number(s.escortSteps||0)+' 階</small></li>'+
-   '<li><strong>傷亡格（1.2.5C）</strong><span>後送 '+Number(s.evacuatedSteps||0)+' 階</span><small>場上 '+mapCas+' 階</small></li></ul>':'';
+   '<li><strong>俘虜格</strong><span>'+Number(s.capturedEnemySteps||0)+' 階</span><small>看守 '+Number(s.escortSteps||0)+' 階</small></li>'+
+   '<li><strong>傷亡格</strong><span>後送 '+Number(s.evacuatedSteps||0)+' 階</span><small>場上 '+mapCas+' 階</small></li></ul>':'';
   info.innerHTML=(editable?editor(current):'')+'<ul class="sheet-ledger">'+rows+'</ul>'+holdHtml+(data.note?'<p>'+esc(data.note)+'</p>':'')+
     (cmds.some(m=>m.points>10)?'<p>超過 10 點的標記放在最右格，角標顯示實際點數。</p>':'');
  }

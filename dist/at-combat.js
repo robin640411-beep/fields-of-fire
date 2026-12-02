@@ -38,7 +38,7 @@ const PROFILES = {
   'rcl57':    { label:'57 公釐無後座力砲', targetClass:'I', fire:[-3,-3,-2,0], def:null, crew:0, mobile:true, moveShoot:null, rapid:false, vof:'S', gCheck:true, ambushShooter:true },
   'rcl75':    { label:'75 公釐無後座力砲', targetClass:'I', fire:[-4,-3,-2,0], def:null, crew:0, mobile:true, moveShoot:null, rapid:false, vof:'H', gCheck:false, ambushShooter:true },
   'rpg':      { label:'RPG-2 / B40 火箭筒', targetClass:'I', fire:[-2,-2,null,null], def:null, crew:0, mobile:true, moveShoot:null, rapid:false, vof:'S', gCheck:true, ambushShooter:true },
-  'hmg50':    { label:'.50 口徑／12.7mm 重機槍', targetClass:'I', fire:[0,0,1,2], def:null, crew:0, mobile:true, moveShoot:null, rapid:false, vof:'H', gCheck:false, ambushShooter:false },
+  'hmg50':    { label:'.50 口徑／重機槍', targetClass:'I', fire:[0,0,1,2], def:null, crew:0, mobile:true, moveShoot:null, rapid:false, vof:'H', gCheck:false, ambushShooter:false },
   'gl40':     { label:'40mm 榴彈／槍榴彈', targetClass:'I', fire:[0,1,null,null], def:null, crew:0, mobile:true, moveShoot:null, rapid:false, vof:'S', gCheck:true, ambushShooter:false }
 };
 
@@ -185,15 +185,15 @@ function spendAtAmmo(s, u) {
   if (p?.targetClass === 'V') {
     u.casualty = true;
     u.vehicleLoss = 'withdrawn';
-    return '（7.18.1G 戰車彈藥耗盡撤離）';
+    return '（戰車彈藥耗盡撤離）';
   }
   if ((u.steps || 1) === 1) {
     u.name = u.name.replace(/（.*彈藥耗盡.*）$/, '') + '（火力組・彈藥耗盡）';
     setStatusToken(u, '彈藥耗盡');
-    return '（彈藥耗盡翻至火力組面 8.11.1）';
+    return '（彈藥耗盡翻至火力組面）';
   }
   setStatusToken(u, '彈藥耗盡');
-  return '（彈藥耗盡 7.18.2）';
+  return '（彈藥耗盡）';
 }
 
 // 10.8.3 AT Ambush check
@@ -214,7 +214,7 @@ function ambushModifier(s, shooter, target, dist) {
 
 // Spawn crew/passenger survivor check on Destroyed / Forced Landing (10.7) or Tank Riders hit (10.8.2)
 function resolveCrewOrPassengerHit(s, cell, side, label, exp = 'green') {
-  const card = G.draw(s, 1, '車組／乘員命中效果 ' + label + '（10.7）')[0];
+  const card = G.draw(s, 1, '車組／乘員命中效果 ' + label + '')[0];
   const raw = (card?.hitEffect?.[exp] || 'C').toUpperCase()[0] || 'C';
   if (raw === 'C') {
     const id = 'u' + (++s.serial);
@@ -254,15 +254,15 @@ function applyAtResult(s, target, total) {
     for (const r of riders) {
       delete r.embarkedOn;
       r.x = tc.x; r.y = tc.y; r.exposed = true;
-      const card = G.draw(s, 1, '戰車搭載步兵命中 ' + r.name + '（10.8.2）')[0];
+      const card = G.draw(s, 1, '戰車搭載步兵命中 ' + r.name + '')[0];
       const exp = r.experience === 'veteran' ? 'veteran' : r.experience === 'green' ? 'green' : 'line';
       const raw = (card?.hitEffect?.[exp] || 'C').toUpperCase().slice(0, r.steps || 1);
       let lost = 0;
       for (const ch of raw) if ('CPL'.includes(ch)) lost++;
       r.steps = Math.max(0, (r.steps || 1) - lost);
       r.pinned = true;
-      if (r.steps <= 0) { r.casualty = true; out.push(r.name + ' 遭波及傷亡（10.8.2）'); }
-      else out.push(r.name + ' 自動命中下車暴露並受壓制（剩 ' + r.steps + ' 階・10.8.2）');
+      if (r.steps <= 0) { r.casualty = true; out.push(r.name + ' 遭波及傷亡'); }
+      else out.push(r.name + ' 自動命中下車暴露並受壓制（剩 ' + r.steps + ' 階）');
     }
     return out;
   };
@@ -286,7 +286,7 @@ function applyAtResult(s, target, total) {
     }
     return {
       code: 'BURNED',
-      text: (isAir ? '擊落-墜毀（10.7）' : '爆燃（10.7）') + '！' + target.name + ' 化為燃燒殘骸（產生煙霧阻斷視線）' +
+      text: (isAir ? '擊落-墜毀' : '爆燃') + '！' + target.name + ' 化為燃燒殘骸（產生煙霧阻斷視線）' +
         (crewCnt ? '，' + crewCnt + ' 階車組陣亡' : '') + (riderNotes.length ? '；' + riderNotes.join('、') : '')
     };
   }
@@ -313,7 +313,7 @@ function applyAtResult(s, target, total) {
     }
     return {
       code: 'DESTROYED',
-      text: (isAir ? '擊落-迫降（10.7）' : '擊毀（10.7）') + '！' + target.name + ' 變為殘骸（提供 +1 掩蔽）' +
+      text: (isAir ? '擊落-迫降' : '擊毀') + '！' + target.name + ' 變為殘骸（提供 +1 掩蔽）' +
         (survNotes.length ? '：' + survNotes.join('、') : '') + (riderNotes.length ? '；' + riderNotes.join('、') : '')
     };
   }
@@ -327,7 +327,7 @@ function applyAtResult(s, target, total) {
     s.units = s.units.filter(u => u.id !== target.id && !u.withdrawnWithVehicle);
     return {
       code: 'RETREAT',
-      text: (isAir ? '中止-受損（10.7）' : '撤退（10.7）') + '：' + target.name + ' 撤離戰場，本任務剩餘期間無法再支援'
+      text: (isAir ? '中止-受損' : '撤退') + '：' + target.name + ' 撤離戰場，本任務剩餘期間無法再支援'
     };
   }
 
@@ -339,7 +339,7 @@ function applyAtResult(s, target, total) {
       s.units = s.units.filter(u => u.id !== target.id);
       return {
         code: 'ABORT',
-        text: '中止-未受損（10.7）：' + target.name + ' 暫時脫離地圖，下回合可重新進場支援'
+        text: '中止-未受損：' + target.name + ' 暫時脫離地圖，下回合可重新進場支援'
       };
     }
     // Pinned (V)
@@ -347,12 +347,12 @@ function applyAtResult(s, target, total) {
     const riderNotes = isTankRider ? hitTankRiders() : [];
     return {
       code: 'PINNED',
-      text: '受壓制（10.7）：' + target.name + ' 關閉艙蓋受壓制（反戰車防禦 −1、射擊 +1，基本火力量降為受壓制）' +
+      text: '受壓制：' + target.name + ' 關閉艙蓋受壓制（反戰車防禦 −1、射擊 +1，基本火力量降為受壓制）' +
         (riderNotes.length ? '；' + riderNotes.join('、') : '')
     };
   }
 
-  return { code: 'MISS', text: '未命中（10.7，總和 ' + (total >= 0 ? '+' : '') + total + ' ≥ 6）' };
+  return { code: 'MISS', text: '未命中（總和 ' + (total >= 0 ? '+' : '') + total + ' ≥ 6）' };
 }
 
 // 10.5.3 Resolve non-AT Basic / Special VOF against a Vehicle or Aircraft on its card
@@ -404,13 +404,13 @@ function resolveVofAgainstVehicle(s, vehicle, moving = false) {
   // Optimization from FM2 p.20: even min AT card value is 0; if net >= 6 it is an automatic Miss, still draw 1 card per strict 10.5.3 when net < 6
   vehicle.atAttackedThisPhase = true;
   if (net >= 6) {
-    return G.nameAt(cell) + ' 基本火力量對 ' + vehicle.name + ' 淨修正 +' + net + '（≥ +6 無法擊穿，自動未命中・10.5.3）';
+    return G.nameAt(cell) + ' 基本火力量對 ' + vehicle.name + ' 淨修正 +' + net + '（≥ +6 無法擊穿，自動未命中）';
   }
-  const card = G.draw(s, 1, '結算對車輛火力量 ' + vehicle.name + '（10.5.3）')[0];
+  const card = G.draw(s, 1, '結算對車輛火力量 ' + vehicle.name + '')[0];
   const cardAt = Number(card?.at ?? 5);
   const total = net + cardAt;
   const res = applyAtResult(s, vehicle, total);
-  return G.nameAt(cell) + ' 火力量（' + vofLabel + '）對 ' + vehicle.name + '（10.5.3）：淨修正 ' + (net >= 0 ? '+' : '') + net + ' ＋ 牌值 ' + cardAt + ' ＝ ' + total + ' → ' + res.text;
+  return G.nameAt(cell) + ' 火力量（' + vofLabel + '）對 ' + vehicle.name + '：淨修正 ' + (net >= 0 ? '+' : '') + net + ' ＋ 牌值 ' + cardAt + ' ＝ ' + total + ' → ' + res.text;
 }
 
 // 10.6 Resolve Single AT Shot (with 10.6.2 G! Check, 10.8.3 AT Ambush, and 10.6.1 Rapid Fire loop!)
@@ -439,10 +439,10 @@ function resolveAtEngagement(s, shooter, target, opts = {}) {
     // 10.6.2 G! Check before AT Resolution
     if (sp.gCheck) {
       const gDraws = Math.max(1, 2 + expMod(s, shooter) + amb.extraDraws);
-      const gCards = G.draw(s, gDraws, shooter.name + ' G! 反戰車榴彈檢定（10.6.2）');
+      const gCards = G.draw(s, gDraws, shooter.name + ' G! 反戰車榴彈檢定');
       if (!gCards.some(c => c.grenade)) {
         markMovedFired(shooter);
-        logs.push(shooter.name + (reaction ? ' 反應射擊' : ' 反戰車射擊') + ' ' + target.name + '：依 (10.6.2) G! 抽 ' + gDraws + ' 張未出現榴彈圖示，射擊失敗（不放未命中標記）' + ammoNote);
+        logs.push(shooter.name + (reaction ? ' 反應射擊' : ' 反戰車射擊') + ' ' + target.name + '：G! 抽 ' + gDraws + ' 張未出現榴彈圖示，射擊失敗（不放未命中標記）' + ammoNote);
         break;
       }
     }
@@ -456,15 +456,15 @@ function resolveAtEngagement(s, shooter, target, opts = {}) {
     const visMod = G.effectiveVisFor(s, tc, shooter, dist, sc);
     const net = fireVal + tp.def + tCov + moveShootMod + tgtPinMod + tgtMoveMod + shtPinMod + amb.mod + visMod;
 
-    const card = G.draw(s, 1, shooter.name + (reaction ? ' 反應反戰車射擊 ' : ' 反戰車射擊 ') + target.name + '（10.6）')[0];
+    const card = G.draw(s, 1, shooter.name + (reaction ? ' 反應反戰車射擊 ' : ' 反戰車射擊 ') + target.name + '')[0];
     const cardAt = Number(card?.at ?? 5);
     const total = net + cardAt;
     const res = applyAtResult(s, target, total);
 
     const rapidQualified = !!(sp.rapid && tp.targetClass === 'V' && [-4, -2, 0, 2, 4].includes(total));
-    const ambText = amb.mod ? '、戰車伏擊 ' + amb.mod + '（10.8.3）' : '';
+    const ambText = amb.mod ? '、戰車伏擊 ' + amb.mod + '' : '';
     logs.push(
-      shooter.name + (reaction ? ' 反應射擊（10.5.4）' : shots > 1 ? ' 快速追射（10.6.1）' : ' 反戰車射擊（10.6）') +
+      shooter.name + (reaction ? ' 反應射擊' : shots > 1 ? ' 快速追射' : ' 反戰車射擊') +
       ' → ' + target.name + '（射程 ' + dist + ' 射擊值 ' + (fireVal >= 0 ? '+' : '') + fireVal + ambText +
       '，淨修正 ' + (net >= 0 ? '+' : '') + net + ' ＋ 牌值 ' + cardAt + ' ＝ ' + total + '）：' + res.text + ammoNote
     );
@@ -473,12 +473,12 @@ function resolveAtEngagement(s, shooter, target, opts = {}) {
       const hasMoreAmmo = typeof shooter.ammo !== 'number' || shooter.ammo > 0;
       const targetAlive = !target.casualty && s.units.includes(target);
       if (hasMoreAmmo && targetAlive) {
-        logs.push(shooter.name + ' 總和為 ' + total + ' 觸發「快速射擊（10.6.1）」，立即追加攻擊！');
+        logs.push(shooter.name + ' 總和為 ' + total + ' 觸發「快速射擊」，立即追加攻擊！');
         continue;
       }
       // 10.5.4 Exception / 10.6.1: Reaction fire scoring Rapid Fire does NOT mark Moved/Fired!
       if (reaction) {
-        logs.push(shooter.name + ' 反應射擊達成快速射擊結果（' + total + '・10.6.1），保留未行動狀態（不標記已移動／射擊）！');
+        logs.push(shooter.name + ' 反應射擊達成快速射擊結果（' + total + '），保留未行動狀態（不標記已移動／射擊）！');
         break;
       }
     }
@@ -557,7 +557,7 @@ function runEnemyImpulse(s) {
       const tgt = targets[0];
       const logs = resolveAtEngagement(s, e, tgt, { reaction: false, targetMoving: false });
       G.updateActivityLevel?.(s);
-      return '敵方反戰車行動（10.5.1）：' + logs.join('；');
+      return '敵方反戰車行動：' + logs.join('；');
     }
 
     // Enemy Ground Vehicle AI (FM2 p.25 & 10.5)
@@ -565,7 +565,7 @@ function runEnemyImpulse(s) {
     const notes = [];
     const startVof = resolveVofAgainstVehicle(s, e, false);
     if (startVof) notes.push(startVof);
-    if (e.casualty || !s.units.includes(e)) return '敵方車輛行動（10.5.1）：' + notes.join('；');
+    if (e.casualty || !s.units.includes(e)) return '敵方車輛行動：' + notes.join('；');
 
     // Priority 1: Shoot visible friendly vehicle immediately
     if (targets.length) {
@@ -574,7 +574,7 @@ function runEnemyImpulse(s) {
       notes.push(...triggerReactionFire(s, e, false));
       markMovedFired(e);
       G.updateActivityLevel?.(s);
-      return '敵方車輛行動（10.5.1）：' + notes.join('；');
+      return '敵方車輛行動：' + notes.join('；');
     }
 
     // Priority 2: Move toward nearest friendly HQ / unit
@@ -587,7 +587,7 @@ function runEnemyImpulse(s) {
       if (dest) {
         e.x = dest.x; e.y = dest.y; e.atMoved = true;
         for (const p of passengers(s, e)) { p.x = dest.x; p.y = dest.y; p.exposed = true; }
-        notes.push(e.name + ' 機動推進至 ' + G.nameAt(dest) + '（10.5.2C）');
+        notes.push(e.name + ' 機動推進至 ' + G.nameAt(dest) + '');
         const destVof = resolveVofAgainstVehicle(s, e, true);
         if (destVof) notes.push(destVof);
         if (!e.casualty && s.units.includes(e)) {
@@ -604,7 +604,7 @@ function runEnemyImpulse(s) {
     }
     if (s.units.includes(e) && !e.casualty) markMovedFired(e);
     G.updateActivityLevel?.(s);
-    return '敵方車輛行動（10.5.1）：' + (notes.join('；') || e.name + ' 就地警戒待命');
+    return '敵方車輛行動：' + (notes.join('；') || e.name + ' 就地警戒待命');
   }
 
   // Mark any remaining targetless enemy AT units as done for this phase
@@ -625,14 +625,14 @@ function finishVehiclesPhase(s) {
     // 10.7 Pinned vehicle not attacked at all during this phase removes Pinned!
     if (!u.casualty && s.units.includes(u) && u.pinned && !u.atAttackedThisPhase && isGroundVehicle(s, u)) {
       u.pinned = false;
-      notes.push(u.name + ' 本階段未受攻擊，依 (10.7) 自動解除受壓制');
+      notes.push(u.name + ' 本階段未受攻擊，自動解除受壓制');
     }
     // 10.8.6 O-2 FAC automatic departure on its 5th turn on map
     if (!u.casualty && profileKey(s, u) === 'o-2') {
       u.facTurns = (u.facTurns || 1) + 1;
       if (u.facTurns > 5) {
         s.units = s.units.filter(x => x.id !== u.id);
-        notes.push(u.name + ' 停留滿 5 回合，依 (10.8.6) 自動返航離場');
+        notes.push(u.name + ' 停留滿 5 回合，自動返航離場');
       }
     }
     // 10.8.5 Attack Helicopters stay at most 2 turns
@@ -640,11 +640,11 @@ function finishVehiclesPhase(s) {
       u.heliTurns = (u.heliTurns || 1) + 1;
       if (u.heliTurns > 2) {
         s.units = s.units.filter(x => x.id !== u.id);
-        notes.push(u.name + ' 支援滿 2 回合，依 (10.8.5) 返航離場');
+        notes.push(u.name + ' 支援滿 2 回合，返航離場');
       }
     }
   }
-  if (notes.length) G.note(s, '依規則 (10.5.1 / 10.7) 車輛階段收尾結算：' + notes.join('；') + '。');
+  if (notes.length) G.note(s, '車輛階段收尾結算：' + notes.join('；') + '。');
 }
 
 window.FOF_AT = {

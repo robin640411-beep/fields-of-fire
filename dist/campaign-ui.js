@@ -99,21 +99,21 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    const ab=t.autoBonus||{evac:0,pow:0,eCas:0,total:0};
    const mapXp=Math.max(0,t.xp-ab.total);
    const bdParts=['地圖目標／肅清 '+mapXp+' XP'];
-   if(ab.evac)bdParts.push('後送傷患 '+ab.evac+' XP（5.1.7 / 12.1）');
-   if(ab.pow)bdParts.push('敵軍俘虜 '+ab.pow+' XP（8.15 / 12.1）');
-   if(ab.eCas)bdParts.push('俘獲敵傷亡 '+ab.eCas+' XP（8.15.1 / 12.1）');
-   html+='<p>棋桌已自動結算 <b>'+t.xp+' XP</b>（'+bdParts.join(' ＋ ')+(t.spent?'；已於重試／巡邏間花費 '+t.spent+' XP':'')+'）。'+(t.escortsReturned?'押送俘虜的 <b>'+t.escortsReturned+' 階</b>看守兵力依 (12.2) 保留原經驗等級歸隊！':'')+'若有特殊事件得分或友軍被俘可於下方核對。</p><div class="series-inputs">'+
+   if(ab.evac)bdParts.push('後送傷患 '+ab.evac+' XP');
+   if(ab.pow)bdParts.push('敵軍俘虜 '+ab.pow+' XP');
+   if(ab.eCas)bdParts.push('俘獲敵傷亡 '+ab.eCas+' XP');
+   html+='<p>棋桌已自動結算 <b>'+t.xp+' XP</b>（'+bdParts.join(' ＋ ')+(t.spent?'；已於重試／巡邏間花費 '+t.spent+' XP':'')+'）。'+(t.escortsReturned?'押送俘虜的 <b>'+t.escortsReturned+' 階</b>看守兵力保留原經驗等級歸隊！':'')+'若有特殊事件得分或友軍被俘可於下方核對。</p><div class="series-inputs">'+
     (m.mode==='patrol'?[1,2,3].map(p=>input('extra'+p,'第 '+p+' 排額外 XP',0)).join(''):input('extra','額外事件 XP',0))+
-    input('lost','本場累計損失階數（含俘虜及重試・12.4）',t.lost)+input('captured','其中被俘階數',0)+input('lat','可重組的有限行動小組階數（12.2）',t.lat,t.loss)+'</div>'+
+    input('lost','本場累計損失階數（含俘虜及重試）',t.lost)+input('captured','其中被俘階數',0)+input('lat','可重組的有限行動小組階數',t.lat,t.loss)+'</div>'+
     action('Report','確認記錄，開始重組','','primary');
   }else{
    html+='<div class="series-metrics"><b>剩餘 '+(t.xp+t.extra-t.spent)+' XP</b><span>小組／押俘歸隊 '+(t.lat+t.transfers.length)+(t.escortsReturned?'（含押俘原級 '+t.escortsReturned+' 階）':'')+'</span><span>新兵補充 '+t.green+'　歸隊老兵 '+t.veteran+(t.katusa?'　韓籍補充 '+t.katusa:'')+'</span></div>';
-   if(s.outcome==='loss')html+='<p class="hint">生存者模式未完成任務（12.4 / 12.8）：本場無新兵補充，且不得以經驗點晉升連指揮部；每滿 4 階傷亡仍可獲得 1 階歸隊老兵。</p>';
-   if(m.mode==='patrol')html+='<p>'+[1,2,3].map(p=>'第'+p+'排 '+((t.perPlatoon[p]||0)-(t.spentBy[p]||0))+' XP').join('　')+' <small>（12.3.1 隨行連屬武器組與幕僚可共用所隨行排之 XP）</small></p>';
+   if(s.outcome==='loss')html+='<p class="hint">生存者模式未完成任務：本場無新兵補充，且不得以經驗點晉升連指揮部；每滿 4 階傷亡仍可獲得 1 階歸隊老兵。</p>';
+   if(m.mode==='patrol')html+='<p>'+[1,2,3].map(p=>'第'+p+'排 '+((t.perPlatoon[p]||0)-(t.spentBy[p]||0))+' XP').join('　')+' <small>（隨行連屬武器組與幕僚可共用所隨行排之 XP）</small></p>';
    if(t.rotation||t.hqRotation||t.tour)html+='<p>輪調　'+(t.rotation?'先移除 '+t.rotation+' 階老兵。':'')+(t.hqRotation?'選一個有經驗的排部換為新兵。':'')+(t.tour?'任務 4 前另有 '+t.tour+' 階須換為新兵。'+(t.tourNeedsHQ&&!t.hqRotation?'若仍有符合條件的指揮部，至少選一個。':''):'')+'</p>';
-   if(t.phase==='rebuild')html+='<p>依 (12.3 / 12.6) 點兵力階提升一次經驗：新兵升一般花 1 XP，一般升老兵花 3 XP（0 階重組之指揮部／幕僚起初鎖定為新兵）。可分遣兵力階，或將有限行動小組與押俘歸隊兵力編入單位。</p>';
-   if(t.phase==='skills')html+='<p class="hint">依規則 (12.7)：排指揮部購買的技能可由<b>該排任一單位</b>使用；連指揮部與連幕僚的技能僅限<b>自身</b>使用。每個指揮部／幕僚上限 3 項，下一任務結束未用即失效。</p><label class="formgroup">要購買的技能（12.7）<select id="seriesSkill">'+Object.entries(S.skills).map(([k,c])=>opt(k,k+'　'+c+' XP')).join('')+'</select></label>';
-   html+='<table class="series-table"><thead><tr><th>連隊單位</th><th>兵力階（12.6 綜合）</th><th>整補</th></tr></thead><tbody>'+t.rows.map((r,i)=>{
+   if(t.phase==='rebuild')html+='<p>點兵力階提升一次經驗：新兵升一般花 1 XP，一般升老兵花 3 XP（0 階重組之指揮部／幕僚起初鎖定為新兵）。可分遣兵力階，或將有限行動小組與押俘歸隊兵力編入單位。</p>';
+   if(t.phase==='skills')html+='<p class="hint">(12.7)：排指揮部購買的技能可由<b>該排任一單位</b>使用；連指揮部與連幕僚的技能僅限<b>自身</b>使用。每個指揮部／幕僚上限 3 項，下一任務結束未用即失效。</p><label class="formgroup">要購買的技能（12.7）<select id="seriesSkill">'+Object.entries(S.skills).map(([k,c])=>opt(k,k+'　'+c+' XP')).join('')+'</select></label>';
+   html+='<table class="series-table"><thead><tr><th>連隊單位</th><th>兵力階（綜合）</th><th>整補</th></tr></thead><tbody>'+t.rows.map((r,i)=>{
     const ctrl=(ac,label,idx='')=>action('Ledger',label,ac+'|'+i+'|'+idx);
     let controls='';
     if(t.phase==='rebuild'){
@@ -132,7 +132,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    if(t.phase==='skills')html+=S.eligibleNext(s).map(id=>action('Next','進入 '+id+' '+G.scenario(id).title,id,'primary')).join(' ');
    else html+=action('Ledger',t.phase==='rebuild'?'完成重組，分配補充兵':'完成補充，分配技能',(t.phase==='rebuild'?'finishRebuild':'finishReplace')+'||','primary');
   }
-  dialog('campaignSettlement',m.id+' 任務間整補（12.2–12.7）',html);
+  dialog('campaignSettlement',m.id+' 任務間整補',html);
  }
  function fieldPromote(s){
   const m=G.scenario(s.id);
@@ -141,7 +141,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    ? (s.patrolHistory||[]).reduce((sum,r,i)=>sum+Math.max(0,(r.xp||0)-((s.patrolSpentBy?.[i+1])||0)),0)
    : Math.max(0,S.total(s)-(s.retrySpentXp||0));
   const units=s.units.filter(u=>u.side==='friendly'&&!u.casualty&&u.rosterId&&!u.katusa&&u.experience!=='veteran'&&(!isPatrol||s.patrolAttached?.includes(u.rosterId)&&Object.values(s.patrolAttachedBy||{}).some(arr=>arr.includes(u.rosterId))));
-  let html='<p>依規則 ('+(isPatrol?'12.3.1':'3.9 / 12.1')+')，可花費前次嘗試／巡邏已取得的經驗點提升單位等級（新兵→一般 1 XP、一般→老兵 3 XP；每次整補每單位限升一級）。目前可用：<b>'+avail+' XP</b>。</p>';
+  let html='<p>可花費前次嘗試／巡邏已取得的經驗點提升單位等級（新兵→一般 1 XP、一般→老兵 3 XP；每次整補每單位限升一級）。目前可用：<b>'+avail+' XP</b>。</p>';
   if(!units.length)html+='<p class="hint">目前場上沒有符合晉升條件的連隊單位。</p>';
   else html+='<table class="series-table"><thead><tr><th>單位</th><th>目前等級</th><th>晉升花費</th></tr></thead><tbody>'+units.map(u=>{
    const cost=(u.steps||1)*(u.experience==='green'?1:3);
@@ -149,16 +149,16 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    return '<tr><th>'+h(u.name)+'（'+(u.steps||1)+' 階）</th><td>'+h(C.gradeNames[u.experience||'line'])+'</td><td>'+(locked?'<small>本次已晉升</small>':avail>=cost?action('ApplyFieldPromote','晉升（'+cost+' XP）',u.id,'tiny primary'):'<small>需 '+cost+' XP</small>')+'</td></tr>';
   }).join('')+'</tbody></table>';
   html+=b('close','返回棋桌','secondary');
-  dialog('fieldPromote','重試／巡邏間經驗晉升（3.9 / 12.1）',html);
+  dialog('fieldPromote','重試／巡邏間經驗晉升',html);
  }
  function setupPanel(s){const m=G.scenario(s.id);if(!m||s.id==='Q1')return '';
   let controls=m.book?action('Ref','翻閱任務書',s.id+'|'+m.mapPage):'';
   if(s.series)controls+=action('Status','戰役紀錄','');
   if(s.phase==='setup'&&m.katusa?.standalone&&!s.series)controls+=action('Katusa','選擇韓籍班','');
   if(s.phase==='setup'&&m.book==='V'&&!s.deploymentConfirmed&&s.attempt===1&&s.id!=='VN8')controls+=action('Form','連隊編制','');
-  if(m.mode!=='patrol')controls+=action('TaskOrg',s.phase==='setup'?'任務編組與信號（2.3）':'查看編組與信號（2.3）','');
+  if(m.mode!=='patrol')controls+=action('TaskOrg',s.phase==='setup'?'任務編組與信號':'查看編組與信號','');
   if(m.mode==='patrol'&&s.phase==='setup'&&!s.deploymentConfirmed&&s.company?.length)controls+=action('Attach','巡邏配屬','');
-  if(s.phase==='setup'&&(s.attempt>1||m.mode==='patrol'&&s.patrol>1))controls+=action('FieldPromote','經驗晉升（12.1）','');
+  if(s.phase==='setup'&&(s.attempt>1||m.mode==='patrol'&&s.patrol>1))controls+=action('FieldPromote','經驗晉升','');
   if(s.planes?.length&&s.phase!=='setup')controls+=action('Flight','飛行管制卡','');
   if(s.phase==='setup'&&m.book==='V')controls+=action('Deploy','編組與登場','');
   if(s.series&&m.patrol?.optionalInCampaign&&s.phase==='setup')controls+=action('Skip','略過本排巡邏','');
@@ -168,40 +168,40 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   const tcmParts=[];
   if(m.mode==='defense'){
    const mlr=s.mlr??m.defense?.mlr??2;
-   tcmParts.push('主抵抗線 MLR：第 '+mlr+' 列上緣（2.4.1B）');
+   tcmParts.push('主抵抗線 MLR：第 '+mlr+' 列上緣');
    if(s.objectives?.outpost)tcmParts.push('戰鬥前哨 COP：'+G.nameAt(s.objectives.outpost));
   }else if(m.mode==='patrol'){
-   tcmParts.push('主抵抗線 MLR：第 1 列下緣（2.4.1C）');
-   if(s.objectives?.outpost)tcmParts.push('戰鬥前哨 COP：'+G.nameAt(s.objectives.outpost)+'（無 PC・2.6.1）');
+   tcmParts.push('主抵抗線 MLR：第 1 列下緣');
+   if(s.objectives?.outpost)tcmParts.push('戰鬥前哨 COP：'+G.nameAt(s.objectives.outpost)+'（無 PC）');
   }else{
    if(m.staging)tcmParts.push('出發線 LOD：集結區與第 1 列間');
    tcmParts.push('左右邊界：A–'+String.fromCharCode(64+s.cols)+' 欄外緣');
-   tcmParts.push('前進界限 LOA：第 '+s.rows+' 列上緣（2.4.1A）');
+   tcmParts.push('前進界限 LOA：第 '+s.rows+' 列上緣');
    if(s.phaseLines?.length)tcmParts.push('階段線：'+s.phaseLines.map((r,i)=>'PL'+(i+1)+'（第 '+r+' 列）').join('、'));
   }
-  const tcmHtml=tcmParts.length?'<p class="hint" style="margin:4px 0"><b>戰術管制（2.4.1）</b>　'+h(tcmParts.join(' ｜ '))+'</p>':'';
+  const tcmHtml=tcmParts.length?'<p class="hint" style="margin:4px 0"><b>戰術管制</b>　'+h(tcmParts.join(' ｜ '))+'</p>':'';
   if(s.phase==='setup'){
    const total=s.rows*s.cols,backs=s.map.filter(c=>c.faceDown).length;
    const rule=m.revealFromStaging?'翻開集結區視線內的牌。':m.terrainSetup?.faceUp==='landingAndNeighbors'?'翻開每個著陸區及其相鄰牌。':'本任務的地形牌正面朝上。';
-   facing='<p class="hint terrain-facing"><b>地形牌（2.2.1）</b>　'+(total-backs)+' 張正面・'+backs+' 張背面'+(m.staging?'・集結區使用異戰役牌背（2.5）':'')+'<br>'+(s.attempt>1?'重試沿用上次的牌面。':rule)+'</p>';
+   facing='<p class="hint terrain-facing"><b>地形牌</b>　'+(total-backs)+' 張正面・'+backs+' 張背面'+(m.staging?'・集結區使用異戰役牌背':'')+'<br>'+(s.attempt>1?'重試沿用上次的牌面。':rule)+'</p>';
   }
   return facing+tcmHtml+'<div class="campaign-tools">'+controls+'</div>';
  }
  const PYRO_DIRECTIVES={
   none:'未指定信號用途',
-  CF:'停火重接戰 CF（全場視線內友軍停火並依優先序重新接戰・4.4.1 / 4.2.4k）',
-  XPL1:'跨越第 1 階段線 XPL1（鄰接階段線友軍直向前推進・4.4.1）',
-  M2PO:'移入主要目標 M2PO（鄰接主要目標友軍移入該牌・4.4.1）',
-  InfAP2PO:'自攻擊位置滲透主要目標 InfAP2PO（4.4.1 / 4.2.2c）',
-  M2SO:'移入次要目標 M2SO（鄰接次要目標友軍移入該牌・4.4.1）',
-  M2S:'移向信號牌 M2S（鄰接信號牌友軍移入信號牌・4.4.1）',
-  FPF:'僅連指揮部：執行最後防護射擊 FPF（防禦・4.4.1 / 4.2.4m）',
-  FPL:'僅連指揮部：執行最後防護射線 FPL（防禦・4.4.1 / 4.2.4m）',
-  M2RP1:'移入路線點 M2RP#（巡邏・鄰接路線點友軍移入・4.4.1）',
-  advancePL:'推進跨越階段線（全連獲得 +2 一般主動協調點・2.3.4 / 4.4.1）',
-  shiftSmoke:'施放掩護煙幕推進（目標列前緣鋪設煙霧・2.3.4 / 4.4.1）',
-  finalAssault:'發起總攻信號（同牌／鄰牌友軍解除壓制檢定・2.3.4 / 4.4.1）',
-  rallyWithdraw:'重整收攏信號（受壓制友軍免費重整一次・2.3.4 / 4.4.1）'
+  CF:'停火重接戰 CF（全場視線內友軍停火並依優先序重新接戰）',
+  XPL1:'跨越第 1 階段線 XPL1（鄰接階段線友軍直向前推進）',
+  M2PO:'移入主要目標 M2PO（鄰接主要目標友軍移入該牌）',
+  InfAP2PO:'自攻擊位置滲透主要目標 InfAP2PO',
+  M2SO:'移入次要目標 M2SO（鄰接次要目標友軍移入該牌）',
+  M2S:'移向信號牌 M2S（鄰接信號牌友軍移入信號牌）',
+  FPF:'僅連指揮部：執行最後防護射擊 FPF（防禦）',
+  FPL:'僅連指揮部：執行最後防護射線 FPL（防禦）',
+  M2RP1:'移入路線點 M2RP#（巡邏・鄰接路線點友軍移入）',
+  advancePL:'推進跨越階段線（全連獲得 +2 一般主動協調點）',
+  shiftSmoke:'施放掩護煙幕推進（目標列前緣鋪設煙霧）',
+  finalAssault:'發起總攻信號（同牌／鄰牌友軍解除壓制檢定）',
+  rallyWithdraw:'重整收攏信號（受壓制友軍免費重整一次）'
  };
  function assignableUnits(s){
   return s.units.filter(u=>{
@@ -221,13 +221,13 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   const list=assignableUnits(s);
   const pls=s.phaseLines||[];
   const pyro=s.pyroPlan||{red:'advancePL',green:'shiftSmoke',white:'rallyWithdraw'};
-  let html='<p class="hint">'+(locked?(plLocked?'任務已開始：依規則 (2.3.3 / 2.3.4)，排級配屬關係與信號煙火指示於任務進行中<b>鎖定不得更改</b>。':'重試準備（3.9(12)）：排級配屬與信號指示維持鎖定（2.3.3 / 2.3.4），但可按需要<b>調整階段線</b>。'):'任務開始前，可依 (2.3.2 / 2.3.3) 將配屬部隊與連屬武器／車輛指派給特定排指揮部（未指派者維持連直屬，由連指揮部與幕僚指揮），並依 (2.3.4 / 2.4.1A) 設定階段線與信號煙火指示。')+'</p>';
-  html+='<h3>排級任務編組（2.3.2–2.3.3）</h3>';
-  if(!locked&&list.length)html+='<div class="buttonrow">'+action('TaskOrgEven','一鍵平均分配至各排（2.3.2 建議方案）','','tiny secondary')+'</div>';
+  let html='<p class="hint">'+(locked?(plLocked?'任務已開始：排級配屬關係與信號煙火指示於任務進行中<b>鎖定不得更改</b>。':'重試準備：排級配屬與信號指示維持鎖定，但可按需要<b>調整階段線</b>。'):'任務開始前，可將配屬部隊與連屬武器／車輛指派給特定排指揮部（未指派者維持連直屬，由連指揮部與幕僚指揮），並設定階段線與信號煙火指示。')+'</p>';
+  html+='<h3>排級任務編組</h3>';
+  if(!locked&&list.length)html+='<div class="buttonrow">'+action('TaskOrgEven','一鍵平均分配至各排（建議方案）','','tiny secondary')+'</div>';
   if(!list.length)html+='<p class="hint">本任務無額外連屬武器或配屬部隊可供指派。</p>';
   else html+='<div class="formation-grid">'+list.map(u=>{
    const cur=String(u.taskPlatoon||'');
-   const tag=u.attached?'配屬部隊（一般級・2.3.2）':'連屬單位（2.3.3）';
+   const tag=u.attached?'配屬部隊（一般級）':'連屬單位';
    if(locked){
     const pTxt=cur?'第 '+cur+' 排指揮部管轄':'連直屬（連部／幕僚管轄）';
     return '<div class="detailrow"><label>'+h(u.name)+' <small>['+tag+']</small></label><b>'+h(pTxt)+'</b></div>';
@@ -238,7 +238,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
     '</select></label>';
   }).join('')+'</div>';
   if(m.mode!=='defense'&&m.mode!=='patrol'){
-   html+='<h3>進攻階段線設置（2.4.1A / 3.9(12)，最多 2 條）</h3>';
+   html+='<h3>進攻階段線設置（最多 2 條）</h3>';
    if(plLocked){
     html+='<p>'+(pls.length?pls.map((r,i)=>'階段線 PL'+(i+1)+'：第 '+r+' 列上緣').join('　｜　'):'未設置階段線')+'</p>';
    }else{
@@ -248,40 +248,40 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   }
   if(m.book!=='V'&&m.mode!=='patrol'){
    const curNet=s.coTacMode==='phone'?'phone':'radio';
-   html+='<h3>連戰術網通信方式（4.3.3–4.3.5）</h3>';
+   html+='<h3>連戰術網通信方式</h3>';
    if(locked){
-    html+='<p><b>'+(curNet==='phone'?'EE8 野戰電話網（紫色連線・4.3.4，含 4 條電話線）':'SCR536 無線電網（棕色連線・4.3.5A，需日間視線且掩蔽下不可用）')+'</b></p>';
+    html+='<p><b>'+(curNet==='phone'?'EE8 野戰電話網（紫色連線，含 4 條電話線）':'SCR536 無線電網（棕色連線，需日間視線且掩蔽下不可用）')+'</b></p>';
    }else{
     html+='<div class="formation-grid"><label>連戰術網器材 <select id="coTacModeSel">'+
-     opt('radio','SCR536 無線電（棕色連線・需視線且掩蔽下不可用・4.3.5A）',curNet==='radio')+
-     opt('phone','EE8 野戰電話＋4 條電話線（紫色連線・掩蔽與壓制下可跨牌通話・4.3.4）',curNet==='phone')+
+     opt('radio','SCR536 無線電（棕色連線・需視線且掩蔽下不可用）',curNet==='radio')+
+     opt('phone','EE8 野戰電話＋4 條電話線（紫色連線・掩蔽與壓制下可跨牌通話）',curNet==='phone')+
      '</select></label></div>';
    }
   }
-  html+='<h3>信號煙火預設指令（2.3.4 / 4.4.1）</h3>';
+  html+='<h3>信號煙火預設指令</h3>';
   const colors=[['red','紅色星簇信號彈'],['green','綠色星簇信號彈'],['white','白色星簇信號彈']];
   if(locked){
    html+=colors.map(([k,n])=>'<div class="detailrow"><label>'+h(n)+(s.pyroFired?.[k]?'（已施放）':'')+'</label><small><b>'+h(PYRO_DIRECTIVES[pyro[k]]||PYRO_DIRECTIVES.none)+'</b></small></div>').join('');
   }else{
    html+='<div class="formation-grid">'+colors.map(([k,n])=>'<label>'+h(n)+'<select class="pyro-plan-sel" data-color="'+k+'">'+Object.entries(PYRO_DIRECTIVES).map(([dk,dn])=>opt(dk,dn,(pyro[k]||'none')===dk)).join('')+'</select></label>').join('')+'</div>';
   }
-  html+='<div class="buttonrow">'+(!plLocked?action('ApplyTaskOrg',s.attempt>1?'確認調整階段線（3.9）':'確認任務編組與信號（2.3）','','primary'):'')+b('close','返回棋桌','secondary')+'</div>';
-  dialog('taskOrg',m.id+' 任務編組、階段線與信號（2.3 / 2.4）',html);
+  html+='<div class="buttonrow">'+(!plLocked?action('ApplyTaskOrg',s.attempt>1?'確認調整階段線':'確認任務編組與信號','','primary'):'')+b('close','返回棋桌','secondary')+'</div>';
+  dialog('taskOrg',m.id+' 任務編組、階段線與信號',html);
  }
  function deployment(s){
   const m=G.scenario(s.id),all=s.units.filter(u=>u.side==='friendly'),cap=m.airlift?.oneLift?m.airlift.count*3:null;
   const ids=s.offboard||[],detached=m.detachedSquads;
-  let html='<p>'+h(detached?'勾選兩個留置的步兵班。':cap?'本場首波運量 '+cap+' 階。':m.airlift?'依空中突擊規劃表（11.2.1）安排各波機位與出發回合。':'勾選本場登場的單位。其餘人員留在連隊名冊。')+'</p>';
+  let html='<p>'+h(detached?'勾選兩個留置的步兵班。':cap?'本場首波運量 '+cap+' 階。':m.airlift?'依空中突擊規劃表安排各波機位與出發回合。':'勾選本場登場的單位。其餘人員留在連隊名冊。')+'</p>';
   if(s.landing?.length===3&&m.terrainSetup.landingChoice==='contiguous')html+='<label>大型 LZ <select id="landingStart">'+Array.from({length:s.cols-2},(_,x)=>opt(x,G.nameAt({x,y:1})+' 至 '+G.nameAt({x:x+2,y:1}),x===C.coord(s.landing[0]).x)).join('')+'</select></label>';
   if(m.airlift){
     const planes=A.fleet(m).filter(p=>p.arrival===1),plan=s.planes?Object.fromEntries(s.planes.flatMap(p=>p.cargo.map(id=>[id,p.key]))):A.proposed(s);
     if(m.airlift.waves?.length>1){
      html+='<div class="formation-grid" style="margin-bottom:8px">'+m.airlift.waves.slice(1).map((_,idx)=>{
       const w=idx+2,cur=(s.planes?.find(p=>p.wave===w)?.departTurn)??(w-1);
-      return '<label>第 '+w+' 波離接載區回合（11.2.1）<select class="wave-depart" data-wave="'+w+'">'+[1,2,3,4,5,6,7,8].map(t=>opt(t,'第 '+t+' 回合（預計 T'+(t+1)+' 著陸）',t===cur)).join('')+'</select></label>';
+      return '<label>第 '+w+' 波離接載區回合<select class="wave-depart" data-wave="'+w+'">'+[1,2,3,4,5,6,7,8].map(t=>opt(t,'第 '+t+' 回合（預計 T'+(t+1)+' 著陸）',t===cur)).join('')+'</select></label>';
      }).join('')+'</div>';
     }
-    html+='<p>每枚算子選擇機位（UH-1 載 3 階、CH-47 載 12 階）。可按「拆出 1 階」將多階班拆出分遣突擊組（11.2.1）以靈活填滿 3 階機位。</p><div class="formation-grid">'+[...all,...ids].filter(u=>!A.armored(u)).map(u=>'<label>'+h(u.name)+'（'+u.steps+' 階）'+(u.steps>=2?' '+action('SplitSquad','拆出 1 階',u.id,'tiny secondary'):'')+'<select class="flight-seat" data-unit="'+h(u.id)+'">'+opt('','留置',!plan[u.id])+planes.map(p=>opt(p.key,flightNumber(m,p),plan[u.id]===p.key)).join('')+'</select></label>').join('')+'</div>';
+    html+='<p>每枚算子選擇機位（UH-1 載 3 階、CH-47 載 12 階）。可按「拆出 1 階」將多階班拆出分遣突擊組以靈活填滿 3 階機位。</p><div class="formation-grid">'+[...all,...ids].filter(u=>!A.armored(u)).map(u=>'<label>'+h(u.name)+'（'+u.steps+' 階）'+(u.steps>=2?' '+action('SplitSquad','拆出 1 階',u.id,'tiny secondary'):'')+'<select class="flight-seat" data-unit="'+h(u.id)+'">'+opt('','留置',!plan[u.id])+planes.map(p=>opt(p.key,flightNumber(m,p),plan[u.id]===p.key)).join('')+'</select></label>').join('')+'</div>';
   }else html+='<div class="formation-grid">'+[...all,...ids].filter(u=>!detached||/步兵班|第\d+班/.test(u.name)).map(u=>'<label><input class="deploy-check" type="checkbox" value="'+h(u.id)+'" '+((detached?ids:all).some(q=>q.id===u.id)?'checked':'')+'> '+h(u.name)+' · '+u.steps+'階</label>').join('')+'</div>';html+=action('ApplyDeploy','確認編組','','primary');
   dialog('campaignDeployment',m.id+' 編組與登場',html);
  }
@@ -291,20 +291,20 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
   const occ=curLz?A.lzOccupancy(s,curLz):0,infSt=lzCell?A.groundInfantrySteps(s,lzCell):0;
   const smokeTag=lzCell?(A.hasColoredSmoke(lzCell)?'已施放彩煙':'未施放彩煙'):'';
   const items=s.planes.map(p=>{
-   const statusTxt=p.destroyed?'已擊落／迫降（10.7）':p.grounded?'受損停飛（10.7）':p.arrival>s.turn?'第 '+p.arrival+' 回合到場':A.stages[p.stage];
+   const statusTxt=p.destroyed?'已擊落／迫降':p.grounded?'受損停飛':p.arrival>s.turn?'第 '+p.arrival+' 回合到場':A.stages[p.stage];
    const cargoNames=p.cargo.map(id=>h((s.offboard||[]).find(u=>u.id===id)?.name||id)).join('、')||(p.supplyAmmo?'機槍彈藥補給':'—');
    let btns='';
    if(!p.destroyed&&!p.grounded&&p.arrival<=s.turn){
     if(p.stage===0||p.stage===4)btns=action('FlightMove','移至進場格',p.key,'tiny primary');
-    else if(p.stage===1)btns=action('FlightMove','降落著陸區',p.key,'tiny primary')+' '+action('FlightLoiter','盤旋延後（11.1.2）',p.key,'tiny secondary');
-    else if(p.stage===5)btns=action('FlightMove','降落著陸區',p.key,'tiny primary')+' '+action('FlightAbort','放棄返航（11.1.2）',p.key,'tiny secondary');
+    else if(p.stage===1)btns=action('FlightMove','降落著陸區',p.key,'tiny primary')+' '+action('FlightLoiter','盤旋延後',p.key,'tiny secondary');
+    else if(p.stage===5)btns=action('FlightMove','降落著陸區',p.key,'tiny primary')+' '+action('FlightAbort','放棄返航',p.key,'tiny secondary');
     else if(p.stage===2)btns=action('FlightMove','起飛返航（含後送）',p.key,'tiny primary');
     else if(p.stage===3)btns=action('FlightMove','返回接載區',p.key,'tiny secondary');
    }
    return '<tr><th>'+flightCounter(G.scenario(s.id),p)+'</th><td>'+h(statusTxt)+'</td><td>'+cargoNames+'</td><td>'+btns+'</td></tr>';
   }).join('');
-  const lzSummary=curLz?'<p class="hint">目前選定著陸區 <b>'+h(curLz)+'</b>：機具＋殘骸堆疊 <b>'+occ+'/4</b>（11.1.3）・地面步兵 <b>'+infSt+'/16 階</b>（11.2.1）'+(smokeTag?'・'+h(smokeTag):'')+'。著陸與起飛將依 (11.1.5) 自動檢查敵火與反應射擊！</p>':'';
-  dialog('campaignFlight','直升機管制卡（11.1 / 11.2）','<p>依規則 (11.1 / 11.2) 管理接載區、進場格、盤旋格、著陸區與返航格。可按下方按鈕一鍵推進當回波次，或逐架指定降落與盤旋。</p><label>目標著陸區 LZ <select id="flightLanding">'+(s.landing||[]).map(k=>opt(k,k,k===curLz)).join('')+'</select></label>'+lzSummary+'<div class="buttonrow">'+action('FlightWave','一鍵推進本回合直升機波次（11.2.2）','','primary wide')+'</div><table class="series-table"><thead><tr><th>機位</th><th>目前區域</th><th>搭載算子／補給</th><th>管制行動</th></tr></thead><tbody>'+items+'</tbody></table>');
+  const lzSummary=curLz?'<p class="hint">目前選定著陸區 <b>'+h(curLz)+'</b>：機具＋殘骸堆疊 <b>'+occ+'/4</b>・地面步兵 <b>'+infSt+'/16 階</b>'+(smokeTag?'・'+h(smokeTag):'')+'。著陸與起飛將自動檢查敵火與反應射擊！</p>':'';
+  dialog('campaignFlight','直升機管制卡','<p>管理接載區、進場格、盤旋格、著陸區與返航格。可按下方按鈕一鍵推進當回波次，或逐架指定降落與盤旋。</p><label>目標著陸區 LZ <select id="flightLanding">'+(s.landing||[]).map(k=>opt(k,k,k===curLz)).join('')+'</select></label>'+lzSummary+'<div class="buttonrow">'+action('FlightWave','一鍵推進本回合直升機波次','','primary wide')+'</div><table class="series-table"><thead><tr><th>機位</th><th>目前區域</th><th>搭載算子／補給</th><th>管制行動</th></tr></thead><tbody>'+items+'</tbody></table>');
  }
  function handle(a,v){
   if(!a.startsWith('cam'))return false;const s=state(),m=G.scenario(s.id);
@@ -330,7 +330,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    case 'camForm':{
     const eligible=s.company.filter(u=>u.initialGrades?.length),fresh=!(s.series?.index>0)&&s.patrol===1;
     let html='<p>本場編制　'+h(s.startingForm==='mortar81'?'81 公釐迫砲分隊':'第 4 步槍排')+'</p>'+action('SwapForm',s.startingForm==='mortar81'?'改用第 4 步槍排':'改用 81 公釐分隊',s.startingForm==='mortar81'?'fourthPlatoon':'mortar81');
-    if(fresh)html+='<p>初始經驗依任務書階數池預先分配。可調換各兵力階，並依規則 12.6 合併為單位經驗。</p><div class="formation-grid">'+eligible.map(u=>'<label>'+h(u.name)+' '+u.initialGrades.map((gr,i)=>'<select class="initial-rank" data-id="'+h(u.id)+'" data-i="'+i+'">'+Object.entries(C.gradeNames).map(([k,n])=>opt(k,n,k===gr)).join('')+'</select>').join('')+'</label>').join('')+'</div>'+action('ApplyRanks','套用經驗分配','','primary');
+    if(fresh)html+='<p>初始經驗依任務書階數池預先分配。可調換各兵力階，並合併為單位經驗。</p><div class="formation-grid">'+eligible.map(u=>'<label>'+h(u.name)+' '+u.initialGrades.map((gr,i)=>'<select class="initial-rank" data-id="'+h(u.id)+'" data-i="'+i+'">'+Object.entries(C.gradeNames).map(([k,n])=>opt(k,n,k===gr)).join('')+'</select>').join('')+'</label>').join('')+'</div>'+action('ApplyRanks','套用經驗分配','','primary');
     dialog('companyForm','越南連隊編制',html);break;
    }
    case 'camSwapForm':if(edit(()=>C.switchFormation(s,v)))handle('camForm','');break;
@@ -367,12 +367,12 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
       if(pHq){u.x=pHq.x;u.y=pHq.y;}
      });
      s.pyroPlan||={red:'advancePL',green:'shiftSmoke',white:'rallyWithdraw'};
-     G.note(s,'已依 (2.3.2) 將連屬武器與配屬部隊平均指派至各步槍排指揮部，並移至與所屬排部相同的集結牌上。');
+     G.note(s,'已將連屬武器與配屬部隊平均指派至各步槍排指揮部，並移至與所屬排部相同的集結牌上。');
     });
     taskOrgDialog(s);break;
    }
    case 'camApplyTaskOrg':{
-    if(s.phase!=='setup'){tell('依規則 (2.3.3 / 2.3.4)，任務進行中不得更改排級編組或信號煙火指示。');break;}
+    if(s.phase!=='setup'){tell('任務進行中不得更改排級編組或信號煙火指示。');break;}
     edit(()=>{
      for(const sel of document.querySelectorAll('.task-org-plt')){
       const u=s.units.find(x=>x.id===sel.dataset.unit);
@@ -404,7 +404,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
      for(const sel of document.querySelectorAll('.pyro-plan-sel'))plan[sel.dataset.color]=sel.value;
      if(Object.keys(plan).length)s.pyroPlan=plan;
      const assignedCnt=assignableUnits(s).filter(u=>u.taskPlatoon).length;
-     G.note(s,'已完成任務編組（2.3.2–2.3.4）：指派 '+assignedCnt+' 個單位隸屬各排'+(pls.length?'，設置階段線 '+pls.map((r,i)=>'PL'+(i+1)+'(第'+r+'列)').join('、'):'')+'，並鎖定信號煙火計畫。');
+     G.note(s,'已完成任務編組：指派 '+assignedCnt+' 個單位隸屬各排'+(pls.length?'，設置階段線 '+pls.map((r,i)=>'PL'+(i+1)+'(第'+r+'列)').join('、'):'')+'，並鎖定信號煙火計畫。');
     });
     close();break;
    }
@@ -426,7 +426,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
      u.experience=nextGrade;u.retryPromoted=true;
      const meta=s.company?.find(c=>c.id===u.rosterId);
      if(meta)meta.experience=nextGrade;
-     G.note(s,'依規則 ('+(m.mode==='patrol'?'12.3.1':'3.9 / 12.1')+') 花費 '+cost+' XP 將 '+u.name+' 提升為'+C.gradeNames[nextGrade]+'！');
+     G.note(s,'花費 '+cost+' XP 將 '+u.name+' 提升為'+C.gradeNames[nextGrade]+'！');
      return true;
     });
     if(ok)fieldPromote(s);else tell('可用經驗點不足或不符合晉升條件。');
@@ -473,7 +473,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    case 'camMapTools':mapTools(s);break;
    case 'camMapApply':{
     if(v==='urbanize'){
-     if(edit(()=>{const n=window.FOF_URBAN?.urbanizeMapCards(s)||0;if(!n)return false;G.note(s,'已依第 13 章（13.1）將地圖上 '+n+' 張村莊／教堂／農場牌轉換為多區域城鎮地形牌！');return true;}))close();
+     if(edit(()=>{const n=window.FOF_URBAN?.urbanizeMapCards(s)||0;if(!n)return false;G.note(s,'已將地圖上 '+n+' 張村莊／教堂／農場牌轉換為多區域城鎮地形牌！');return true;}))close();
      else tell('地圖上沒有可轉換的村莊／教堂／農場地形牌。');
      break;
     }
@@ -487,7 +487,7 @@ window.FOF_CAMPAIGN_UI=({state,slots,switchTo,edit,dialog,button,close,tell,esc,
    if(['K3','K4','VN5'].includes(s.id))html+='<p>主抵抗線在第 '+(s.mlr||2)+' 列上方。</p>'+action('MapApply','前移主抵抗線','mlr+')+action('MapApply','後移主抵抗線','mlr-');
    if(['K6','K7','N6','N7'].includes(s.id))html+=action('MapApply','新增左側縱欄','left')+action('MapApply','新增右側縱欄','right');
    const hasTown=s.map.some(c=>c.y&&!c.faceDown&&!c.urban&&['village','church','farm'].includes(String(G.terrain(c.t)?.type||'').toLowerCase()));
-   if(hasTown)html+='<p>城鎮街廓選項（13.1）：將地圖上的村莊、教堂與農場轉為具四側街道、建築與圍院的城鎮戰地形牌。</p>'+action('MapApply','啟用城鎮街廓區域（13.1）','urbanize','primary');
+   if(hasTown)html+='<p>城鎮街廓選項：將地圖上的村莊、教堂與農場轉為具四側街道、建築與圍院的城鎮戰地形牌。</p>'+action('MapApply','啟用城鎮街廓區域','urbanize','primary');
    dialog('mapTools','任務地圖',html);
  }
  return {directory,missionBriefing,reader,setupPanel,status,handle,form};

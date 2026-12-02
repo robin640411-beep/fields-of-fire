@@ -157,7 +157,7 @@ function cardSummary(cell) {
   if (!sp) return '';
   const u = cell.urban;
   const parts = [sp.zh];
-  if (u.barricaded) parts.push('路障(13.5)');
+  if (u.barricaded) parts.push('路障');
   if (u.breaches?.length) parts.push('突破口:' + u.breaches.map(z => DIRS[z]?.zh || (z === 'CY' ? '庭院' : z)).join('/'));
   if (u.connected?.length) parts.push('相連:' + u.connected.map(d => DIRS[d]?.zh?.slice(0, 1) || d).join('/'));
   return parts.join('・');
@@ -213,13 +213,13 @@ function hasSectorSmoke(cell, zone, level = 0) {
 function buildingEntryBlockReason(s, cell, targetZone, u, viaZone = null, internalMove = false) {
   if (!isUrban(cell) || !isBuildingZone(targetZone)) return null;
   if (window.FOF_COUNTERS?.isVehicle?.(s, u) || window.FOF_AT?.isGroundVehicle?.(s, u)) {
-    return '依規則 (13.2.2)，車輛只能進入或穿越街道區域，不可進入建築或庭院！';
+    return '車輛只能進入或穿越街道區域，不可進入建築或庭院！';
   }
   // 13.5 Barricade blocks external entry unless entering through a Breach on viaZone (internal moves ignore barricades!)
   if (!internalMove && cell.urban.barricaded) {
     const breached = viaZone && (cell.urban.breaches || []).includes(viaZone);
     if (!breached) {
-      return '依規則 (13.5)，此建築設有路障，必須先在所在外部區域開闢突破口（13.6）才能進入！';
+      return '此建築設有路障，必須先在所在外部區域開闢突破口才能進入！';
     }
   }
   // 13.2.2 Occupancy / Suppression check
@@ -236,7 +236,7 @@ function buildingEntryBlockReason(s, cell, targetZone, u, viaZone = null, intern
   const allPinned = enemiesInZone.length > 0 && enemiesInZone.every(e => e.pinned) && !hasPc;
   const anySmoke = hasCardSmoke(cell);
   if (underGrenade || allPinned || anySmoke) return null;
-  return '依規則 (13.2.2)，目標建築區有未受壓制敵軍或 PC 標記，須先施加榴彈攻擊、壓制全部敵軍或施放煙霧／白磷後才能衝入！';
+  return '目標建築區有未受壓制敵軍或 PC 標記，須先施加榴彈攻擊、壓制全部敵軍或施放煙霧／白磷後才能衝入！';
 }
 
 // 13.2.1, 13.6, 13.7 Legal entry sectors when moving from fromCell onto urban toCell
@@ -265,7 +265,7 @@ function entryOptions(s, fromCell, toCell, u) {
               level: u.urbanLevel || 0,
               expose: false,
               connectedMove: true,
-              label: zoneLabel(toCell, bz, u.urbanLevel || 0) + '（13.7 相連建築穿越・不暴露）'
+              label: zoneLabel(toCell, bz, u.urbanLevel || 0) + '（相連建築穿越・不暴露）'
             });
           }
         }
@@ -288,7 +288,7 @@ function entryOptions(s, fromCell, toCell, u) {
               level: 0,
               expose: true,
               ignoreStreetVof: true,
-              label: zoneLabel(toCell, bz, 0) + '（13.6 經突破口直入建築・忽略街道火力）'
+              label: zoneLabel(toCell, bz, 0) + '（經突破口直入建築・忽略街道火力）'
             });
           }
         }
@@ -296,7 +296,7 @@ function entryOptions(s, fromCell, toCell, u) {
     }
   } else if (isUrban(fromCell) && isStreetZone(u.urbanZone)) {
     // 13.7 Moving along street across connected T-intersection
-    opts.push({ zone: u.urbanZone, level: 0, expose: true, label: zoneLabel(toCell, u.urbanZone, 0) + '（13.7 相連建築沿街移動）' });
+    opts.push({ zone: u.urbanZone, level: 0, expose: true, label: zoneLabel(toCell, u.urbanZone, 0) + '（相連建築沿街移動）' });
   }
   return opts;
 }
@@ -322,15 +322,15 @@ function intraMovesFor(s, cell, u) {
         // 13.4.1 Street -> Courtyard via Breach OR Scaling Wall (unexposed only!)
         const hasBreach = (cell.urban.breaches || []).includes(curZ);
         if (hasBreach) {
-          moves.push({ zone: 'CY', level: 0, label: '穿過外牆突破口進入' + zoneLabel(cell, 'CY', 0) + '（13.4.1i）' });
+          moves.push({ zone: 'CY', level: 0, label: '穿過外牆突破口進入' + zoneLabel(cell, 'CY', 0) + '' });
         } else if (!u.exposed) {
-          moves.push({ zone: 'CY', level: 0, label: '翻牆進入' + zoneLabel(cell, 'CY', 0) + '（13.4.1ii・限未暴露）' });
+          moves.push({ zone: 'CY', level: 0, label: '翻牆進入' + zoneLabel(cell, 'CY', 0) + '（限未暴露）' });
         }
       } else {
         // Street -> Building ground floor (13.2.2)
         for (const bz of Object.keys(sp.zones).filter(isBuildingZone)) {
           const blk = buildingEntryBlockReason(s, cell, bz, u, curZ, false);
-          if (!blk) moves.push({ zone: bz, level: 0, label: '進入' + zoneLabel(cell, bz, 0) + '（13.2.2）' });
+          if (!blk) moves.push({ zone: bz, level: 0, label: '進入' + zoneLabel(cell, bz, 0) + '' });
           else moves.push({ zone: bz, level: 0, blocked: blk, label: '進入' + zoneLabel(cell, bz, 0) });
         }
       }
@@ -344,7 +344,7 @@ function intraMovesFor(s, cell, u) {
       }
     }
     const blk = buildingEntryBlockReason(s, cell, 'B1', u, 'CY', false);
-    if (!blk) moves.push({ zone: 'B1', level: 0, label: '由庭院進入' + zoneLabel(cell, 'B1', 0) + '（13.4.1）' });
+    if (!blk) moves.push({ zone: 'B1', level: 0, label: '由庭院進入' + zoneLabel(cell, 'B1', 0) + '' });
     else moves.push({ zone: 'B1', level: 0, blocked: blk, label: '由庭院進入' + zoneLabel(cell, 'B1', 0) });
   } else if (isBuildingZone(curZ)) {
     // Ground floor exits & horizontal interior moves
@@ -355,7 +355,7 @@ function intraMovesFor(s, cell, u) {
         for (const st of STREETS) {
           // If barricaded, exiting to street requires breach or non-barricaded? 13.5 says barricade prevents entry FROM outside; exiting to street is allowed!
           if (cell.urban.connected?.includes(st)) continue; // 13.7 No street on connected edge
-          moves.push({ zone: st, level: 0, label: '走出建築至' + zoneLabel(cell, st, 0) + '（13.2.1）' });
+          moves.push({ zone: st, level: 0, label: '走出建築至' + zoneLabel(cell, st, 0) + '' });
         }
       }
     }
@@ -363,16 +363,16 @@ function intraMovesFor(s, cell, u) {
     if (sp.internalConnected && (curL === 0 || isUpperFloor(cell, curZ, curL))) {
       const otherB = curZ === 'B1' ? 'B2' : 'B1';
       const blk = buildingEntryBlockReason(s, cell, otherB, u, curZ, true);
-      if (!blk) moves.push({ zone: otherB, level: curL, label: '室內移至' + zoneLabel(cell, otherB, curL) + '（13.2.2 / 13.3）' });
+      if (!blk) moves.push({ zone: otherB, level: curL, label: '室內移至' + zoneLabel(cell, otherB, curL) + '' });
       else moves.push({ zone: otherB, level: curL, blocked: blk, label: '室內移至' + zoneLabel(cell, otherB, curL) });
     }
     // 13.3 Vertical movement within the SAME building sector
     const maxL = maxLevelFor(cell, curZ);
     if (curL < maxL) {
-      moves.push({ zone: curZ, level: curL + 1, label: '上樓至' + zoneLabel(cell, curZ, curL + 1) + '（13.3）' });
+      moves.push({ zone: curZ, level: curL + 1, label: '上樓至' + zoneLabel(cell, curZ, curL + 1) + '' });
     }
     if (curL > 0) {
-      moves.push({ zone: curZ, level: curL - 1, label: '下樓至' + zoneLabel(cell, curZ, curL - 1) + '（13.3）' });
+      moves.push({ zone: curZ, level: curL - 1, label: '下樓至' + zoneLabel(cell, curZ, curL - 1) + '' });
     }
   }
   return moves;
@@ -601,7 +601,7 @@ function legalGrenadeOrPyroTargets(s, u, forSmoke = false) {
 function applyBreachHitEffects(s, targetCell, hitUnits, label) {
   const notes = [];
   for (const e of hitUnits) {
-    const card = G().draw(s, 1, label + '命中效果 ' + e.name + '（13.6.1 / 6.4.3）')[0];
+    const card = G().draw(s, 1, label + '命中效果 ' + e.name + '')[0];
     const grade = e.experience === 'veteran' ? 'veteran' : e.experience === 'green' ? 'green' : 'line';
     const raw = (card?.hitEffect?.[grade] || card?.hit?.[grade] || 'C').toUpperCase();
     const letters = raw.split('').slice(0, Math.max(1, e.steps || 1));
@@ -634,17 +634,17 @@ function resolveDemoBreach(s, u, expDrawMod = 0, bonusDraws = 0) {
   if (!isUrban(cell)) return null;
   ensureUnitZone(cell, u);
   const uz = u.urbanZone;
-  if (!isStreetZone(uz) && uz !== 'CY') return { error: '依規則 (13.6.1)，須位於建築外部區域（街道或圍院庭院）才能對建築／外牆安放爆破包開闢突破口。' };
+  if (!isStreetZone(uz) && uz !== 'CY') return { error: '須位於建築外部區域（街道或圍院庭院）才能對建築／外牆安放爆破包開闢突破口。' };
   const underVof = isUnitUnderVof(s, cell, u);
   let success = !underVof;
   const notes = [];
   if (underVof) {
     const draws = Math.max(1, 2 + expDrawMod + bonusDraws);
-    const cards = G().draw(s, draws, '火力量下投擲爆破包開突破口 ' + u.name + '（13.6.1 / 7.13）');
+    const cards = G().draw(s, draws, '火力量下投擲爆破包開突破口 ' + u.name + '');
     success = cards.some(x => x.grenade);
     if (!success) {
       if (!cell.marks.includes('爆破未命中')) cell.marks.push('爆破未命中');
-      return { ok: false, log: u.name + ' 於火力量下嘗試投擲爆破包開闢突破口未命中，放置「爆破未命中（全牌 −2，7.13 / 13.8.1）」！' };
+      return { ok: false, log: u.name + ' 於火力量下嘗試投擲爆破包開闢突破口未命中，放置「爆破未命中（全牌 −2）」！' };
     }
     notes.push(u.name + ' 抽 ' + draws + ' 張成功投擲爆破包');
   } else {
@@ -656,13 +656,13 @@ function resolveDemoBreach(s, u, expDrawMod = 0, bonusDraws = 0) {
   // 13.6.1 Compound outer wall breach hits ONLY Courtyard enemies; Building breach randomly selects 1 building sector and hits ALL enemies in it!
   if (cell.urban.kind === 'compound' && isStreetZone(uz)) {
     const cyEnemies = allEnemies.filter(e => e.urbanZone === 'CY');
-    notes.push('於 ' + G().nameAt(cell) + ' ' + zoneLabel(cell, uz, 0) + ' 炸開圍院外牆突破口（13.6.1）');
+    notes.push('於 ' + G().nameAt(cell) + ' ' + zoneLabel(cell, uz, 0) + ' 炸開圍院外牆突破口');
     if (cyEnemies.length) notes.push(...applyBreachHitEffects(s, cell, cyEnemies, '外牆爆破'));
   } else {
     const bZones = Object.keys(specOf(cell).zones).filter(isBuildingZone);
     const pickedB = G().shuffle(bZones)[0];
     const bEnemies = allEnemies.filter(e => e.urbanZone === pickedB && (e.urbanLevel || 0) === 0);
-    notes.push('於 ' + G().nameAt(cell) + ' 經 ' + zoneLabel(cell, uz, 0) + ' 炸開建築突破口（13.6.1，波及 ' + zoneLabel(cell, pickedB, 0) + '）');
+    notes.push('於 ' + G().nameAt(cell) + ' 經 ' + zoneLabel(cell, uz, 0) + ' 炸開建築突破口（波及 ' + zoneLabel(cell, pickedB, 0) + '）');
     if (bEnemies.length) notes.push(...applyBreachHitEffects(s, cell, bEnemies, '建築爆破'));
   }
   return { ok: true, log: notes.join('；') + '！' };
@@ -671,12 +671,12 @@ function resolveDemoBreach(s, u, expDrawMod = 0, bonusDraws = 0) {
 function resolveHeavyWeaponBreach(s, u, targetCell, viaZone, expDrawMod = 0, bonusDraws = 0) {
   if (!isUrban(targetCell)) return null;
   const draws = Math.max(1, 2 + expDrawMod + bonusDraws);
-  const cards = G().draw(s, draws, u.name + ' 重武器破障射擊 ' + G().nameAt(targetCell) + '（13.6.2）');
+  const cards = G().draw(s, draws, u.name + ' 重武器破障射擊 ' + G().nameAt(targetCell) + '');
   if (cards.some(c => c.grenade || c.spot)) {
     targetCell.urban.breaches = [...new Set([...(targetCell.urban.breaches || []), viaZone])];
-    return { ok: true, log: u.name + ' 依規則 (13.6.2) 抽 ' + draws + ' 張成功轟開 ' + G().nameAt(targetCell) + '（' + zoneLabel(targetCell, viaZone, 0) + '）突破口！' };
+    return { ok: true, log: u.name + ' 抽 ' + draws + ' 張成功轟開 ' + G().nameAt(targetCell) + '（' + zoneLabel(targetCell, viaZone, 0) + '）突破口！' };
   }
-  return { ok: false, log: u.name + ' 依規則 (13.6.2) 抽 ' + draws + ' 張嘗試破障射擊未果。' };
+  return { ok: false, log: u.name + ' 抽 ' + draws + ' 張嘗試破障射擊未果。' };
 }
 
 // 13.8.1, 13.3, 13.4.2 Urban Mutual Combat Resolution on an Urban Card
@@ -695,7 +695,7 @@ function resolveUrbanCombatCell(s, c, helpers) {
   if (flameB && isBuildingZone(flameB)) {
     delete c.urban.flameTargetZone;
     for (const e of enemies.filter(x => x.urbanZone === flameB && (x.urbanLevel || 0) === 0)) {
-      summary.push(applyHitEffect(e, '城鎮火焰噴射器（13.1 / 7.14）'));
+      summary.push(applyHitEffect(e, '城鎮火焰噴射器'));
       if (!e.casualty) e.exposed = true;
     }
   }
@@ -803,7 +803,7 @@ function resolveUrbanCombatCell(s, c, helpers) {
     for (const e of enemies.filter(x => !x.casualty)) {
       const res = evalTarget(e, fSnap, true);
       if (!res) continue;
-      const card = G().draw(s, 1, '城鎮戰鬥友軍檢定 ' + e.name + '（13.8.1）')[0];
+      const card = G().draw(s, 1, '城鎮戰鬥友軍檢定 ' + e.name + '')[0];
       const r = card.results[res.ncm + 4];
       const zTag = ' [' + zoneLabel(c, e.urbanZone, e.urbanLevel || 0) + '，NCM ' + (res.ncm >= 0 ? '+' : '') + res.ncm + ']';
       if (r === 'HIT') summary.push(applyHitEffect(e, '友軍' + zTag));
@@ -815,15 +815,15 @@ function resolveUrbanCombatCell(s, c, helpers) {
       if (msg) summary.push(f.name + ' 消耗彈藥' + msg);
     }
   } else if (friends.length) {
-    summary.push('敵軍尚未被發現（8.5），友軍無法開火');
+    summary.push('敵軍尚未被發現，友軍無法開火');
   }
 
   for (const u of friends.filter(x => !x.casualty)) {
     const res = evalTarget(u, eSnap, false);
     if (!res) continue;
-    const card = G().draw(s, 1, '城鎮戰鬥敵軍檢定 ' + u.name + '（13.8.1）')[0];
+    const card = G().draw(s, 1, '城鎮戰鬥敵軍檢定 ' + u.name + '')[0];
     const r = card.results[res.ncm + 4];
-    const zTag = ' [' + zoneLabel(c, u.urbanZone, u.urbanLevel || 0) + (res.autoUpperCyConc ? '・13.4.2 上層對庭院自動集中火力' : '') + '，NCM ' + (res.ncm >= 0 ? '+' : '') + res.ncm + ']';
+    const zTag = ' [' + zoneLabel(c, u.urbanZone, u.urbanLevel || 0) + (res.autoUpperCyConc ? '・上層對庭院自動集中火力' : '') + '，NCM ' + (res.ncm >= 0 ? '+' : '') + res.ncm + ']';
     if (r === 'HIT') summary.push(applyHitEffect(u, '敵軍' + zTag));
     else if (r === 'PIN') { u.pinned = true; summary.push(u.name + ' 遭敵軍壓制' + zTag); }
     else { const unp = u.pinned ? (u.pinned = false, '・解除壓制') : ''; summary.push(u.name + ' 承受射擊未命中' + zTag + unp); }
@@ -848,7 +848,7 @@ function registerScenario() {
   const u1 = {
     id: 'U1',
     number: 8,
-    title: '順化街廓與圍院攻堅（城鎮戰 13.0）',
+    title: '順化街廓與圍院攻堅（城鎮戰）',
     date: '1968 年 2 月・城鎮戰獨立劇本',
     campaign: '城鎮戰',
     urbanScenario: true,
@@ -858,12 +858,12 @@ function registerScenario() {
     staging: true, retries: 1, patrols: 0, carryMapFrom: null,
     pcRows: ['C', 'B', 'A'],
     objectives: { primaryRow: 3, secondaryRow: 3, positionRow: null, positionAdjacentTo: null, clearRows: [1, 2], waypoints: 0 },
-    brief: '依據規則書第 13 章（13.0–13.9）設計的完整城鎮戰獨立劇本：地圖包含大型室內建築、相連複雜建築（13.7）、設路障建築（13.5）與圍院（13.4），配備步兵排、爆破工兵、無後座力砲、火焰噴射器與戰車支援。',
+    brief: '書設計的完整城鎮戰獨立劇本：地圖包含大型室內建築、相連複雜建築、設路障建築與圍院，配備步兵排、爆破工兵、無後座力砲、火焰噴射器與戰車支援。',
     objective: '第 10 回合結束前，肅清第 1、2 列街廓，並確保第 3 列的圍院主要目標與大型建築次要目標。',
     setupNotes: [
-      '第 1 列包含分離獨立建築（A1）、複雜建築（B1）與開闊側翼（C1）；第 2 列 B2 與 C2 為「相連複雜建築（13.7）」，內部單位可直接穿越相連牌且不標記暴露。',
-      '第 2 列 A2 設有「路障（13.5）」，須由工兵爆破包（13.6.1）或無後座力砲／戰車砲（13.6.2）開闢突破口方可進入建築；第 3 列 B3 為「圍院（13.4）」，須經突破口或未暴露單位翻牆先進庭院、再攻入主建築。',
-      '城鎮牌內移動（13.2.3）即使已暴露仍可多次執行，但若移入先前未影響該單位的新火力量則必須立即停止（13.2.5）；車輛僅限於街道移動（13.2.2）。'
+      '第 1 列包含分離獨立建築（A1）、複雜建築（B1）與開闊側翼（C1）；第 2 列 B2 與 C2 為「相連複雜建築」，內部單位可直接穿越相連牌且不標記暴露。',
+      '第 2 列 A2 設有「路障」，須由工兵爆破包或無後座力砲／戰車砲開闢突破口方可進入建築；第 3 列 B3 為「圍院」，須經突破口或未暴露單位翻牆先進庭院、再攻入主建築。',
+      '城鎮牌內移動即使已暴露仍可多次執行，但若移入先前未影響該單位的新火力量則必須立即停止；車輛僅限於街道移動。'
     ]
   };
   window.FOF_SCENARIOS.push(u1);
@@ -941,7 +941,7 @@ function setupScenario(s, m) {
     { ...P('lmg1', '機槍小組', 'LMG', 1, 2, 0, 'friendly', 'lmg'), ammo: 6, experience: 'line' },
     { ...P('tank1', '雪曼支援戰車', 'M4', 1, 2, 0, 'friendly', 'sherman'), ammo: 6, experience: 'line' }
   ];
-  G().note(s, '城鎮攻堅劇本（13.0–13.9）已就緒：A3 大型室內建築為次要目標、B3 圍院為主要目標；B2↔C2 為相連建築（13.7），A2 設有路障（13.5）。');
+  G().note(s, '城鎮攻堅劇本已就緒：A3 大型室內建築為次要目標、B3 圍院為主要目標；B2↔C2 為相連建築，A2 設有路障。');
   return s;
 }
 

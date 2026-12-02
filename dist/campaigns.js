@@ -282,9 +282,9 @@ function placeDefensePCs(s){
  }
  if(placed.length){
   const preview=placed.length>8?placed.slice(0,8).join('、')+' 等共 '+placed.length+' 處':placed.join('、');
-  G.note(s,'依規則 (3.2.2 / 8.2.2) 按防禦任務時程放置第 '+s.turn+' 回合潛在接敵（PC）標記：'+preview+'。');
+  G.note(s,'按防禦任務時程放置第 '+s.turn+' 回合潛在接敵（PC）標記：'+preview+'。');
  }else{
-  G.note(s,'依規則 (3.2.2 / 8.2.2) 本回合防禦任務時程表無新增 PC 標記。');
+  G.note(s,'本回合防禦任務時程表無新增 PC 標記。');
  }
  return placed.length;
 }

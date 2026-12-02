@@ -35,7 +35,7 @@
     ['右下 L', '遠距離。基本火力量最遠可達距所在牌兩張牌的位置。']
   ];
   faces.jeep = [
-    ['JEEP 與車身圖', '吉普車。依規則屬無自帶車組的裝備。'], capacity(2)
+    ['JEEP 與車身圖', '吉普車。屬無自帶車組的裝備。'], capacity(2)
   ];
   for (const [id, side] of [['truck', '美軍'], ['army-nkpa-truck', '北韓人民軍']]) {
     faces[id] = [['TRUCK 與車身圖', side + '運輸卡車，每枚代表一輛。'], capacity(10)];
