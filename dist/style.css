@@ -1411,23 +1411,34 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .intel-jump-banner b { white-space: nowrap; font-size: .76rem; }
 .intel-log-sec h3 { font-size: .9rem; margin: 8px 0 4px; color: var(--forest); }
 
+footer.dock-sticky-foot,
 .dock-sticky-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
   flex: none;
   position: sticky;
   bottom: 0;
   z-index: 6;
   background: #e7ebdb;
   border-top: 1.5px solid #bcc4ab;
-  padding: 7px 10px 5px;
+  padding: 8px 10px 7px;
+  font: normal .82rem var(--sans);
+  letter-spacing: normal;
+  color: var(--ink);
   box-shadow: 0 -3px 10px rgba(22,38,27,.08);
 }
 .dock-foot-primary {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 6px;
+  width: 100%;
 }
 .dock-next-btn {
   flex: none;
+  min-height: 38px;
   padding: 7px 10px;
   font-size: .82rem;
   white-space: nowrap;
@@ -1435,6 +1446,7 @@ body{min-width:1080px;--campaign-nav-height:42px}
 .dock-main-btn {
   flex: 1;
   min-width: 0;
+  min-height: 38px;
   padding: 7px 10px;
   font-size: .85rem;
   white-space: nowrap;
@@ -1443,24 +1455,63 @@ body{min-width:1080px;--campaign-nav-height:42px}
 }
 .dock-foot-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-top: 5px;
-  padding-top: 4px;
+  gap: 5px 8px;
+  width: 100%;
+  margin-top: 0;
+  padding-top: 5px;
   border-top: 1px dashed #cbd2bc;
 }
 .dock-foot-meta .lastcard-button {
   width: auto;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
-  border: 0;
-  background: transparent;
-  padding: 2px 0;
+  border: 1px solid #c5ceb4;
+  border-radius: 4px;
+  background: #f3f5ea;
+  padding: 4px 8px;
   font-size: .78rem;
+  line-height: 1.25;
+  justify-content: flex-start;
   gap: 6px;
+  white-space: nowrap;
 }
-.dock-foot-links { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.dock-foot-meta .lastcard-button span {
+  white-space: nowrap;
+}
+.dock-foot-meta .lastcard-button small {
+  color: #35523d;
+  font-weight: 700;
+  padding-left: 5px;
+  border-left: 1px solid #cbd3bc;
+  white-space: nowrap;
+}
+.dock-foot-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.dock-foot-links button.flat.tiny,
+.dock-foot-meta > button.flat.tiny {
+  border: 1px solid #c5ceb4;
+  border-radius: 4px;
+  background: #eff2e5;
+  padding: 4px 8px;
+  font-size: .77rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #2f4333;
+}
+.dock-foot-links button.flat.tiny:disabled,
+.dock-foot-meta > button.flat.tiny:disabled {
+  opacity: .45;
+}
 
 /* Compact Unit Brief + 4-Category Sub-Tabs + Dual-Column Action Cards */
 .compact-unit-brief { margin: 6px 0; padding: 7px 9px; }
